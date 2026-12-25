@@ -1,0 +1,400 @@
+class_name LocalPlayer
+extends Node
+## Turns keyboard and mouse into commands for the local fighter and drives the
+## first-person camera and weapon.
+
+const SETTINGS_PATH := "user://kontrol.cfg"
+## Radians per pixel of mouse movement at sensitivity 1.
+const TURN_PER_PIXEL := 0.0022
+const SENSITIVITY_RANGE := Vector2(0.1, 5.0)
+const PITCH_LIMIT := deg_to_rad(89.0)
+const EYE_HEIGHT := 1.6
+const BASE_FOV := 95.0
+const MAX_FOV_KICK := 12.0
+## Shrinking the weapon towards the eye looks identical but keeps it inside the
+## body, so it cannot poke through walls.
+const VIEWMODEL_SCALE := 0.3
+
+const SHAKE_DECAY := 3.0
+const MAX_SHAKE := deg_to_rad(2.2)
+## High quality shakes in waves instead of single jumps and also moves the eye, in metres.
+const WIDE_SHAKE := deg_to_rad(3.4)
+const EYE_SHAKE := 0.07
+const KICK_STIFFNESS := 260.0
+const KICK_DAMPING := 13.0
+
+@export var match_: Match
+@export var camera: Camera3D
+
+## 1 is the normal speed of the mouse.
+var sensitivity := 1.0
+## Slows the view down while something heavy is aimed.
+var turn_scale := 1.0
+## May take over a heavy attack: (fighter) -> bool.
+var heavy_override: Callable
+## Replaces the keyboard, used by automated tests.
+var autopilot: BotBrain
+
+var _fighter: Fighter
+var _viewmodel: Node3D
+var _yaw := 0.0
+var _pitch := 0.0
+var _jump_queued := false
+var _dip := 0.0
+var _roll := 0.0
+var _shake := 0.0
+var _shake_time := 0.0
+## Springy camera offset (pitch, yaw, roll) and its speed.
+var _kick := Vector3.ZERO
+var _kick_speed := Vector3.ZERO
+var _zoom := 0.0
+var _speed_fov := 0.0
+var _crouch := 0.0
+var _dizzy := 0.0
+var _dizzy_time := 0.0
+## Untyped: the killer may leave the game meanwhile.
+var _killer: Variant = null
+
+
+func _ready() -> void:
+	match_.fighter_respawned.connect(_on_respawned)
+	match_.fighter_died.connect(_on_died)
+	load_settings()
+
+
+func load_settings(path := SETTINGS_PATH) -> void:
+	var settings := ConfigFile.new()
+	settings.load(path)
+	set_sensitivity(float(settings.get_value("kontrol", "hassasiyet", 1.0)))
+
+
+func save_settings(path := SETTINGS_PATH) -> void:
+	# Tests must not touch the settings of the player.
+	if path == SETTINGS_PATH and DisplayServer.get_name() == "headless":
+		return
+	var settings := ConfigFile.new()
+	settings.set_value("kontrol", "hassasiyet", sensitivity)
+	settings.save(path)
+
+
+func set_sensitivity(value: float) -> void:
+	sensitivity = clampf(value, SENSITIVITY_RANGE.x, SENSITIVITY_RANGE.y) if is_finite(value) else 1.0
+
+
+func attach(fighter: Fighter) -> void:
+	_fighter = fighter
+	_fighter.landed.connect(_on_landed)
+	_fighter.wall_jumped.connect(_on_wall_jumped)
+	_enter_arena()
+
+
+func detach() -> void:
+	_fighter = null
+	_drop_viewmodel()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _fighter == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if event is InputEventMouseMotion:
+		turn_view(event.screen_relative)
+	elif event.is_action_pressed("jump"):
+		_jump_queued = true
+	elif event.is_action_pressed("inspect"):
+		inspect_weapon()
+
+
+func turn_view(pixels: Vector2) -> void:
+	var turn := pixels * TURN_PER_PIXEL * sensitivity * turn_scale
+	_yaw = wrapf(_yaw - turn.x, -PI, PI)
+	_pitch = clampf(_pitch - turn.y, -PITCH_LIMIT, PITCH_LIMIT)
+
+
+func _physics_process(delta: float) -> void:
+	if _fighter == null or not _fighter.alive or match_.over:
+		_jump_queued = false
+		return
+	var cmd := _read_command(delta)
+	_fighter.look_yaw = _yaw
+	_fighter.look_pitch = _pitch
+	_fighter.simulate(cmd, delta)
+	_run_weapon(delta)
+
+
+func _read_command(delta: float) -> PlayerCommand:
+	if autopilot != null:
+		var planned := autopilot.think(_fighter, match_.fighters.values(), delta)
+		_yaw = planned.yaw
+		_pitch = planned.pitch
+		return planned
+	var cmd := PlayerCommand.new()
+	cmd.yaw = _yaw
+	cmd.pitch = _pitch
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		cmd.move = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+		cmd.sprint = Input.is_action_pressed("sprint")
+		cmd.jump_pressed = _jump_queued
+	_jump_queued = false
+	return cmd
+
+
+func _run_weapon(delta: float) -> void:
+	if _fighter.is_disabled() or _fighter.hands_busy():
+		_fighter.weapon_timer.advance(delta)
+		return
+	var quick := false
+	var heavy := false
+	if autopilot != null:
+		quick = autopilot.wants_attack
+		heavy = quick and autopilot.wants_heavy
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		quick = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		heavy = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	var timer := _fighter.weapon_timer
+	if heavy and heavy_override.is_valid() and heavy_override.call(_fighter):
+		timer.advance(delta)
+		return
+	if (quick or heavy) and timer.try_start(_fighter.stats.weapon, heavy):
+		_fighter.swing_heavy = heavy
+		match_.start_attack(heavy)
+		_viewmodel.play_attack(heavy)
+	if timer.advance(delta):
+		_feel_strike()
+		match_.strike(_fighter)
+
+
+## Shows the weapon off; an attack or ability interrupts it at once.
+func inspect_weapon() -> void:
+	if _viewmodel != null and _fighter.alive and not _fighter.is_disabled() and not _fighter.hands_busy():
+		_viewmodel.play_inspect()
+
+
+## Immediate feedback for the attacker, without waiting for the host.
+func _feel_strike() -> void:
+	var heavy := _fighter.swing_heavy
+	var weapon := _fighter.stats.weapon
+	# Heavier weapons kick more: 0 for a light knife, 1 for the axe.
+	var weight := clampf(weapon.knockback(heavy) / 13.0, 0.15, 1.0)
+	match match_.predict_contact(_fighter):
+		Match.Contact.FIGHTER:
+			add_shake(lerpf(0.55, 1.0, weight))
+			_kick_speed += Vector3(-1.0, randf_range(-0.3, 0.3), [-0.7, 0.7].pick_random()) * lerpf(0.6, 2.6, weight)
+			_zoom = lerpf(2.5, 9.0, weight)
+			_viewmodel.play_impact(lerpf(0.045, 0.13, weight))
+		Match.Contact.WALL:
+			add_shake(lerpf(0.4, 0.8, weight))
+			_kick_speed += Vector3(0.8, 0.0, 0.5) * lerpf(0.5, 1.8, weight)
+			_viewmodel.play_impact(0.04)
+			CombatEffects.play_at(match_, &"hit_wall", camera.global_position - camera.global_basis.z)
+
+
+## The local player was hit: the view is thrown away from the attacker.
+func take_hit(attacker: Fighter, strong: bool) -> void:
+	add_shake(1.0 if strong else 0.65)
+	var angle := angle_to(attacker.global_position) if attacker != null else 0.0
+	_kick_speed += Vector3(cos(angle), 0.0, sin(angle)) * (2.8 if strong else 1.2)
+
+
+## Hands and view of an ability. `points` are world positions to hold on to.
+func play_gesture(gesture: StringName, seconds: float, points: Array[Vector3] = [],
+		hold_at := -1.0) -> void:
+	if _viewmodel != null:
+		_viewmodel.play_gesture(gesture, seconds, points, hold_at)
+
+
+func release_gesture() -> void:
+	if _viewmodel != null:
+		_viewmodel.release_gesture()
+
+
+func cancel_gesture() -> void:
+	if _viewmodel != null:
+		_viewmodel.cancel_gesture()
+
+
+func play_slam_swing() -> void:
+	play_swing(true)
+
+
+func play_swing(heavy: bool) -> void:
+	if _viewmodel != null:
+		_viewmodel.play_attack(heavy)
+
+
+func face(yaw: float) -> void:
+	_yaw = yaw
+	_pitch = 0.0
+
+
+func set_faded(on: bool) -> void:
+	if _viewmodel != null and _viewmodel.has_method(&"set_faded"):
+		_viewmodel.set_faded(on)
+
+
+## The weapon is on its chain in the world: 0 in hand, 1 flying, 2 caught something.
+func set_hook(state: int) -> void:
+	if _viewmodel != null and _viewmodel.has_method(&"set_hook"):
+		_viewmodel.set_hook(state)
+
+
+## Where the chain leaves the hand, moved out along the view to world depth.
+func hook_hand() -> Vector3:
+	if _viewmodel != null and _viewmodel.has_method(&"hook_hand"):
+		var way: Vector3 = camera.global_transform.affine_inverse() * _viewmodel.hook_hand()
+		if way.z < -0.02:
+			return camera.global_transform * (way * (0.7 / -way.z))
+	return camera.global_transform * Vector3(0.3, -0.28, -0.7)
+
+
+func is_swinging() -> bool:
+	return _viewmodel != null and _viewmodel._attack_active
+
+
+func set_crow(on: bool) -> void:
+	if _viewmodel != null and _viewmodel.has_method(&"set_crow"):
+		_viewmodel.set_crow(on)
+
+
+func set_burning(on: bool) -> void:
+	if _viewmodel != null and _viewmodel.has_method(&"set_burning"):
+		_viewmodel.set_burning(on)
+
+
+## The held guard turns a blade away.
+func parry() -> void:
+	if _viewmodel != null and _viewmodel.has_method(&"parry"):
+		_viewmodel.parry()
+
+
+func land_slam() -> void:
+	if _viewmodel != null:
+		_viewmodel.play_impact(0.14)
+
+
+func push_view(speed: Vector3) -> void:
+	_kick_speed += speed
+
+
+func add_shake(amount: float) -> void:
+	_shake = clampf(maxf(_shake, amount), 0.0, 1.35 if Graphics.high else 1.0)
+
+
+## How hard the view is shaken at the moment.
+func jolt() -> float:
+	return _shake * _shake
+
+
+func _process(delta: float) -> void:
+	if _fighter == null:
+		return
+	_dip = lerpf(_dip, 0.0, 1.0 - exp(-10.0 * delta))
+	_roll = lerpf(_roll, 0.0, 1.0 - exp(-7.0 * delta))
+	var body := _fighter.get_global_transform_interpolated().origin
+	_crouch = lerpf(_crouch, 0.75 if _fighter.has_status(&"crouch") else 0.0, 1.0 - exp(-18.0 * delta))
+	_dizzy = move_toward(_dizzy, 1.0 if _fighter.has_status(&"dizzy") else 0.0, delta * 2.5)
+	_dizzy_time += delta
+	camera.global_position = body + Vector3.UP * (EYE_HEIGHT - _dip - _crouch)
+	_shake = maxf(_shake - SHAKE_DECAY * delta, 0.0)
+	if not _fighter.alive:
+		_watch_killer(delta)
+	_advance_kick(delta)
+	var shake := _shake * _shake * MAX_SHAKE * Graphics.shake
+	var trembling := Vector3(randf_range(-shake, shake), randf_range(-shake, shake), randf_range(-shake, shake))
+	if Graphics.high:
+		_shake_time += delta
+		trembling = _wave(0.0) * _shake * _shake * WIDE_SHAKE * Graphics.shake
+		camera.global_position += _wave(40.0) * _shake * _shake * EYE_SHAKE * Graphics.shake
+	var motion := _kick + Vector3(sin(_dizzy_time * 3.1) * 0.07, sin(_dizzy_time * 2.3) * 0.10,
+			sin(_dizzy_time * 1.9) * 0.24) * _dizzy
+	if _viewmodel != null:
+		motion += _viewmodel.get_camera_motion()
+	# Only the picture moves; the aim in _yaw and _pitch stays exact.
+	camera.rotation = Vector3(_pitch, _yaw, _roll) + motion + trembling
+	var speed := Vector2(_fighter.velocity.x, _fighter.velocity.z).length()
+	var kick := clampf((speed - _fighter.stats.run_speed) * 1.5, 0.0, MAX_FOV_KICK)
+	_speed_fov = lerpf(_speed_fov, kick, 1.0 - exp(-8.0 * delta))
+	_zoom = lerpf(_zoom, 0.0, 1.0 - exp(-11.0 * delta))
+	camera.fov = BASE_FOV + _speed_fov - _zoom + sin(_dizzy_time * 2.7) * 9.0 * _dizzy
+	if _viewmodel != null:
+		var top := _fighter.stats.run_speed
+		_viewmodel.set_motion(speed, _fighter.is_on_floor(),
+				Basis.from_euler(Vector3(0.0, _yaw, 0.0)).inverse() * _fighter.velocity,
+				speed > lerpf(top, _fighter.stats.sprint_speed, 0.4))
+		_viewmodel.set_view(_yaw, _pitch)
+
+
+## Smooth noise between -1 and 1 for each axis.
+func _wave(offset: float) -> Vector3:
+	var t := _shake_time + offset
+	return Vector3(sin(t * 71.0) * 0.6 + sin(t * 113.0 + 1.3) * 0.4, sin(t * 63.0 + 2.1) * 0.6 + sin(t * 127.0) * 0.4,
+			sin(t * 57.0 + 4.0) * 0.6 + sin(t * 97.0 + 0.7) * 0.4)
+
+
+func _advance_kick(delta: float) -> void:
+	# Small fixed steps keep the spring stable at low frame rates.
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var step := minf(left, 0.008)
+		_kick_speed -= (_kick * KICK_STIFFNESS + _kick_speed * KICK_DAMPING) * step
+		_kick += _kick_speed * step
+		left -= step
+
+
+## Angle of a world position relative to the view, positive to the right.
+func angle_to(target: Vector3) -> float:
+	var offset := target - _fighter.global_position
+	return wrapf(_yaw - atan2(-offset.x, -offset.z), -PI, PI)
+
+
+func _enter_arena() -> void:
+	var to_center := -_fighter.global_position
+	_yaw = atan2(-to_center.x, -to_center.z)
+	_pitch = 0.0
+	_dip = 0.0
+	_shake = 0.0
+	_kick = Vector3.ZERO
+	_kick_speed = Vector3.ZERO
+	_zoom = 0.0
+	_drop_viewmodel()
+	_viewmodel = (load(_fighter.stats.viewmodel_path) as PackedScene).instantiate()
+	_viewmodel.scale = Vector3.ONE * VIEWMODEL_SCALE
+	camera.add_child(_viewmodel)
+	_viewmodel.play_equip()
+
+
+func _drop_viewmodel() -> void:
+	if _viewmodel != null:
+		_viewmodel.queue_free()
+		_viewmodel = null
+
+
+func _on_respawned(fighter: Fighter) -> void:
+	if fighter == _fighter:
+		_enter_arena()
+
+
+func _on_died(victim: Fighter, attacker: Fighter) -> void:
+	if victim == _fighter:
+		_drop_viewmodel()
+		_killer = attacker if attacker != victim else null
+
+
+## A dead player's view turns to whoever did it.
+func _watch_killer(delta: float) -> void:
+	if not is_instance_valid(_killer) or _killer.visual == null:
+		return
+	var offset: Vector3 = _killer.visual.global_position + Vector3.UP - camera.global_position
+	if offset.length() < 0.5:
+		return
+	var weight := 1.0 - exp(-7.0 * delta)
+	_yaw = lerp_angle(_yaw, atan2(-offset.x, -offset.z), weight)
+	_pitch = lerpf(_pitch, atan2(offset.y, Vector2(offset.x, offset.z).length()), weight)
+
+
+func _on_landed(impact_speed: float) -> void:
+	_dip = clampf(impact_speed * 0.015, 0.0, 0.35)
+
+
+func _on_wall_jumped(normal: Vector3) -> void:
+	var right := Basis(Vector3.UP, _yaw).x
+	_roll = -normal.dot(right) * 0.09

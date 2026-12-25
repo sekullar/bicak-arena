@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://art/weapons/windy_viewmodel.gd" id="1"]
+
+[node name="WindyViewmodel" type="Node3D"]
+script = ExtResource("1")

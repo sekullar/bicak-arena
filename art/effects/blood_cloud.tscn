@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://art/effects/blood_cloud.gd" id="1"]
+
+[node name="BloodCloud" type="Node3D"]
+script = ExtResource("1")

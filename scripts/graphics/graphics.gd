@@ -1,0 +1,256 @@
+extends Node
+## Autoload "Graphics": switches between the cartoon look (low) and the realistic one (high).
+## Low is exactly the original game. High replaces the code of the shared shaders, so that all
+## materials follow at once, and dresses the light and sky of the arenas.
+
+signal changed
+
+const SETTINGS_PATH := "user://grafik.cfg"
+const LAYERS := "res://art/surfaces"
+const ANCHOR := "global uniform sampler2DArray surface_details"
+
+const TOON: Shader = preload("res://art/toon/toon.gdshader")
+const SKY: Shader = preload("res://art/high/sky.gdshader")
+## Own code for high quality.
+const REPLACED := {
+	"res://art/toon/toon.gdshader": "res://art/high/surface.gdshader",
+	"res://art/effects/dust_puff.gdshader": "res://art/high/puff.gdshader",
+}
+## The same drawing, but shining and without dark borders: [glow, what is left of the dark parts, soft edge in metres].
+const SHINING := {
+	"res://art/effects/fire_beam_core.gdshader": [3.2, 0.0, 0.4],
+	"res://art/effects/fox_sigil.gdshader": [2.2, 0.25, 0.0],
+	"res://art/effects/ground_cracks.gdshader": [3.5, 1.0, 0.0],
+	"res://art/effects/ground_warning.gdshader": [1.0, 0.8, 0.0],
+	"res://art/effects/lava_pool.gdshader": [3.0, 1.0, 0.0],
+	"res://art/effects/morvi_sigil.gdshader": [2.4, 0.5, 0.0],
+	"res://art/effects/morvi_slash.gdshader": [2.6, 0.5, 0.0],
+	"res://art/effects/morvi_stream.gdshader": [2.2, 0.6, 0.4],
+	"res://art/effects/scythe_cracks.gdshader": [3.5, 1.0, 0.0],
+	"res://art/effects/shadow_crescent.gdshader": [2.4, 0.4, 0.0],
+	"res://art/effects/shockwave_ring.gdshader": [2.4, 0.0, 0.0],
+	"res://art/effects/toon_flame_plate.gdshader": [3.0, 0.0, 0.3],
+	"res://art/effects/wind_swirl.gdshader": [0.7, 0.0, 0.5],
+}
+
+## Shared effect materials that become smoke (0) or fire (brightness).
+const VAPOR: Shader = preload("res://art/high/vapor.gdshader")
+const VAPORS := {
+	"effect_puff_white_toon": 0.0, "effect_puff_dust_toon": 0.0, "foxi_violet_smoke_toon": 0.0,
+	"foxi_violet_dark_smoke_toon": 0.0, "fismo_soot_toon": 0.0,
+	"effect_fire_horn_toon": 3.5, "effect_fire_streak_toon": 4.5, "fismo_flame_yellow_toon": 4.5, "fismo_beam_ball_toon": 5.0,
+}
+
+var high := false
+## Strength of all camera shaking, 0 to 1.5.
+var shake := 1.0
+var _low_codes: Dictionary[String, String] = {}
+var _high_codes: Dictionary[String, String] = {}
+var _shaders: Dictionary[String, Shader] = {}
+var _details: Texture2DArray
+## Every material with a drawn outline; high quality takes the outline off, which halves the drawing.
+var _outlined: Array[WeakRef] = []
+var _tidy_at := 512
+
+
+func _ready() -> void:
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	shake = clampf(float(settings.get_value("grafik", "sarsinti", 1.0)), 0.0, 1.5)
+	# Laptops without an own graphics card start with the light version.
+	var strong := RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
+	var wanted: bool = settings.get_value("grafik", "yuksek", strong)
+	if DisplayServer.get_name() == "headless":
+		wanted = false
+	if OS.has_environment("BICAK_GRAFIK"):
+		wanted = OS.get_environment("BICAK_GRAFIK") == "yuksek"
+	if wanted:
+		set_high(true)
+
+
+func save() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var settings := ConfigFile.new()
+	settings.set_value("grafik", "yuksek", high)
+	settings.set_value("grafik", "sarsinti", shake)
+	settings.save(SETTINGS_PATH)
+
+
+func set_high(on: bool) -> void:
+	if on == high:
+		return
+	high = on
+	if on and _details == null:
+		_load_details()
+	if _shaders.is_empty():
+		_read_shaders()
+	for path in _shaders:
+		_shaders[path].code = _high_codes[path] if on else _low_codes[path]
+	if EffectCache._meshes.has("particle_puff_mesh"):
+		(EffectCache._meshes["particle_puff_mesh"] as SphereMesh).material = EffectCache.get_particle_puff_mat()
+	_tidy_outlines()
+	for reference in _outlined:
+		var material: ShaderMaterial = reference.get_ref()
+		material.next_pass = null if on else outline_of(material)
+	for key: String in EffectCache._materials:
+		light_up(key, EffectCache._materials[key])
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+			RenderingServer.SHADOW_QUALITY_SOFT_HIGH if on else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	changed.emit()
+
+
+func register_outline(material: ShaderMaterial, outline: ShaderMaterial) -> void:
+	material.set_meta("outline", outline)
+	_outlined.append(weakref(material))
+	if _outlined.size() > _tidy_at:
+		_tidy_outlines()
+	if high:
+		material.next_pass = null
+
+
+func outline_of(material: ShaderMaterial) -> ShaderMaterial:
+	return material.get_meta("outline") if material.has_meta("outline") else null
+
+
+func _tidy_outlines() -> void:
+	_outlined = _outlined.filter(func(reference: WeakRef) -> bool: return reference.get_ref() != null)
+	_tidy_at = maxi(512, _outlined.size() * 2)
+
+
+func _read_shaders() -> void:
+	for path: String in REPLACED.keys() + SHINING.keys():
+		var shader: Shader = load(path)
+		_shaders[path] = shader
+		_low_codes[path] = shader.code
+		_high_codes[path] = (load(REPLACED[path]) as Shader).code if REPLACED.has(path) else _shining(shader.code, SHINING[path])
+
+
+static func _shining(code: String, look: Array) -> String:
+	var head := code.find(";", code.find("render_mode")) + 1
+	var end := code.rfind("}")
+	var soft := "" if look[2] <= 0.0 \
+			else "\n\tfx_out.a *= fx_soft(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, %.2f);" % look[2]
+	return code.substr(0, head) + "\n#include \"res://art/high/fx.gdshaderinc\"\n" + code.substr(head, end - head) \
+			+ "\n\tvec4 fx_out = fx_shine(ALBEDO, ALPHA, %.2f, %.2f);%s\n\tALBEDO = fx_out.rgb;\n\tALPHA = fx_out.a;\n}\n" \
+			% [look[0], look[1], soft]
+
+
+## Plain glowing particles get more light than the screen can show, which makes them bloom.
+func light_up(key: String, material: Material) -> void:
+	if VAPORS.has(key):
+		(material as ShaderMaterial).shader = VAPOR if high else TOON
+		material.set_shader_parameter("fire", VAPORS[key])
+		return
+	if key.begins_with("effect_rock"):
+		MapKit.with_surface(material as ShaderMaterial, MapKit.Surface.ROCK, 0.6, 0.0, 1.8)
+		return
+	var plain := material as StandardMaterial3D
+	if plain != null and plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and plain.vertex_color_use_as_albedo:
+		plain.albedo_color = Color(2.6, 2.6, 2.6) if high else Color.WHITE
+
+
+func _load_details() -> void:
+	var files: Array = Array(DirAccess.get_files_at(LAYERS)).filter(func(file: String) -> bool: return file.ends_with(".layer"))
+	files.sort()
+	var layers: Array[Image] = []
+	for file: String in files:
+		var image := Image.new()
+		if image.load_webp_from_buffer(FileAccess.get_file_as_bytes(LAYERS + "/" + file)) != OK:
+			push_error("Kaplama okunamadı: " + file)
+			image = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
+			image.fill(Color(0.5, 0.7, 0.5, 0.5))
+		image.convert(Image.FORMAT_RGBA8)
+		image.generate_mipmaps()
+		layers.append(image)
+	_details = Texture2DArray.new()
+	_details.create_from_images(layers)
+	RenderingServer.global_shader_parameter_set("surface_details", _details)
+
+
+#region Light and sky
+
+## Look for the high quality made from the original one of a map.
+func high_environment(low: Environment, mood: Dictionary) -> Environment:
+	var look: Environment = low.duplicate()
+	var old := low.sky.sky_material as ProceduralSkyMaterial if low.sky != null else null
+	if old != null:
+		var material := ShaderMaterial.new()
+		material.shader = SKY
+		material.set_shader_parameter("top_color", old.sky_top_color)
+		material.set_shader_parameter("horizon_color", old.sky_horizon_color)
+		material.set_shader_parameter("ground_color", old.ground_bottom_color)
+		material.set_shader_parameter("cloud_color", mood.get("clouds", Color.WHITE))
+		material.set_shader_parameter("cloud_cover", mood.get("cover", 0.5))
+		material.set_shader_parameter("stars", mood.get("stars", 0.0))
+		material.set_shader_parameter("energy", mood.get("sky", 1.0))
+		var sky := Sky.new()
+		sky.sky_material = material
+		sky.radiance_size = Sky.RADIANCE_SIZE_256
+		sky.process_mode = Sky.PROCESS_MODE_QUALITY
+		look.sky = sky
+	look.ambient_light_energy = mood.get("ambient", 1.0)
+	look.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if old != null else Environment.REFLECTION_SOURCE_BG
+	look.tonemap_mode = Environment.TONE_MAPPER_AGX
+	look.tonemap_exposure = mood.get("exposure", 1.15)
+	look.ssao_enabled = true
+	look.ssao_radius = 1.6
+	look.ssao_intensity = 2.6
+	look.ssao_light_affect = 0.15
+	look.ssil_enabled = true
+	look.ssil_intensity = 1.3
+	look.ssil_radius = 6.0
+	look.glow_enabled = true
+	look.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	look.glow_intensity = 0.75
+	look.glow_strength = 1.0
+	look.glow_bloom = 0.03
+	look.glow_hdr_threshold = 1.05
+	look.glow_hdr_scale = 2.0
+	look.adjustment_enabled = true
+	look.adjustment_contrast = mood.get("contrast", 1.12)
+	look.adjustment_saturation = mood.get("saturation", 1.18)
+	if mood.has("mist"):
+		look.fog_enabled = false
+		look.volumetric_fog_enabled = true
+		look.volumetric_fog_density = mood.mist
+		look.volumetric_fog_albedo = mood.get("mist_color", Color.WHITE)
+		look.volumetric_fog_anisotropy = 0.65
+		look.volumetric_fog_length = 90.0
+		look.volumetric_fog_ambient_inject = 0.35
+		look.volumetric_fog_sky_affect = 0.25
+	look.ssr_enabled = mood.get("mirrors", false)
+	return look
+
+
+## Small stages in the menu, which have their own light.
+func follow(world: WorldEnvironment, low: Environment, ambient := 0.8) -> void:
+	var apply := func() -> void:
+		world.environment = low
+		if high:
+			var look := high_environment(low, {"cover": 0.0, "ambient": ambient, "exposure": 1.2})
+			if low.sky != null:
+				look.sky = low.sky
+			look.ssil_enabled = false
+			world.environment = look
+	changed.connect(apply)
+	# A lambda does not notice by itself that the stage is gone.
+	world.tree_exiting.connect(func() -> void:
+		if changed.is_connected(apply):
+			changed.disconnect(apply))
+	apply.call()
+
+
+func dress_sun(sun: DirectionalLight3D, energy: float) -> void:
+	if not sun.has_meta("low"):
+		sun.set_meta("low", [sun.light_energy, sun.directional_shadow_mode, sun.light_angular_distance])
+	var low: Array = sun.get_meta("low")
+	sun.light_energy = low[0] * energy if high else low[0]
+	sun.directional_shadow_mode = low[1]
+	sun.light_angular_distance = 0.6 if high else low[2]
+	sun.directional_shadow_max_distance = 70.0 if high else 90.0
+	sun.shadow_blur = 1.2 if high else 1.0
+	sun.light_volumetric_fog_energy = 1.6
+
+#endregion

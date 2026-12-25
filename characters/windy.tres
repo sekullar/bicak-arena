@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="CharacterStats" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/character_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/combat/weapon_stats.gd" id="2"]
+
+[sub_resource type="Resource" id="weapon"]
+script = ExtResource("2")
+quick_damage = 23
+heavy_damage = 45
+
+[resource]
+script = ExtResource("1")
+display_name = "Windy"
+max_health = 100
+color = Color(0.25, 0.85, 0.8, 1)
+weapon = SubResource("weapon")
+model_path = "res://art/characters/windy_model.tscn"
+viewmodel_path = "res://art/weapons/windy_viewmodel.tscn"
+run_speed = 10.3
+sprint_speed = 13.7
+ground_accel = 110.0
+air_accel = 42.0
+jump_velocity = 11.8
+wall_push = 20.0
+wall_lift = 11.1

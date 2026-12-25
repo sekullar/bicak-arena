@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/neon_rooftops/neon_rooftops_map.gd" id="1"]
+
+[node name="NeonRooftopsMap" type="Node3D"]
+script = ExtResource("1")

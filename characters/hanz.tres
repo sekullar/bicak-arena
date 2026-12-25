@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="CharacterStats" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/character_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/combat/weapon_stats.gd" id="2"]
+
+[sub_resource type="Resource" id="weapon"]
+script = ExtResource("2")
+reach = 2.9
+half_arc_degrees = 42.0
+max_targets = 2
+quick_damage = 21
+quick_windup = 0.11
+quick_cooldown = 0.48
+heavy_damage = 42
+heavy_windup = 0.3
+heavy_cooldown = 1.15
+heavy_knockback = 6.0
+
+[resource]
+script = ExtResource("1")
+display_name = "Hanz"
+max_health = 105
+color = Color(0.2, 0.5, 1, 1)
+weapon = SubResource("weapon")
+model_path = "res://art/characters/hanz_model.tscn"
+viewmodel_path = "res://art/weapons/hanz_viewmodel.tscn"
+run_speed = 9.7
+sprint_speed = 13.0
+ground_accel = 85.0
+air_accel = 30.0
+jump_velocity = 10.8
+wall_push = 17.5
+wall_lift = 9.6

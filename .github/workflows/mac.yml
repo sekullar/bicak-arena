@@ -1,0 +1,64 @@
+# Starts the released Mac application on a real Mac: signature, start, picture, and the way from this
+# version to a newer one. The newer data comes from the pre-release "mac-deneme".
+name: Mac
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to test
+        default: v1.0.0
+permissions:
+  contents: read
+jobs:
+  start:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Load
+        run: |
+          gh release download "${{ inputs.tag }}" -p BicakArena-Mac.zip
+          gh release download mac-deneme -D server
+          mkdir app && ditto -x -k BicakArena-Mac.zip app
+          ls -la app server; sw_vers; uname -m
+      - name: Signature
+        run: |
+          codesign --verify --deep --strict --verbose=2 app/*.app
+          lipo -archs app/*.app/Contents/MacOS/*
+          plutil -p app/*.app/Contents/Info.plist
+      - name: Start with a window
+        run: |
+          APP=$(ls -d "$PWD"/app/*.app)
+          open -n "$APP"
+          sleep 25
+          screencapture -x picture.png || true
+          pgrep -lf "$APP" || echo "NOT RUNNING"
+          pkill -f "$APP" || true
+          cat "$HOME/Library/Application Support/Godot/app_userdata/Bicak Arena/logs/godot.log"
+      - name: Update
+        run: |
+          python3 -m http.server 8931 --bind 127.0.0.1 -d server > server.txt 2>&1 &
+          export BICAK_GUNCELLEME=http://127.0.0.1:8931/
+          BIN=$(ls "$PWD"/app/*.app/Contents/MacOS/*)
+          "$BIN" --headless --quit-after 2000
+          sleep 8
+          U="$HOME/Library/Application Support/Godot/app_userdata/Bicak Arena"
+          find "$U/surumler" -maxdepth 3
+          COPY=$(ls -d "$U"/surumler/*/*.app)
+          codesign --verify --deep --strict --verbose=2 "$COPY"
+          pkill -f surumler || true
+          echo "--- the copy itself"
+          "$COPY"/Contents/MacOS/* --headless --quit-after 400 | tee copy.txt
+          grep "UPDATE 1.0.1 is current" copy.txt
+          echo "--- the old application passes on"
+          "$BIN" --headless --quit-after 400
+          sleep 5
+          pgrep -lf surumler || echo "copy has already ended"
+          cat server.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: picture
+          path: picture.png

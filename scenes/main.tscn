@@ -1,0 +1,190 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/graphics_button.gd" id="90"]
+[ext_resource type="Script" path="res://scripts/main.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/world/arena.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/match/match.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/combat/combat_effects.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/combat/voice_lines.gd" id="12"]
+[ext_resource type="Script" path="res://scripts/abilities/abilities.gd" id="8"]
+[ext_resource type="PackedScene" path="res://ui/ability_bar.tscn" id="9"]
+[ext_resource type="PackedScene" path="res://ui/hud.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://ui/main_menu.tscn" id="6"]
+[ext_resource type="Script" path="res://scripts/player/local_player.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/match/match_story.gd" id="13"]
+[ext_resource type="Script" path="res://scripts/audio/music.gd" id="14"]
+[ext_resource type="Script" path="res://ui/announcer.gd" id="15"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Arena" type="Node3D" parent="."]
+script = ExtResource("2")
+
+[node name="Match" type="Node3D" parent="." node_paths=PackedStringArray("arena")]
+script = ExtResource("3")
+arena = NodePath("../Arena")
+
+[node name="Camera" type="Camera3D" parent="."]
+physics_interpolation_mode = 2
+near = 0.015
+fov = 95.0
+current = true
+
+[node name="LocalPlayer" type="Node" parent="." node_paths=PackedStringArray("match_", "camera")]
+script = ExtResource("4")
+match_ = NodePath("../Match")
+camera = NodePath("../Camera")
+
+[node name="Abilities" type="Node" parent="." node_paths=PackedStringArray("match_", "local", "bar")]
+script = ExtResource("8")
+match_ = NodePath("../Match")
+local = NodePath("../LocalPlayer")
+bar = NodePath("../Hints/AbilityBar")
+
+[node name="CombatEffects" type="Node" parent="." node_paths=PackedStringArray("match_", "local")]
+script = ExtResource("7")
+match_ = NodePath("../Match")
+local = NodePath("../LocalPlayer")
+
+[node name="VoiceLines" type="Node" parent="." node_paths=PackedStringArray("match_", "abilities", "announcer")]
+announcer = NodePath("../Announcer")
+script = ExtResource("12")
+match_ = NodePath("../Match")
+abilities = NodePath("../Abilities")
+
+[node name="Story" type="Node" parent="." node_paths=PackedStringArray("match_")]
+script = ExtResource("13")
+match_ = NodePath("../Match")
+
+[node name="Music" type="Node" parent="." node_paths=PackedStringArray("match_", "announcer")]
+announcer = NodePath("../Announcer")
+script = ExtResource("14")
+match_ = NodePath("../Match")
+
+[node name="Announcer" type="CanvasLayer" parent="." node_paths=PackedStringArray("story")]
+script = ExtResource("15")
+story = NodePath("../Story")
+
+[node name="Hud" parent="." instance=ExtResource("5")]
+
+[node name="Hints" type="CanvasLayer" parent="."]
+
+[node name="NextCharacter" type="Label" parent="Hints"]
+anchor_left = 0.5
+anchor_top = 0.72
+anchor_right = 0.5
+anchor_bottom = 0.72
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="MapName" type="Label" parent="Hints"]
+anchor_left = 0.5
+anchor_top = 0.31
+anchor_right = 0.5
+anchor_bottom = 0.31
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 14
+theme_override_font_sizes/font_size = 52
+horizontal_alignment = 1
+
+[node name="AbilityBar" parent="Hints" instance=ExtResource("9")]
+
+[node name="Menus" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="MainMenu" parent="Menus" instance=ExtResource("6")]
+
+[node name="Pause" type="PanelContainer" parent="Menus"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Box" type="VBoxContainer" parent="Menus/Pause"]
+custom_minimum_size = Vector2(260, 0)
+
+[node name="Address" type="Label" parent="Menus/Pause/Box"]
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 16
+
+[node name="Resume" type="Button" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 48)
+text = "Devam"
+
+[node name="HelpHint" type="Label" parent="Menus/Pause/Box"]
+horizontal_alignment = 1
+text = "Yeteneklerin: H'ye basılı tut"
+theme_override_font_sizes/font_size = 14
+
+[node name="Graphics" type="Button" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 36)
+script = ExtResource("90")
+
+[node name="SensitivityLabel" type="Label" parent="Menus/Pause/Box"]
+horizontal_alignment = 1
+text = "Fare hassasiyeti"
+
+[node name="SensitivityRow" type="HBoxContainer" parent="Menus/Pause/Box"]
+
+[node name="Slider" type="HSlider" parent="Menus/Pause/Box/SensitivityRow"]
+custom_minimum_size = Vector2(0, 32)
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="Number" type="SpinBox" parent="Menus/Pause/Box/SensitivityRow"]
+tooltip_text = "Sayıyı elle de yazabilirsin. Normal hız 1."
+
+[node name="ShakeLabel" type="Label" parent="Menus/Pause/Box"]
+horizontal_alignment = 1
+text = "Sarsıntı"
+
+[node name="Shake" type="HSlider" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 32)
+max_value = 1.5
+step = 0.1
+
+[node name="VoiceLabel" type="Label" parent="Menus/Pause/Box"]
+horizontal_alignment = 1
+text = "Laflar"
+
+[node name="Voice" type="HSlider" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 32)
+max_value = 1.0
+step = 0.1
+
+[node name="AnnouncerLabel" type="Label" parent="Menus/Pause/Box"]
+horizontal_alignment = 1
+text = "Anons"
+
+[node name="Announcer" type="HSlider" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 32)
+max_value = 1.5
+step = 0.1
+
+[node name="MusicLabel" type="Label" parent="Menus/Pause/Box"]
+horizontal_alignment = 1
+text = "Müzik"
+
+[node name="Music" type="HSlider" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 32)
+max_value = 1.0
+step = 0.1
+
+[node name="OwnAudio" type="Button" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 40)
+text = "Kendi müziğini ekle"
+
+[node name="Leave" type="Button" parent="Menus/Pause/Box"]
+custom_minimum_size = Vector2(0, 48)
+text = "Menüye dön"

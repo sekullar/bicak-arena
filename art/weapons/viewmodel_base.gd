@@ -1,0 +1,716 @@
+class_name ViewmodelBase
+extends Node3D
+## Base class for first-person weapon viewmodels placed at camera origin looking down -Z.
+
+const HOLD := true
+const SLASH: Shader = preload("res://art/toon/slash.gdshader")
+const TRAIL_STEPS := 28
+const TRAIL_SECONDS_QUICK := 0.13
+const TRAIL_SECONDS_HEAVY := 0.17
+## Time in which the light of a cut breaks up after the blade has passed.
+const TRAIL_LINGER := 0.24
+
+var _trail := ImmediateMesh.new()
+var _trail_material := ShaderMaterial.new()
+## The blow of the current swing has pushed the body.
+var _blow_felt := false
+var _trail_color := Color.WHITE
+
+var _built := false
+var _rig: Node3D
+var _sway: Node3D
+var _view := Vector2.ZERO
+## Turning speed of the view, smoothed (yaw, pitch) in radians per second.
+var _turn := Vector2.ZERO
+var _turned := Vector2.ZERO
+## Velocity as seen from the eye: right, up, back.
+var _move := Vector3.ZERO
+## Springs that let the weapon trail behind the body and swing past.
+var _sway_at := Vector3.ZERO
+var _sway_at_speed := Vector3.ZERO
+var _sway_turn := Vector3.ZERO
+var _sway_turn_speed := Vector3.ZERO
+## 0 to 1: weapon carried low while sprinting.
+var _sprinting := false
+var _sprint := 0.0
+## 1 while the hands have nothing else to do.
+var _calm := 1.0
+## Poses drawn last, and the ones a new motion starts from.
+var _shown: Array[Transform3D] = []
+var _left_from: Array[Transform3D] = []
+var _settle_time := 0.0
+var _settle_length := 0.0
+var _cut := 0
+var _view_hands: Array[ViewHand] = []
+var _materials: Array[ShaderMaterial] = []
+var _meshes: Array[MeshInstance3D] = []
+
+var _speed := 0.0
+var _on_floor := true
+var _smooth_speed := 0.0
+var _air_blend := 0.0
+var _bob_phase := 0.0
+var _idle_time := 0.0
+
+var _attack_active := false
+var _attack_heavy := false
+var _attack_time := 0.0
+var _attack_duration := 0.32
+var _attack_hand := 1
+## The current swing hit something, so the weapon bounces off.
+var _connected := false
+var _freeze_left := 0.0
+
+## Ability gesture: hands do something else than swing.
+var _gesture := &""
+var _gesture_time := 0.0
+var _gesture_length := 1.0
+var _gesture_points: Array[Vector3] = []
+## Time at which the gesture waits for `release_gesture`; negative when it does not.
+var _gesture_hold := -1.0
+
+var _equip_active := false
+var _equip_time := 0.0
+var _equip_duration := 0.28
+
+
+func _ready() -> void:
+	_ensure_built()
+
+
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
+	_rig = Node3D.new()
+	_rig.name = "Rig"
+	_sway = Node3D.new()
+	_sway.name = "Sway"
+	add_child(_sway)
+	_sway.add_child(_rig)
+	_build_viewmodel(_rig)
+	_trail_material.shader = SLASH
+	var trail_node := MeshInstance3D.new()
+	trail_node.name = "Trail"
+	trail_node.mesh = _trail
+	trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rig.add_child(trail_node)
+	_apply_pose(0.0)
+
+
+func _process(delta: float) -> void:
+	if not _built:
+		return
+
+	_idle_time += delta
+	var rate := 1.0 - exp(-10.0 * delta)
+	_smooth_speed = lerpf(_smooth_speed, _speed, rate)
+	_air_blend = lerpf(_air_blend, 0.0 if _on_floor else 1.0, rate)
+
+	if _equip_active:
+		_equip_time += delta
+		if _equip_time >= _equip_duration:
+			_equip_active = false
+			_equip_time = 0.0
+
+	if _gesture != &"":
+		_gesture_time += delta
+		if _gesture_hold >= 0.0:
+			_gesture_time = minf(_gesture_time, _gesture_hold)
+		if _gesture_time >= _gesture_length:
+			_gesture = &""
+
+	if _freeze_left > 0.0:
+		_freeze_left -= delta
+	elif _attack_active:
+		_attack_time += delta
+		if not _blow_felt and _attack_time >= _get_impact_time(_attack_heavy):
+			_blow_felt = true
+			_feel_blow()
+		if _attack_time >= _attack_duration:
+			_attack_active = false
+			_attack_time = 0.0
+
+	var busy := _attack_active or _gesture != &""
+	_calm = lerpf(_calm, 0.0 if busy else 1.0, 1.0 - exp(-(20.0 if busy else 6.0) * delta))
+	_sprint = lerpf(_sprint, 1.0 if _sprinting and not _equip_active else 0.0, 1.0 - exp(-7.0 * delta))
+	_settle_time += delta
+	_advance_sway(delta)
+	_apply_pose(delta)
+	_draw_trail()
+
+
+## The weapon pulls arms and shoulders along with it.
+func _feel_blow() -> void:
+	var impact := _get_impact_time(_attack_heavy)
+	var before := _blade_edges(impact - 0.012)
+	var after := _blade_edges(impact + 0.012)
+	if before.is_empty() or after.size() != before.size():
+		return
+	var way := Vector3.ZERO
+	for i in before.size():
+		way += after[i][0] - before[i][0]
+	way = way.normalized() * (1.0 if _attack_heavy else 0.6)
+	_sway_at_speed += way * Vector3(0.75, 0.75, 0.5)
+	_sway_turn_speed += Vector3(way.y, -way.x, -way.x * 1.3) * 1.7
+
+
+## `velocity` is seen from the eye: right, up, back.
+func set_motion(speed: float, on_floor: bool, velocity := Vector3.ZERO, sprinting := false) -> void:
+	_speed = maxf(speed, 0.0)
+	_on_floor = on_floor
+	_sprinting = sprinting
+	# Weapons have inertia: starting, stopping, jumping and landing push them.
+	var push := (velocity - _move).limit_length(22.0)
+	_move = velocity
+	var light := 1.0 - 0.3 * _get_heft()
+	_sway_at_speed -= Vector3(push.x * 0.030, push.y * 0.075, push.z * 0.030) * light
+	_sway_turn_speed += Vector3(-push.y * 0.10, 0.0, push.x * 0.07) * light
+
+
+## Call every frame with the view angles: the weapon trails behind fast turns.
+func set_view(yaw: float, pitch: float) -> void:
+	var turned := Vector2(wrapf(yaw - _view.x, -PI, PI), pitch - _view.y)
+	_view = Vector2(yaw, pitch)
+	if turned.length() < 1.0:
+		_turned += turned
+
+
+## 0 for light knives, 1 for the heaviest weapon.
+func _get_heft() -> float:
+	return 0.0
+
+
+func _advance_sway(delta: float) -> void:
+	if delta > 0.0:
+		_turn = _turn.lerp((_turned / delta).limit_length(14.0), 1.0 - exp(-22.0 * delta))
+		_turned = Vector2.ZERO
+	var heft := _get_heft()
+	var lag := lerpf(0.020, 0.026, heft)
+	var side := clampf(_move.x, -14.0, 14.0)
+	var rise := clampf(_move.y, -14.0, 14.0)
+	var turn_goal := Vector3(
+		clampf(-_turn.y * lag, -0.18, 0.18) - rise * 0.007,
+		clampf(-_turn.x * lag, -0.22, 0.22),
+		clampf(-_turn.x * lag * 1.2, -0.26, 0.26) - side * 0.011)
+	var at_goal := Vector3(
+		clampf(_turn.x * 0.006, -0.05, 0.05) - side * 0.0022,
+		clampf(-_turn.y * 0.006, -0.05, 0.05) - rise * 0.0040,
+		clampf(-_move.z, 0.0, 14.0) * 0.0015)
+	var stiffness := lerpf(210.0, 115.0, heft)
+	var damping := 0.9 * sqrt(stiffness)
+	# Small fixed steps keep the springs stable at low frame rates.
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var step := minf(left, 0.008)
+		_sway_at_speed += ((at_goal - _sway_at) * stiffness - _sway_at_speed * damping) * step
+		_sway_at += _sway_at_speed * step
+		_sway_turn_speed += ((turn_goal - _sway_turn) * stiffness - _sway_turn_speed * damping) * step
+		_sway_turn += _sway_turn_speed * step
+		left -= step
+	_sway_at = _sway_at.limit_length(0.16)
+	_sway_turn = _sway_turn.limit_length(0.42)
+	# Breathing: slow waves that never line up.
+	var t := _idle_time
+	var breath_turn := Vector3(sin(t * 1.13) + 0.5 * sin(t * 2.31 + 1.0), sin(t * 0.83 + 2.0) + 0.4 * sin(t * 1.91),
+			sin(t * 0.97 + 4.0)) * Vector3(0.013, 0.012, 0.016)
+	var breath_at := Vector3(sin(t * 0.79) * 0.004, sin(t * 1.57 + 0.6) * 0.007, 0.0)
+	var basis_now := Basis.from_euler(_sway_turn + breath_turn)
+	# Turns around the forearms, so that the tips travel furthest.
+	var pivot := Vector3(0.0, -0.32, -0.22)
+	_sway.transform = Transform3D(basis_now, pivot - basis_now * pivot + _sway_at + breath_at)
+
+
+## Steps, falling and drawing the weapon move the whole rig. `rate` holds the
+## step rate standing and what full speed adds to it.
+func _move_rig(delta: float, top_speed: float, rate: Vector2, size: float, drop: float, tilt: float) -> void:
+	var run_ratio := clampf(_smooth_speed / top_speed, 0.0, 1.35)
+	var stride := clampf(_smooth_speed / 1.8, 0.0, 1.0) * (1.0 - 0.85 * _air_blend) * lerpf(0.55, 1.0, _calm)
+	_bob_phase += delta * (rate.x + run_ratio * rate.y) * (1.0 - 0.7 * _air_blend)
+	var p := _bob_phase * 0.5
+	var reach := size * stride * (1.0 + 0.7 * _sprint)
+	_rig.position = Vector3(
+		sin(p) * reach,
+		(cos(p * 2.0) - 1.0) * 0.6 * reach - cos(p * 4.0) * 0.10 * reach - 0.045 * _air_blend - drop,
+		sin(p * 2.0 + 0.7) * 0.45 * reach)
+	_rig.rotation = Vector3(
+		-0.07 * _air_blend + sin(p * 2.0 + 0.4) * reach * 0.9 + tilt,
+		-sin(p) * reach * 1.4,
+		-sin(p + 0.5) * reach * 2.2)
+
+
+## Small turns of one resting wrist; the two hands never move alike.
+func _wrist_drift(side: float) -> Vector3:
+	var t := _idle_time + (0.0 if side > 0.0 else 7.3)
+	return Vector3(sin(t * 1.37) * 0.050 + sin(t * 3.1) * 0.014, sin(t * 0.91 + 1.0) * 0.060,
+			(sin(t * 1.13 + 2.0) * 0.075 + sin(t * 2.7) * 0.016) * side) * _calm
+
+
+## Pumping arm of a sprinter, to add to the pose of one hand.
+func _carry_hand(side: float) -> Array[Vector3]:
+	var weight := _sprint * _calm * (1.0 - _air_blend * 0.6)
+	var pump := sin(_bob_phase * 0.5 + (0.0 if side > 0.0 else PI))
+	return [
+		Vector3(side * (0.03 - 0.07 * pump), -0.035 + 0.065 * pump, 0.05 - 0.12 * pump) * weight,
+		Vector3(-0.10 + 0.42 * pump, side * (0.10 + 0.22 * pump), side * (0.34 + 0.16 * pump)) * weight + _wrist_drift(side),
+	]
+
+
+## Remembers the drawn poses: the next motion flows out of them.
+func _flow_on(seconds: float) -> void:
+	_left_from = _shown.duplicate()
+	for hand in _view_hands:
+		hand.from_pose = Transform3D(hand.basis.orthonormalized(), hand.position)
+		hand.from_freedom = hand.freedom
+	_settle_time = 0.0
+	_settle_length = seconds
+
+
+func _settle(index: int, at: Vector3, turn: Vector3) -> Transform3D:
+	return _settle_to(index, Transform3D(Basis.from_euler(turn), at))
+
+
+func _settle_to(index: int, pose: Transform3D) -> Transform3D:
+	if index < _left_from.size() and _settle_time < _settle_length:
+		pose = _left_from[index].interpolate_with(pose, smoothstep(0.0, _settle_length, _settle_time))
+	while _shown.size() <= index:
+		_shown.append(Transform3D.IDENTITY)
+	_shown[index] = pose
+	return pose
+
+
+## Pose on a swing. The arm leads and the wrist follows: it stays cocked during
+## the first part, snaps through at the impact and runs ahead afterwards.
+func _swing_pose(keys: Array, time: float) -> Array[Vector3]:
+	var impact := _get_impact_time(_attack_heavy)
+	var late := time
+	if time < impact:
+		late -= impact * 0.17 * sin(PI * time / impact)
+	else:
+		late += impact * 0.22 * sin(PI * minf((time - impact) / (impact * 1.2), 1.0))
+	var pose := sample_keys(keys, time)
+	pose[1] = sample_keys(keys, late)[1]
+	# The elbow straightens into the blow.
+	var stretch := (time - impact) / (impact * 0.6)
+	pose[0].z -= (0.05 if _attack_heavy else 0.07) * exp(-stretch * stretch)
+	return pose
+
+
+## Fingers around a handle: loose while the weapon is drawn back, clenched at the
+## impact. `open` lets go of it.
+func _hold(hand: ViewHand, open := 0.0) -> void:
+	# The joints stop at the handle by themselves.
+	var shut := 0.98
+	var goal := PackedFloat32Array([shut * 0.95, shut * 0.94, shut, shut * 1.02, shut * 1.05])
+	if _attack_active:
+		var impact := _get_impact_time(_attack_heavy)
+		var near := (_attack_time - impact) / 0.07
+		var clench := 0.10 * exp(-near * near)
+		var loose := sin(PI * clampf(_attack_time / impact, 0.0, 1.0))
+		for i in 5:
+			goal[i] += clench - 0.07 * i * loose
+	for i in 5:
+		goal[i] = lerpf(goal[i], 0.10 + 0.05 * i, open)
+	hand.set_goal(goal, open)
+
+
+## Puts a hand on a handle, or at `free`, and bends the arm behind it.
+func _place_hand(hand: ViewHand, arm: Arm, at: Vector3, along: Vector3, radius: float,
+		free: Transform3D, freedom: float, shoulder: Vector3, elbow_hint: Vector3) -> void:
+	var size := hand.scale.x
+	var pose := free
+	if freedom < 1.0:
+		# The hand turns towards about where the elbow will be.
+		var elbow := (at + shoulder) * 0.5 + elbow_hint.normalized() * 0.22
+		pose = hand.grip_pose(at, along.normalized(), elbow - at, radius)
+		if freedom > 0.0:
+			pose = pose.interpolate_with(free, freedom)
+	# On the weapon the hand moves with it; coming from or going to elsewhere it glides.
+	if _settle_time < _settle_length and hand in _view_hands and maxf(hand.from_freedom, freedom) > 0.01:
+		pose = hand.from_pose.interpolate_with(pose, smoothstep(0.0, _settle_length, _settle_time))
+	if hand not in _view_hands:
+		_view_hands.append(hand)
+	hand.freedom = freedom
+	hand.transform = Transform3D(pose.basis.orthonormalized().scaled(Vector3.ONE * size), pose.origin)
+	hand.hold_on(at, along.normalized(), radius, freedom * 2.0)
+	arm.pose(hand.wrist(), shoulder, elbow_hint)
+
+
+## Tilts the plane of a quick cut, so that consecutive cuts differ.
+func _vary_cut(pose: Array[Vector3], side: float, time: float, tilts: Array[float]) -> Array[Vector3]:
+	var impact := _get_impact_time(false)
+	var weight := smoothstep(0.0, impact * 0.5, time) * (1.0 - smoothstep(_attack_duration * 0.5, _attack_duration, time))
+	var roll := Basis(Vector3.BACK, tilts[_cut % tilts.size()] * side * weight)
+	var pivot := Vector3(0.0, -0.17, 0.0)
+	return [pivot + roll * (pose[0] - pivot), (roll * Basis.from_euler(pose[1])).get_euler()]
+
+
+## 1 to 0 while the weapon is drawn, swinging a little past its place.
+func _equip_left() -> float:
+	if not _equip_active:
+		return 0.0
+	var t := clampf(_equip_time / _equip_duration, 0.0, 1.0)
+	return pow(1.0 - t, 2.0) * cos(t * PI * 1.25)
+
+
+## Shows the weapon off. Returns false when the hands are busy.
+func play_inspect() -> bool:
+	if _attack_active or _equip_active or _gesture != &"" or _get_inspect_duration() <= 0.0:
+		return false
+	play_gesture(&"inspect", _get_inspect_duration())
+	return true
+
+
+func _get_inspect_duration() -> float:
+	return 0.0
+
+
+## Smooth 0 to 1 between two moments.
+static func _part(time: float, from: float, to: float) -> float:
+	return smoothstep(from, to, time)
+
+
+## A thrown thing: height 0 at both ends, 1 in the middle.
+static func _toss(time: float, from: float, to: float) -> float:
+	var u := clampf((time - from) / (to - from), 0.0, 1.0)
+	return 4.0 * u * (1.0 - u)
+
+
+## Arm made of two bones that bends at the elbow, in rig space.
+class Arm:
+	var forearm := Node3D.new()
+	var upper := Node3D.new()
+	var forearm_length := 0.4
+	var upper_length := 0.45
+
+	func pose(wrist: Vector3, shoulder: Vector3, elbow_hint: Vector3) -> void:
+		var reach := shoulder - wrist
+		var distance := maxf(reach.length(), 0.01)
+		var along := reach / distance
+		var bent := minf(distance, (forearm_length + upper_length) * 0.999)
+		var to_foot := (forearm_length * forearm_length - upper_length * upper_length + bent * bent) / (2.0 * bent)
+		var height := sqrt(maxf(forearm_length * forearm_length - to_foot * to_foot, 0.0))
+		var side := (elbow_hint - along * elbow_hint.dot(along)).normalized()
+		var elbow := wrist + along * to_foot + side * height
+		forearm.transform = Transform3D(_facing(elbow - wrist), wrist)
+		# Overlong reaches stretch the hidden upper arm instead of leaving a gap.
+		upper.transform = Transform3D(_facing(shoulder - elbow), elbow)
+		upper.scale.z = maxf((shoulder - elbow).length() / upper_length, 1.0)
+
+	## Basis whose +Z points along `direction`.
+	func _facing(direction: Vector3) -> Basis:
+		return Basis.looking_at(-direction, Vector3.UP if absf(direction.normalized().y) < 0.98 else Vector3.RIGHT)
+
+
+func release_gesture() -> void:
+	_gesture_hold = -1.0
+
+
+func cancel_gesture() -> void:
+	if _gesture != &"":
+		_flow_on(0.12)
+	_gesture = &""
+
+
+func play_gesture(gesture: StringName, seconds: float, points: Array[Vector3] = [], hold_at := -1.0) -> void:
+	_ensure_built()
+	_flow_on(0.08)
+	_attack_active = false
+	_equip_active = false
+	_gesture = gesture
+	_gesture_time = 0.0
+	_gesture_length = seconds
+	_gesture_points = points
+	_gesture_hold = hold_at
+
+
+## 0 to 1: how far the hands have left their normal pose.
+func _gesture_weight(enter := 0.09, leave := 0.18) -> float:
+	if _gesture == &"":
+		return 0.0
+	return smoothstep(0.0, enter, _gesture_time) * (1.0 - smoothstep(_gesture_length - leave, _gesture_length, _gesture_time))
+
+
+## World point as seen from the eye, in rig space, kept within the picture.
+func _held_point(index: int, fallback: Vector3) -> Vector3:
+	if index >= _gesture_points.size() or not is_inside_tree():
+		return fallback
+	# The weapon is drawn small and close to the eye, see LocalPlayer.
+	var point := _rig.global_transform.affine_inverse() * _gesture_points[index] * scale.x
+	point.z = minf(point.z, -0.42)
+	var room := absf(point.z)
+	point.x = clampf(point.x, -room * 1.25, room * 1.25)
+	point.y = clampf(point.y, -room * 0.85, room * 0.6)
+	return point
+
+
+func play_attack(heavy: bool) -> void:
+	_ensure_built()
+	_flow_on(minf(_get_impact_time(heavy) * 0.8, 0.09))
+	_gesture = &""
+	_equip_active = false
+	_attack_active = true
+	_attack_heavy = heavy
+	_connected = false
+	_blow_felt = false
+	_freeze_left = 0.0
+	_attack_time = 0.0
+	_attack_duration = _get_attack_duration(heavy)
+	if not heavy:
+		_attack_hand = -_attack_hand
+		_cut += 1
+
+
+## Call at the moment of impact: the weapon sticks briefly, then bounces off.
+func play_impact(freeze_seconds: float) -> void:
+	if _attack_active:
+		_connected = true
+		_attack_time = _get_impact_time(_attack_heavy)
+		_freeze_left = freeze_seconds
+		# The blow travels back into the arms.
+		_sway_at_speed += Vector3(0.0, 0.25, 0.9)
+		_sway_turn_speed += Vector3(1.6, 0.0, randf_range(-1.2, 1.2))
+
+
+## Smooth value at `time` through keys of [time, Vector3, Vector3, ...]. Speed is
+## carried through the keys; a key ending in `HOLD` comes to rest there.
+static func sample_keys(keys: Array, time: float) -> Array[Vector3]:
+	var last := keys.size() - 1
+	if time <= keys[0][0]:
+		return [keys[0][1], keys[0][2]]
+	if time >= keys[last][0]:
+		return [keys[last][1], keys[last][2]]
+	var i := 1
+	while time > keys[i][0]:
+		i += 1
+	var span: float = keys[i][0] - keys[i - 1][0]
+	var x: float = (time - keys[i - 1][0]) / span
+	var result: Array[Vector3] = []
+	for channel in [1, 2]:
+		var from: Vector3 = keys[i - 1][channel]
+		var to: Vector3 = keys[i][channel]
+		var out_speed := _key_speed(keys, i - 1, channel) * span
+		var in_speed := _key_speed(keys, i, channel) * span
+		var x2 := x * x
+		var x3 := x2 * x
+		result.append(from * (2.0 * x3 - 3.0 * x2 + 1.0) + out_speed * (x3 - 2.0 * x2 + x)
+				+ to * (3.0 * x2 - 2.0 * x3) + in_speed * (x3 - x2))
+	return result
+
+
+## Pose of a hand from keys of [time, place of the grip, where the point looks, where the edge looks, HOLD].
+## `held` is the weapon in the hand's space, standing along +Y with its edge towards -Z. The blade turns
+## around the shortest way at an even pace, so its point draws a real arc. The edge runs behind the hand
+## while the blade is drawn back and ahead of it after the blow.
+static func sword_pose(keys: Array, time: float, held: Transform3D, impact := 0.0) -> Array[Vector3]:
+	var places: Array = []
+	var turns: Array[Quaternion] = []
+	for key: Array in keys:
+		places.append([key[0], key[1], key[1]] + ([HOLD] if key.size() > 4 else []))
+		var tip := (key[2] as Vector3).normalized()
+		var edge := key[3] as Vector3
+		edge = (edge - tip * edge.dot(tip)).normalized()
+		var turn := Basis(tip.cross(-edge), tip, -edge).get_rotation_quaternion()
+		turns.append(turn if turns.is_empty() or turns[-1].dot(turn) >= 0.0 else -turn)
+	var late := time
+	if impact > 0.0:
+		if time < impact:
+			late -= impact * 0.16 * sin(PI * time / impact)
+		else:
+			late += impact * 0.20 * sin(PI * minf((time - impact) / (impact * 1.4), 1.0))
+	late = clampf(late, keys[0][0], keys[-1][0])
+	var i := 1
+	while i < keys.size() - 1 and late > keys[i][0]:
+		i += 1
+	var length: float = keys[i][0] - keys[i - 1][0]
+	var x := clampf((late - keys[i - 1][0]) / length, 0.0, 1.0)
+	var before := turns[i - 1] if keys[i - 1].size() > 4 or i < 2 else turns[i - 2]
+	var after := turns[i] if keys[i].size() > 4 or i > keys.size() - 2 else turns[i + 1]
+	var before_time: float = -length if keys[i - 1].size() > 4 or i < 2 else keys[i - 2][0] - keys[i - 1][0]
+	var after_time: float = length * 2.0 if keys[i].size() > 4 or i > keys.size() - 2 else keys[i + 1][0] - keys[i - 1][0]
+	var turn := turns[i - 1].spherical_cubic_interpolate_in_time(turns[i], before, after, x, length, before_time, after_time)
+	var hand := Transform3D(Basis(turn.normalized()), sample_keys(places, time)[0]) * held.affine_inverse()
+	return [hand.origin, hand.basis.get_euler()]
+
+
+## One of two short cuts of the right hand, taken in turn: across from above, and torn up from below.
+static func dagger_cut(rising: bool, connected: bool, impact: float, seconds: float, rest: Array, time: float) -> Array[Vector3]:
+	var held: Transform3D = rest[2]
+	var cut: Array = [
+		[Vector3(0.50, 0.05, -0.34), Vector3(0.62, 0.78, 0.12), Vector3(-0.5, 0.1, -0.85)],
+		[Vector3(0.13, -0.12, -0.55), Vector3(0.18, 0.30, -1.0), Vector3(-0.8, -0.55, 0.0)],
+		[Vector3(-0.20, -0.25, -0.47), Vector3(-0.86, -0.12, -0.48), Vector3(-0.4, -0.45, 0.8)],
+		[Vector3(-0.27, -0.33, -0.42), Vector3(-0.95, -0.26, 0.05), Vector3(0.0, -0.4, 0.9)],
+	]
+	if rising:
+		cut = [
+			[Vector3(0.00, -0.36, -0.40), Vector3(-0.88, 0.02, -0.36), Vector3(0.25, 0.6, -0.75)],
+			[Vector3(0.21, -0.18, -0.56), Vector3(-0.08, 0.36, -0.95), Vector3(0.8, 0.6, 0.0)],
+			[Vector3(0.47, 0.01, -0.47), Vector3(0.72, 0.62, -0.32), Vector3(0.4, 0.2, 0.9)],
+			[Vector3(0.54, 0.04, -0.40), Vector3(0.84, 0.54, 0.14), Vector3(-0.1, 0.1, 1.0)],
+		]
+	var keys: Array = [sword_key(0.0, rest[0], rest[1], held), [impact * 0.45] + cut[0] + [HOLD], [impact] + cut[1]]
+	if connected:
+		# Bites, then tears free.
+		keys.append([impact + 0.07] + [(cut[1][0] as Vector3).lerp(cut[2][0], 0.4), (cut[1][1] as Vector3).normalized().slerp((cut[2][1] as Vector3).normalized(), 0.4), (cut[1][2] as Vector3).lerp(cut[2][2], 0.4)])
+		keys.append([impact + 0.15] + cut[3] + [HOLD])
+	else:
+		keys.append([impact + 0.045] + cut[2])
+		keys.append([impact + 0.11] + cut[3] + [HOLD])
+	keys.append([impact + 0.19] + cut[3] + [HOLD])
+	keys.append(sword_key(seconds, rest[0], rest[1], held))
+	return sword_pose(keys, time, held, impact)
+
+
+## Key of `sword_pose` for a hand pose given as place and Euler turn.
+static func sword_key(time: float, at: Vector3, turn: Vector3, held: Transform3D) -> Array:
+	var blade := Transform3D(Basis.from_euler(turn), at) * held
+	return [time, blade.origin, blade.basis.y, -blade.basis.z, HOLD]
+
+
+static func _key_speed(keys: Array, i: int, channel: int) -> Vector3:
+	if keys[i].size() > 3:
+		return Vector3.ZERO
+	var before := maxi(i - 1, 0)
+	var after := mini(i + 1, keys.size() - 1)
+	return ((keys[after][channel] as Vector3) - (keys[before][channel] as Vector3)) \
+			/ (keys[after][0] - keys[before][0])
+
+
+## Extra camera rotation of the current swing, as if the body threw its weight.
+func get_camera_motion() -> Vector3:
+	if _gesture != &"":
+		return _gesture_camera(_gesture_time) * (PI / 180.0)
+	if not _attack_active:
+		return Vector3.ZERO
+	return _camera_pose(_attack_time)
+
+
+## Camera rotation in degrees during a gesture.
+func _gesture_camera(_time: float) -> Vector3:
+	return Vector3.ZERO
+
+
+func _camera_pose(_time: float) -> Vector3:
+	return Vector3.ZERO
+
+
+func _get_impact_time(_heavy: bool) -> float:
+	return 0.1
+
+
+## Tip and base of every swinging blade at `time`, in rig space.
+func _blade_edges(_time: float) -> Array[PackedVector3Array]:
+	return []
+
+
+## Moment at which the blade leaves its drawn-back position.
+func _get_swing_start(heavy: bool) -> float:
+	return _get_impact_time(heavy) * (0.7 if heavy else 0.6)
+
+
+func _draw_trail() -> void:
+	_trail.clear_surfaces()
+	if not _attack_active:
+		return
+	var impact := _get_impact_time(_attack_heavy)
+	var length := TRAIL_SECONDS_HEAVY if _attack_heavy else TRAIL_SECONDS_QUICK
+	var from := maxf(_get_swing_start(_attack_heavy), impact - length * 0.7)
+	var last := impact + (0.012 if _connected else length * 0.55)
+	var gone := (_attack_time - last) / TRAIL_LINGER
+	if _attack_time - from < 0.008 or gone >= 1.0:
+		return
+	draw_slash(_trail, _trail_material, _blade_edges, from, minf(_attack_time, last), 1.0 - maxf(gone, 0.0), _trail_color, float(_cut))
+
+
+## Draws what the blades of `edges` (time -> [point, base] of every blade) passed between two moments.
+static func draw_slash(mesh: ImmediateMesh, material: ShaderMaterial, edges: Callable, from: float, to: float, left: float, color: Color, seed_ := 0.0) -> void:
+	material.set_shader_parameter("tint", color)
+	material.set_shader_parameter("left", left)
+	material.set_shader_parameter("glow", 2.6 if Graphics.high else 1.0)
+	material.set_shader_parameter("seed", seed_ * 3.7)
+	var rows: Array = []
+	for i in TRAIL_STEPS + 1:
+		rows.append(edges.call(lerpf(from, to, float(i) / TRAIL_STEPS)))
+	for blade in rows[0].size():
+		_widen(rows, blade)
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+		for i in TRAIL_STEPS:
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)]:
+				mesh.surface_set_uv(Vector2(float(i + corner.x) / TRAIL_STEPS, corner.y))
+				mesh.surface_add_vertex(rows[i + corner.x][blade][corner.y])
+		mesh.surface_end()
+
+
+## A blade that passes right in front of the eye is seen from its thin side. Its light keeps a width all the
+## same, always on the side of the hand.
+static func _widen(rows: Array, blade: int) -> void:
+	var across: Array[Vector3] = []
+	var widths := PackedFloat32Array()
+	var sum := 0.0
+	for i in rows.size():
+		var point: Vector3 = rows[i][blade][0]
+		var way: Vector3 = rows[mini(i + 1, rows.size() - 1)][blade][0] - rows[maxi(i - 1, 0)][blade][0]
+		var side := way.cross(point)
+		side = side.normalized() if side.length_squared() > 1e-9 else (across[-1] if i > 0 else Vector3.UP)
+		across.append(side)
+		widths.append((rows[i][blade][1] - point).dot(side))
+		sum += widths[-1]
+	var towards := signf(sum) if absf(sum) > 1e-6 else 1.0
+	for i in rows.size():
+		var point: Vector3 = rows[i][blade][0]
+		var least := 0.20 * point.length()
+		var missing := least - widths[i] * towards
+		if missing > 0.0:
+			rows[i][blade][1] += across[i] * towards * missing
+
+
+func play_equip() -> void:
+	_ensure_built()
+	_attack_active = false
+	_equip_active = true
+	_equip_time = 0.0
+	_equip_duration = _get_equip_duration()
+
+
+func _register_material(mat: ShaderMaterial) -> ShaderMaterial:
+	_materials.append(mat)
+	return mat
+
+
+func _add_part(
+	parent: Node3D,
+	mesh: Mesh,
+	material: Material,
+	node_name: String,
+	pos := Vector3.ZERO,
+	rot_deg := Vector3.ZERO
+) -> MeshInstance3D:
+	var mi := ToonMesh.make_instance(mesh, material, node_name, pos, rot_deg)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	_meshes.append(mi)
+	return mi
+
+
+func _disable_shadows_recursive(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		_disable_shadows_recursive(child)
+
+
+func _get_attack_duration(_heavy: bool) -> float:
+	return 0.32
+
+
+func _get_equip_duration() -> float:
+	return 0.28
+
+
+func _build_viewmodel(_rig_root: Node3D) -> void:
+	pass
+
+
+func _apply_pose(_delta: float) -> void:
+	pass

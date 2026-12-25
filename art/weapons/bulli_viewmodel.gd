@@ -1,0 +1,379 @@
+extends ViewmodelBase
+## Bulli first-person viewmodel: heavy ox fists gripping massive two-handed axe-hammer.
+
+const QUICK_IMPACT := 0.18
+const QUICK_DURATION := 0.70
+const HEAVY_IMPACT := 0.42
+const HEAVY_DURATION := 1.35
+
+const AXE_TURN := 58.0
+## Low right, leaving the crosshair free.
+const REST_POS := Vector3(0.25, -0.50, -0.48)
+const REST_ROT := Vector3(-0.20, -0.12, -0.50)
+const AXE_SCALE := 0.80
+const FIST_SCALE := 1.45
+const SHAFT_RADIUS := 0.039
+## Where the fists hold the shaft.
+const LEFT_GRIP := -0.15
+const RIGHT_GRIP := 0.14
+
+var _weapon_assembly: Node3D
+var _axe: Node3D
+var _left_fist: ViewHand
+var _right_fist: ViewHand
+var _left_arm: Arm
+var _right_arm: Arm
+
+
+func _get_attack_duration(heavy: bool) -> float:
+	return HEAVY_DURATION if heavy else QUICK_DURATION
+
+
+func _get_equip_duration() -> float:
+	return 0.75
+
+
+func _get_heft() -> float:
+	return 1.0
+
+
+func _get_inspect_duration() -> float:
+	return 3.6
+
+
+## Heaves the axe up, turns the head over, tosses it and catches it with a grunt.
+func _inspect_pose(time: float) -> Array[Vector3]:
+	return sample_keys([
+		[0.0, REST_POS, REST_ROT, HOLD],
+		[0.45, Vector3(0.10, -0.36, -0.56), Vector3(0.05, 0.10, 0.30), HOLD],
+		[1.00, Vector3(0.06, -0.34, -0.54), Vector3(0.10, 0.05, -0.15)],
+		[1.45, Vector3(0.10, -0.36, -0.56), Vector3(0.00, -0.05, -0.42), HOLD],
+		[1.68, Vector3(0.12, -0.56, -0.58), Vector3(-0.15, 0.00, -0.12), HOLD],
+		[1.84, Vector3(0.12, -0.34, -0.60), Vector3(0.05, 0.00, -0.08), HOLD],
+		[2.46, Vector3(0.12, -0.38, -0.60), Vector3(0.00, 0.00, -0.08), HOLD],
+		[2.60, Vector3(0.14, -0.66, -0.58), Vector3(-0.22, 0.00, -0.22), HOLD],
+		[2.95, Vector3(0.20, -0.44, -0.52), Vector3(-0.08, -0.08, -0.40)],
+		[3.6, REST_POS, REST_ROT, HOLD],
+	], time)
+
+
+## The axe leaves the fists and turns over once in the air.
+func _inspect_axe(time: float) -> void:
+	_axe.rotation.y = deg_to_rad(AXE_TURN) + PI * 2.0 * (_part(time, 0.45, 0.95) * 0.5 + _part(time, 1.05, 1.50) * 0.5)
+	var flight := clampf((time - 1.82) / 0.66, 0.0, 1.0)
+	var spin := Basis(Vector3.RIGHT, -TAU * flight)
+	var middle := Vector3(0.0, 0.16, 0.0)
+	_axe.position = middle + Vector3(0.0, 0.30, -0.55) * _toss(flight, 0.0, 1.0) - spin * middle + spin * Vector3(0.0, -0.02, 0.0)
+	_axe.basis = (spin * Basis(Vector3.UP, _axe.rotation.y)).scaled_local(Vector3.ONE * AXE_SCALE)
+
+
+func _build_viewmodel(rig_root: Node3D) -> void:
+	var hide := _register_material(ToonMaterial.create(Color(0.90, 0.36, 0.20), 0.008, 0.0, 0.20, Color.BLACK, 0.0, 0.0))
+	var leather := _register_material(ToonMaterial.create(Color(0.27, 0.18, 0.15), 0.008, 0.0, 0.18, Color.BLACK, 0.0, 0.0))
+	var iron := _register_material(ToonMaterial.create_metal(Color(0.32, 0.35, 0.42), 0.008, 0.0))
+	var brass := _register_material(ToonMaterial.create_metal(Color(0.96, 0.74, 0.18), 0.007, 0.0))
+
+	_trail_color = Color(1.0, 0.93, 0.75)
+	_weapon_assembly = Node3D.new()
+	_weapon_assembly.name = "WeaponAssembly"
+	rig_root.add_child(_weapon_assembly)
+
+	# Massive two-handed axe-hammer scaled for chunky FPS weight without clipping near plane 0.05.
+	var axe := WeaponBuilder.build_bulli_axe_hammer(_materials, _meshes, 0.46, 0.0)
+	axe.scale = Vector3.ONE * AXE_SCALE
+	axe.position = Vector3(0.0, -0.02, 0.0)
+	# Turn axe head so both curved steel axe edge (left/front) and studded hammer block (right) read clearly!
+	axe.rotation_degrees = Vector3(0.0, 58.0, 0.0)
+	_disable_shadows_recursive(axe)
+	_weapon_assembly.add_child(axe)
+	_axe = axe
+
+	var skin := _register_material(ToonMaterial.create(Color(0.80, 0.29, 0.16), 0.008, 0.0, 0.20, Color.BLACK, 0.0, 0.0))
+	_right_fist = _build_fist(rig_root, 1.0, hide, leather, brass)
+	_left_fist = _build_fist(rig_root, -1.0, hide, leather, brass)
+	_right_arm = _build_arm(rig_root, hide, skin, leather, iron, brass)
+	_left_arm = _build_arm(rig_root, hide, skin, leather, iron, brass)
+
+
+func _build_fist(rig_root: Node3D, side: float, hide: Material, leather: Material, brass: Material) -> ViewHand:
+	var hand := ViewHand.new()
+	rig_root.add_child(hand)
+	hand.build(side, _add_part, hide, hide, leather)
+	hand.scale = Vector3.ONE * FIST_SCALE
+	_add_part(hand.palm, ToonMesh.beveled_box(Vector3(0.090, 0.014, 0.030), 0.008), brass, "KnuckleBand", Vector3(0.0, 0.018, -0.018))
+	return hand
+
+
+func _build_arm(
+	rig_root: Node3D,
+	hide: Material,
+	skin: Material,
+	leather: Material,
+	iron: Material,
+	brass: Material
+) -> Arm:
+	var arm := Arm.new()
+	arm.forearm_length = 0.40
+	arm.upper_length = 0.46
+	rig_root.add_child(arm.forearm)
+	rig_root.add_child(arm.upper)
+	# Lathes run along +Y; turned so that they run along +Z, away from the hand.
+	var turn := Vector3(90.0, 0.0, 0.0)
+	_add_part(arm.forearm, ToonMesh.lathe(PackedVector2Array([
+		Vector2(0.060, -0.02), Vector2(0.074, 0.05), Vector2(0.104, 0.18), Vector2(0.110, 0.27), Vector2(0.088, 0.42),
+	]), 14), hide, "Forearm", Vector3.ZERO, turn)
+	_add_part(arm.forearm, ToonMesh.lathe(PackedVector2Array([
+		Vector2(0.076, 0.03), Vector2(0.090, 0.05), Vector2(0.114, 0.18), Vector2(0.106, 0.20),
+	]), 14), leather, "Bracer", Vector3.ZERO, turn)
+	for band: float in [0.055, 0.165]:
+		_add_part(arm.forearm, ToonMesh.lathe(PackedVector2Array([
+			Vector2(0.084 + band * 0.17, band - 0.014), Vector2(0.094 + band * 0.17, band), Vector2(0.084 + band * 0.17, band + 0.014),
+		]), 14), iron if band < 0.1 else brass, "Band", Vector3.ZERO, turn)
+	_add_part(arm.upper, ToonMesh.lathe(PackedVector2Array([
+		Vector2(0.070, -0.05), Vector2(0.098, 0.02), Vector2(0.122, 0.18), Vector2(0.126, 0.34), Vector2(0.120, 0.60),
+	]), 14), skin, "UpperArm", Vector3.ZERO, turn)
+	return arm
+
+
+func _get_impact_time(heavy: bool) -> float:
+	return HEAVY_IMPACT if heavy else QUICK_IMPACT
+
+
+## Every key: time, hands, where the head points, where the edge looks. The head is
+## heavy: the hands lead, it trails behind, overtakes them at the blow and drags them on.
+func _attack_pose(time: float) -> Array[Vector3]:
+	var rest := Basis.from_euler(REST_ROT)
+	var up := rest.y
+	var edge := rest * _edge_axis()
+	var impact := _get_impact_time(_attack_heavy)
+	var keys: Array
+	if _attack_heavy:
+		# Dips, swings up behind the shoulder, hangs there and falls on the target.
+		keys = [
+			[0.0, REST_POS, up, edge, HOLD],
+			[0.11, Vector3(0.24, -0.62, -0.50), Vector3(-0.12, 0.80, -0.60), Vector3(-0.5, -0.4, -0.7)],
+			[0.26, Vector3(0.32, -0.16, -0.38), Vector3(0.55, 0.80, 0.25), Vector3(-0.3, 0.3, -0.9)],
+			[0.345, Vector3(0.28, -0.04, -0.32), Vector3(0.45, 0.55, 0.70), Vector3(-0.1, 0.8, -0.6), HOLD],
+			[0.388, Vector3(0.17, -0.06, -0.50), Vector3(0.18, 0.97, -0.15), Vector3(-0.1, -0.1, -1.0)],
+			[HEAVY_IMPACT, Vector3(0.08, -0.32, -0.52), Vector3(-0.10, 0.56, -0.82), Vector3(-0.1, -0.8, -0.55)],
+		]
+		if _connected:
+			keys.append_array([
+				[0.47, Vector3(0.07, -0.37, -0.53), Vector3(-0.12, 0.44, -0.89), Vector3(-0.1, -0.9, -0.45), HOLD],
+				[0.56, Vector3(0.10, -0.33, -0.48), Vector3(-0.04, 0.52, -0.85), Vector3(-0.1, -0.85, -0.5)],
+				[0.70, Vector3(0.24, -0.20, -0.40), Vector3(0.25, 0.95, -0.10), Vector3(-0.5, 0.0, -0.8), HOLD],
+				[0.92, Vector3(0.28, -0.56, -0.50), Vector3(0.38, 0.88, -0.30), Vector3(-0.8, 0.2, -0.5)],
+				[HEAVY_DURATION, REST_POS, up, edge, HOLD],
+			])
+		else:
+			keys.append_array([
+				[0.48, Vector3(0.00, -0.54, -0.55), Vector3(-0.20, -0.18, -0.96), Vector3(0.0, -1.0, 0.1)],
+				[0.55, Vector3(-0.02, -0.60, -0.54), Vector3(-0.22, -0.34, -0.91), Vector3(0.0, -0.95, 0.3), HOLD],
+				[0.62, Vector3(-0.01, -0.58, -0.52), Vector3(-0.21, -0.24, -0.95), Vector3(0.0, -1.0, 0.2), HOLD],
+				[0.86, Vector3(0.14, -0.40, -0.46), Vector3(0.06, 0.62, -0.78), Vector3(-0.4, -0.7, -0.6)],
+				[1.04, Vector3(0.27, -0.42, -0.44), Vector3(0.52, 0.85, -0.02), Vector3(-0.8, 0.4, -0.4)],
+				[HEAVY_DURATION, REST_POS, up, edge, HOLD],
+			])
+	elif _attack_hand < 0:
+		# Chop: from above the right shoulder down to the left hip.
+		keys = [
+			[0.0, REST_POS, up, edge, HOLD],
+			[0.10, Vector3(0.36, -0.26, -0.36), Vector3(0.62, 0.74, 0.28), Vector3(-0.5, 0.2, -0.85), HOLD],
+			[0.145, Vector3(0.27, -0.20, -0.48), Vector3(0.42, 0.88, -0.24), Vector3(-0.6, 0.0, -0.8)],
+			[QUICK_IMPACT, Vector3(0.12, -0.33, -0.52), Vector3(-0.16, 0.62, -0.77), Vector3(-0.7, -0.6, -0.4)],
+		]
+		if not _connected:
+			keys.append_array([
+				[0.245, Vector3(-0.04, -0.42, -0.52), Vector3(-0.60, 0.06, -0.80), Vector3(-0.5, -0.85, 0.2)],
+				[0.33, Vector3(-0.12, -0.50, -0.48), Vector3(-0.80, -0.18, -0.58), Vector3(-0.2, -0.9, 0.4), HOLD],
+				[0.47, Vector3(0.06, -0.52, -0.50), Vector3(-0.38, 0.52, -0.76), Vector3(-0.6, -0.6, -0.4)],
+				[0.60, Vector3(0.25, -0.46, -0.50), Vector3(0.50, 0.84, -0.12), Vector3(-0.8, 0.3, -0.5)],
+				[QUICK_DURATION, REST_POS, up, edge, HOLD],
+			])
+	else:
+		# Backhand: the axe comes up from the left hip and flies over the right shoulder.
+		keys = [
+			[0.0, REST_POS, up, edge, HOLD],
+			[0.10, Vector3(-0.10, -0.48, -0.42), Vector3(-0.86, 0.12, -0.45), Vector3(0.2, 0.7, -0.7), HOLD],
+			[0.145, Vector3(-0.02, -0.42, -0.52), Vector3(-0.60, 0.26, -0.76), Vector3(0.5, 0.8, -0.1)],
+			[QUICK_IMPACT, Vector3(0.10, -0.35, -0.53), Vector3(-0.06, 0.60, -0.80), Vector3(0.8, 0.5, 0.3)],
+		]
+		if not _connected:
+			keys.append_array([
+				[0.245, Vector3(0.24, -0.27, -0.50), Vector3(0.52, 0.76, -0.40), Vector3(0.8, -0.4, 0.4)],
+				[0.33, Vector3(0.33, -0.25, -0.44), Vector3(0.80, 0.58, 0.02), Vector3(0.5, -0.7, 0.5), HOLD],
+				[0.50, Vector3(0.31, -0.44, -0.48), Vector3(0.58, 0.80, -0.10), Vector3(-0.4, 0.2, -0.9)],
+				[QUICK_DURATION, REST_POS, up, edge, HOLD],
+			])
+	if _connected and not _attack_heavy:
+		# The edge bites, sticks for a moment and is wrenched free.
+		var bite: Array = keys[-1]
+		var push := (bite[3] as Vector3).normalized() * 0.035
+		keys.append_array([
+			[0.22, bite[1] + push, bite[2] + push * 2.0, bite[3], HOLD],
+			[0.28, bite[1] + push * 0.6 + Vector3(0.0, -0.02, 0.05), bite[2], bite[3]],
+			[0.40, Vector3(0.27, -0.34, -0.42), Vector3(0.40, 0.90, -0.05), Vector3(-0.7, 0.2, -0.6), HOLD],
+			[QUICK_DURATION, REST_POS, up, edge, HOLD],
+		])
+	var hands: Array = []
+	var head: Array = []
+	for key: Array in keys:
+		var hold := key.size() > 4
+		hands.append([key[0], key[1], key[1]] + ([HOLD] if hold else []))
+		head.append([key[0], (key[2] as Vector3).normalized(), (key[3] as Vector3).normalized()] + ([HOLD] if hold else []))
+	# The head is late while it is pulled and early once it flies.
+	var late := time
+	if time < impact:
+		late -= impact * 0.15 * sin(PI * time / impact)
+	else:
+		late += impact * 0.16 * sin(PI * minf((time - impact) / (impact * 1.2), 1.0))
+	var at := sample_keys(hands, time)[0]
+	var aim := sample_keys(head, late)
+	var stretch := (time - impact) / (impact * 0.5)
+	at.z -= 0.05 * exp(-stretch * stretch)
+	return [at, _axe_basis(aim[0], aim[1]).get_euler()]
+
+
+## The edge of the axe in the holder's space.
+func _edge_axis() -> Vector3:
+	return Basis(Vector3.UP, deg_to_rad(AXE_TURN)) * Vector3.FORWARD
+
+
+func _axe_basis(up: Vector3, edge: Vector3) -> Basis:
+	var y := up.normalized()
+	var z := y * edge.dot(y) - edge
+	if z.length() < 0.02:
+		z = y.cross(Vector3.RIGHT)
+	z = z.normalized()
+	return Basis(y.cross(z), y, z) * Basis(Vector3.UP, -deg_to_rad(AXE_TURN))
+
+
+## Down to the rock, up over the head, then forward with the throw.
+func _lift_hand(side: float) -> Vector3:
+	var ground := _held_point(0 if side < 0.0 else 1, Vector3(0.34 * side, -0.62, -0.72))
+	if _gesture_time < 0.24:
+		ground.x += sin(_gesture_time * 90.0) * 0.012
+	var above := Vector3(0.50 * side, 0.46, -0.62)
+	var thrown := Vector3(0.26 * side, -0.12, -0.92)
+	var raise := smoothstep(0.24, 0.62, _gesture_time)
+	return ground.lerp(above, raise).lerp(thrown, smoothstep(0.70, 0.80, _gesture_time))
+
+
+func _gesture_camera(time: float) -> Vector3:
+	var keys: Array = []
+	match _gesture:
+		&"inspect":
+			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.6, Vector3(-1.0, 0.0, -2.0), Vector3.ZERO, HOLD],
+				[1.3, Vector3(-1.0, 0.0, 1.8), Vector3.ZERO, HOLD], [1.68, Vector3(-3.0, 0.0, 0.0), Vector3.ZERO, HOLD],
+				[2.15, Vector3(3.0, 0.0, 0.0), Vector3.ZERO, HOLD], [2.62, Vector3(-4.0, 0.0, 1.2), Vector3.ZERO, HOLD],
+				[3.1, Vector3.ZERO, Vector3.ZERO, HOLD]]
+		&"lift":
+			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.16, Vector3(-20.0, 0.0, 0.0), Vector3.ZERO, HOLD],
+				[0.26, Vector3(-18.0, 0.0, 1.5), Vector3.ZERO], [0.62, Vector3(5.0, 0.0, 0.0), Vector3.ZERO, HOLD],
+				[0.82, Vector3(-6.0, 0.0, 0.0), Vector3.ZERO, HOLD], [_gesture_length, Vector3.ZERO, Vector3.ZERO, HOLD]]
+		&"roar":
+			var shake := 1.0 - smoothstep(0.4, _gesture_length, time)
+			return Vector3(4.0 * sin(minf(time / _gesture_length, 1.0) * PI), 0.0, sin(time * 55.0) * 0.8 * shake)
+		&"charge":
+			return Vector3(-3.0, 0.0, sin(time * 24.0) * 2.0) * _gesture_weight()
+		_:
+			return Vector3.ZERO
+	return sample_keys(keys, time)[0]
+
+
+## The upper hand runs up to the head to lift it and slides down for the blow.
+func _right_grip(time: float) -> float:
+	var impact := _get_impact_time(_attack_heavy)
+	var lift := smoothstep(0.0, impact * 0.6, time) * (1.0 - smoothstep(impact * 0.8, impact, time))
+	var slide := smoothstep(impact * 0.8, impact, time) * (1.0 - smoothstep(impact + 0.12, impact + 0.4, time))
+	return RIGHT_GRIP + 0.13 * lift - 0.15 * slide
+
+
+func _blade_edges(time: float) -> Array[PackedVector3Array]:
+	var pose := _attack_pose(time)
+	var holder := Transform3D(Basis.from_euler(pose[1]), pose[0])
+	var edge := _edge_axis() * 0.24
+	return [PackedVector3Array([holder * (Vector3(0.0, 0.70, 0.0) + edge), holder * (Vector3(0.0, 0.45, 0.0) + edge)])]
+
+
+func _camera_pose(time: float) -> Vector3:
+	var side := 1.0 if _attack_hand < 0 else -1.0
+	var rise := 1.0 if _attack_hand < 0 else -1.0
+	var keys: Array
+	if _attack_heavy:
+		keys = [
+			[0.0, Vector3.ZERO, Vector3.ZERO, HOLD],
+			[0.34, Vector3(3.0, -2.5, -3.5), Vector3.ZERO, HOLD],
+			[0.47, Vector3(-6.0, 3.0, 4.0), Vector3.ZERO, HOLD],
+			[0.72, Vector3(0.8, 0.0, -0.6), Vector3.ZERO],
+			[1.0, Vector3.ZERO, Vector3.ZERO, HOLD],
+		]
+	else:
+		keys = [
+			[0.0, Vector3.ZERO, Vector3.ZERO, HOLD],
+			[0.11, Vector3(0.6, -1.6 * side, -1.6 * side), Vector3.ZERO, HOLD],
+			[0.23, Vector3(-1.8 * rise, 2.8 * side, 2.4 * side), Vector3.ZERO, HOLD],
+			[0.55, Vector3.ZERO, Vector3.ZERO, HOLD],
+		]
+	return sample_keys(keys, time)[0] * (PI / 180.0)
+
+
+func _apply_pose(delta: float) -> void:
+	var draw := _equip_left()
+	_move_rig(delta, 9.0, Vector2(4.8, 5.0), 0.032, 0.42 * draw, -0.65 * draw)
+
+	var pos := REST_POS
+	var rot := REST_ROT + _wrist_drift(1.0) * 0.8
+	var right_grip := RIGHT_GRIP
+	var stretch := 0.0
+	_axe.position = Vector3(0.0, -0.02, 0.0)
+	_axe.rotation = Vector3(0.0, deg_to_rad(AXE_TURN) + 1.6 * draw, 0.0)
+	# Sprinting: the axe rides high and swings from side to side.
+	var jog := _sprint * _calm
+	var step := sin(_bob_phase * 0.5)
+	pos += Vector3(-0.05 + 0.07 * step, 0.03 - 0.05 * absf(step), 0.05) * jog
+	rot += Vector3(0.22, 0.10 - 0.12 * step, -0.30 - 0.22 * step) * jog
+	if _attack_active:
+		var pose := _attack_pose(_attack_time)
+		pos = pose[0]
+		rot = pose[1]
+		right_grip = _right_grip(_attack_time)
+		# Cartoon smear while the head is fastest.
+		var impact := _get_impact_time(_attack_heavy)
+		stretch = smoothstep(impact - 0.07, impact - 0.02, _attack_time) * (1.0 - smoothstep(impact, impact + 0.06, _attack_time))
+
+	var weight := _gesture_weight()
+	if _gesture == &"inspect":
+		var shown := _inspect_pose(_gesture_time)
+		pos = pos.lerp(shown[0], weight)
+		rot = rot.lerp(shown[1], weight)
+	elif _gesture == &"roar":
+		var shiver := Vector3(sin(_gesture_time * 70.0), cos(_gesture_time * 83.0), 0.0) * 0.012
+		pos = pos.lerp(Vector3(0.12, -0.12, -0.58) + shiver, weight)
+		rot = rot.lerp(Vector3(0.15, 0.0, -1.25), weight)
+	elif _gesture == &"charge":
+		pos = pos.lerp(Vector3(0.40, -0.52, -0.36), weight)
+		rot = rot.lerp(Vector3(-0.55, -0.35, -1.15), weight)
+	elif _gesture == &"lift":
+		# The axe goes aside, both hands dig into the ground.
+		pos = pos.lerp(Vector3(0.75, -1.35, 0.10), weight)
+
+	_weapon_assembly.transform = _settle(0, pos, rot)
+
+	_axe.scale = Vector3(1.0 - 0.06 * stretch, 1.0 + 0.16 * stretch, 1.0 + 0.10 * stretch) * AXE_SCALE
+	if _gesture == &"inspect":
+		_inspect_axe(_gesture_time)
+	var holder := _weapon_assembly.transform
+	var lifting := weight if _gesture == &"lift" else 0.0
+	# Elbows out while carrying, which frees the view.
+	var carry := smoothstep(0.24, 0.62, _gesture_time) * lifting
+	# The axe is in the air during the inspection.
+	var tossed := clampf((_axe.position - Vector3(0.0, -0.02, 0.0)).length() * 9.0, 0.0, 1.0) if _gesture == &"inspect" else 0.0
+	for side: float in [-1.0, 1.0]:
+		var fist := _left_fist if side < 0.0 else _right_fist
+		var free := Transform3D(Basis.from_euler(Vector3(0.35, 0.25 * side, -1.45 * side)), _lift_hand(side))
+		_hold(fist, maxf(lifting * 0.55, tossed))
+		_place_hand(fist, _left_arm if side < 0.0 else _right_arm,
+				holder * Vector3(0.0, LEFT_GRIP if side < 0.0 else right_grip, 0.0), holder.basis.y, SHAFT_RADIUS,
+				free, lifting, Vector3(lerpf(0.48, 0.95, carry) * side, -0.44, 0.22), Vector3(side, -0.6, 0.0))
+		fist.advance(delta, _idle_time)

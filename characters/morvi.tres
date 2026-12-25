@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="CharacterStats" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/character_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/combat/weapon_stats.gd" id="2"]
+
+[sub_resource type="Resource" id="weapon"]
+script = ExtResource("2")
+reach = 2.5
+half_arc_degrees = 38.0
+quick_damage = 17
+quick_windup = 0.07
+quick_cooldown = 0.32
+heavy_damage = 36
+heavy_windup = 0.24
+heavy_cooldown = 1.0
+heavy_knockback = 3.5
+
+[resource]
+script = ExtResource("1")
+display_name = "Morvi"
+max_health = 95
+color = Color(0.42, 0.16, 0.78, 1)
+weapon = SubResource("weapon")
+model_path = "res://art/characters/morvi_model.tscn"
+viewmodel_path = "res://art/weapons/morvi_viewmodel.tscn"
+run_speed = 9.9
+sprint_speed = 13.4
+ground_accel = 95.0
+air_accel = 34.0
+jump_velocity = 11.0
+wall_push = 18.0
+wall_lift = 10.0

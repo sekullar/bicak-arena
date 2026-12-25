@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="CharacterStats" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/character_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/combat/weapon_stats.gd" id="2"]
+
+[sub_resource type="Resource" id="weapon"]
+script = ExtResource("2")
+reach = 3.3
+half_arc_degrees = 45.0
+max_targets = 3
+quick_damage = 27
+quick_windup = 0.18
+quick_cooldown = 0.7
+quick_knockback = 4.0
+heavy_damage = 48
+heavy_windup = 0.42
+heavy_cooldown = 1.35
+heavy_knockback = 13.0
+
+[resource]
+script = ExtResource("1")
+display_name = "Bulli"
+max_health = 140
+color = Color(0.95, 0.4, 0.25, 1)
+weapon = SubResource("weapon")
+model_path = "res://art/characters/bulli_model.tscn"
+viewmodel_path = "res://art/weapons/bulli_viewmodel.tscn"
+run_speed = 9.0
+sprint_speed = 12.5
+ground_accel = 65.0
+air_accel = 24.0
+jump_velocity = 10.1
+wall_push = 15.5
+wall_lift = 7.2
+max_wall_jumps = 2

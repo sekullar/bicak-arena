@@ -1,0 +1,9 @@
+All recordings are CC0 (public domain), mixed by tools/make_sounds.py:
+- 50 RPG sound effects, Kenney: https://opengameart.org/content/50-rpg-sound-effects
+- 37 hits/punches: https://opengameart.org/content/37-hitspunches
+- Swishes Sound Pack: https://opengameart.org/content/swishes-sound-pack
+
+audio/voice/: spoken lines generated with ElevenLabs (free plan) from our own texts. The free plan does not
+cover commercial use and asks for attribution; check the terms before publishing or selling the game.
+
+audio/music/ and announce_1.wav: composed and synthesised by tools/make_music.py, no samples.
