@@ -30,9 +30,12 @@ func _get_inspect_duration() -> float:
 
 func _build_viewmodel(rig_root: Node3D) -> void:
 	var teal := _register_material(ToonMaterial.create(Color(0.14, 0.84, 0.78), 0.007, 0.0, 0.22, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(teal, ToonMaterial.Kind.WOOL)
 	var white := _register_material(ToonMaterial.create(Color(0.95, 0.97, 0.99), 0.007, 0.0, 0.22, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(white, ToonMaterial.Kind.LINEN)
 	var yellow := _register_material(ToonMaterial.create(Color(1.0, 0.82, 0.14), 0.006, 0.06, 0.22, Color.BLACK, 0.0, 0.0))
 	var dark := _register_material(ToonMaterial.create(Color(0.16, 0.20, 0.28), 0.006, 0.0, 0.20, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(dark, ToonMaterial.Kind.HIDE)
 
 	_trail_color = Color(0.55, 1.0, 0.95)
 	_left_root = _build_knife(-1.0)

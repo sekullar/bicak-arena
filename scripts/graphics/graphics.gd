@@ -10,26 +10,29 @@ const LAYERS := "res://art/surfaces"
 const ANCHOR := "global uniform sampler2DArray surface_details"
 
 const TOON: Shader = preload("res://art/toon/toon.gdshader")
+const FUR: Shader = preload("res://art/high/fur.gdshader")
+const FUR_SHELLS := 10
 const SKY: Shader = preload("res://art/high/sky.gdshader")
 ## Own code for high quality.
 const REPLACED := {
 	"res://art/toon/toon.gdshader": "res://art/high/surface.gdshader",
+	"res://art/toon/slash.gdshader": "res://art/high/slash.gdshader",
+	"res://art/effects/fire_beam_core.gdshader": "res://art/high/beam.gdshader",
+	"res://art/effects/toon_flame_plate.gdshader": "res://art/high/flame.gdshader",
+	"res://art/effects/lava_pool.gdshader": "res://art/high/lava.gdshader",
 	"res://art/effects/dust_puff.gdshader": "res://art/high/puff.gdshader",
 }
 ## The same drawing, but shining and without dark borders: [glow, what is left of the dark parts, soft edge in metres].
 const SHINING := {
-	"res://art/effects/fire_beam_core.gdshader": [3.2, 0.0, 0.4],
 	"res://art/effects/fox_sigil.gdshader": [2.2, 0.25, 0.0],
 	"res://art/effects/ground_cracks.gdshader": [3.5, 1.0, 0.0],
 	"res://art/effects/ground_warning.gdshader": [1.0, 0.8, 0.0],
-	"res://art/effects/lava_pool.gdshader": [3.0, 1.0, 0.0],
 	"res://art/effects/morvi_sigil.gdshader": [2.4, 0.5, 0.0],
 	"res://art/effects/morvi_slash.gdshader": [2.6, 0.5, 0.0],
 	"res://art/effects/morvi_stream.gdshader": [2.2, 0.6, 0.4],
 	"res://art/effects/scythe_cracks.gdshader": [3.5, 1.0, 0.0],
 	"res://art/effects/shadow_crescent.gdshader": [2.4, 0.4, 0.0],
 	"res://art/effects/shockwave_ring.gdshader": [2.4, 0.0, 0.0],
-	"res://art/effects/toon_flame_plate.gdshader": [3.0, 0.0, 0.3],
 	"res://art/effects/wind_swirl.gdshader": [0.7, 0.0, 0.5],
 }
 
@@ -93,6 +96,7 @@ func set_high(on: bool) -> void:
 	for reference in _outlined:
 		var material: ShaderMaterial = reference.get_ref()
 		material.next_pass = null if on else outline_of(material)
+		dress_fur(material)
 	for key: String in EffectCache._materials:
 		light_up(key, EffectCache._materials[key])
 	RenderingServer.directional_soft_shadow_filter_set_quality(
@@ -108,6 +112,24 @@ func register_outline(material: ShaderMaterial, outline: ShaderMaterial) -> void
 		_tidy_outlines()
 	if high:
 		material.next_pass = null
+
+
+## In high quality fur takes the place of the drawn outline.
+func dress_fur(material: ShaderMaterial) -> void:
+	if not high or not material.has_meta("fur_length"):
+		return
+	var below: ShaderMaterial = material
+	for i in FUR_SHELLS:
+		var hairs := ShaderMaterial.new()
+		hairs.shader = FUR
+		for name: String in ["albedo_color", "gradient_strength", "gradient_min_y", "gradient_max_y", "gradient_bottom_tint", "gradient_top_tint"]:
+			var value: Variant = material.get_shader_parameter(name)
+			if value != null:
+				hairs.set_shader_parameter(name, value)
+		hairs.set_shader_parameter("fur_length", material.get_meta("fur_length"))
+		hairs.set_shader_parameter("shell", (i + 1.0) / FUR_SHELLS)
+		below.next_pass = hairs
+		below = hairs
 
 
 func outline_of(material: ShaderMaterial) -> ShaderMaterial:
@@ -250,6 +272,8 @@ func dress_sun(sun: DirectionalLight3D, energy: float) -> void:
 	sun.directional_shadow_mode = low[1]
 	sun.light_angular_distance = 0.6 if high else low[2]
 	sun.directional_shadow_max_distance = 70.0 if high else 90.0
+	# Thin cloth would otherwise throw dotted shadows on itself.
+	sun.shadow_normal_bias = 4.0 if high else 2.0
 	sun.shadow_blur = 1.2 if high else 1.0
 	sun.light_volumetric_fog_energy = 1.6
 

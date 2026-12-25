@@ -36,21 +36,26 @@ func _build_character(root: Node3D) -> void:
 	var hide := _register_material(ToonMaterial.create(Color(0.90, 0.36, 0.20), 0.017))
 	ToonMaterial.with_shadow_tint(hide, Color(0.50, 0.28, 0.44), 0.10)
 	ToonMaterial.with_gradient(hide, 0.24, 0.0, 1.05, Color(0.76, 0.66, 0.78), Color(1.08, 1.04, 0.98))
+	ToonMaterial.dress(hide, ToonMaterial.Kind.FUR, 0.026)
 
 	var hide_dark := _register_material(ToonMaterial.create(Color(0.66, 0.23, 0.15), 0.016))
 	ToonMaterial.with_shadow_tint(hide_dark, Color(0.46, 0.26, 0.44), 0.12)
 	ToonMaterial.with_gradient(hide_dark, 0.22, -0.35, 0.40, Color(0.76, 0.68, 0.80), Color(1.06, 1.02, 0.98))
+	ToonMaterial.dress(hide_dark, ToonMaterial.Kind.FUR, 0.03)
 
 	var tuft_mat := _register_material(ToonMaterial.create(Color(0.56, 0.19, 0.13), 0.011))
 	ToonMaterial.with_shadow_tint(tuft_mat, Color(0.46, 0.26, 0.44), 0.13)
 	ToonMaterial.with_detail_outline(tuft_mat, 0.48)
+	ToonMaterial.dress(tuft_mat, ToonMaterial.Kind.FUR, 0.03)
 
 	var muzzle := _register_material(ToonMaterial.create(Color(0.95, 0.68, 0.46), 0.014))
 	ToonMaterial.with_shadow_tint(muzzle, Color(0.54, 0.38, 0.52), 0.09)
 	ToonMaterial.with_detail_outline(muzzle, 0.72)
+	ToonMaterial.dress(muzzle, ToonMaterial.Kind.SKIN)
 
 	var cream := _register_material(ToonMaterial.create(Color(0.97, 0.91, 0.76), 0.015, 0.06, 0.24))
 	ToonMaterial.with_shadow_tint(cream, Color(0.52, 0.44, 0.58), 0.08)
+	ToonMaterial.dress(cream, ToonMaterial.Kind.BONE)
 
 	var brass := _register_material(ToonMaterial.create_metal(Color(0.96, 0.74, 0.18), 0.012))
 	ToonMaterial.with_shadow_tint(brass, Color(0.56, 0.36, 0.48), 0.11)
@@ -63,10 +68,12 @@ func _build_character(root: Node3D) -> void:
 	var leather := _register_material(ToonMaterial.create(Color(0.34, 0.22, 0.18), 0.015))
 	ToonMaterial.with_shadow_tint(leather, Color(0.46, 0.34, 0.50), 0.14)
 	ToonMaterial.with_detail_outline(leather, 0.78)
+	ToonMaterial.dress(leather, ToonMaterial.Kind.HIDE)
 
 	var leather_detail := _register_material(ToonMaterial.create(Color(0.38, 0.24, 0.19), 0.010))
 	ToonMaterial.with_shadow_tint(leather_detail, Color(0.46, 0.34, 0.50), 0.14)
 	ToonMaterial.with_detail_outline(leather_detail, 0.46)
+	ToonMaterial.dress(leather_detail, ToonMaterial.Kind.HIDE)
 
 	var iron := _register_material(ToonMaterial.create_metal(Color(0.35, 0.39, 0.48), 0.016))
 	ToonMaterial.with_shadow_tint(iron, Color(0.40, 0.42, 0.64), 0.13)
@@ -74,6 +81,7 @@ func _build_character(root: Node3D) -> void:
 	var dark := _register_material(ToonMaterial.create(Color(0.18, 0.15, 0.20), 0.012))
 	ToonMaterial.with_shadow_tint(dark, Color(0.36, 0.32, 0.52), 0.15)
 	ToonMaterial.with_detail_outline(dark, 0.52)
+	ToonMaterial.dress(dark, ToonMaterial.Kind.HIDE)
 
 	var white := _register_material(ToonMaterial.create(Color(0.98, 0.98, 0.98), 0.008))
 	ToonMaterial.with_detail_outline(white, 0.38)

@@ -7,7 +7,7 @@ Godot 4.8 ile yapılmış, aynı ağda en fazla 12 kişilik birinci şahıs bı�
 [Son sürüm](https://github.com/sekullar/bicak-arena/releases/latest)
 
 - **Windows:** `BicakArena-Windows.zip` dosyasını çıkar, `BicakArena.exe` dosyasını aç. Uyarı çıkarsa: Ek bilgi > Yine de çalıştır.
-- **Mac:** `BicakArena-Mac.zip` dosyasını aç, uygulamayı Uygulamalar klasörüne sürükle. İlk açılışta engellenirse: Sistem Ayarları > Gizlilik ve Güvenlik > Yine de Aç.
+- **Mac:** `BicakArena-Mac.zip` dosyasına çift tıkla. İçinden çıkan klasörde `Bicak Arena` uygulamasını (klasörün kendisini değil) Uygulamalar klasörüne sürükle. İlk açılışta engellenirse: Sistem Ayarları > Gizlilik ve Güvenlik > Yine de Aç.
 
 Oyun her açılışta yeni sürüme bakar, varsa kendisi indirip yeniden açılır.
 

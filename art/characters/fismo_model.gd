@@ -54,10 +54,12 @@ func _build_character(root: Node3D) -> void:
 	var dark_cloth := _register_material(ToonMaterial.create(Color(0.16, 0.13, 0.16), 0.013))
 	ToonMaterial.with_shadow_tint(dark_cloth, Color(0.32, 0.22, 0.38), 0.16)
 	ToonMaterial.with_gradient(dark_cloth, 0.18, -0.45, 0.25, Color(0.76, 0.72, 0.82), Color(1.06, 1.02, 1.00))
+	ToonMaterial.dress(dark_cloth, ToonMaterial.Kind.WOOL)
 
 	var wrap_mat := _register_material(ToonMaterial.create(Color(0.32, 0.23, 0.22), 0.010))
 	ToonMaterial.with_shadow_tint(wrap_mat, Color(0.38, 0.24, 0.38), 0.14)
 	ToonMaterial.with_detail_outline(wrap_mat, 0.52)
+	ToonMaterial.dress(wrap_mat, ToonMaterial.Kind.LINEN)
 
 	var eye_glow := _register_material(ToonMaterial.create_emissive(
 		Color(1.0, 0.86, 0.22), Color(1.0, 0.60, 0.08), 1.90, 0.005

@@ -23,7 +23,7 @@ signal swing_blocked(attacker: Fighter, victim: Fighter)
 
 enum Contact { NONE, FIGHTER, WALL }
 
-const PROTOCOL := 23
+const PROTOCOL := 24
 const MAX_PLAYERS := 12
 const MAX_NAME_LENGTH := 16
 ## A silent line is given up between these times; short Wi-Fi gaps must not end the game.
@@ -510,7 +510,7 @@ func hurt(victim: Fighter, attacker: Fighter, amount: int, impulse: Vector3, cha
 	if over or not victim.alive or victim.is_safe(_clock):
 		return
 	if combos != null:
-		amount = roundi(amount * combos.damage_scale(attacker))
+		amount = roundi(amount * combos.damage_scale(attacker) * combos.abilities.hanz.hurt_scale(victim, attacker))
 	if victim.has_status(&"rage"):
 		amount = roundi(amount * Abilities.RAGE_TAKEN)
 	var absorbed := mini(amount, victim.shield)

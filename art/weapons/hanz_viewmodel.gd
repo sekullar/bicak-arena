@@ -69,6 +69,9 @@ func cancel_gesture() -> void:
 ## Draws the katana in front of the eyes.
 func play_equip() -> void:
 	play_gesture(&"draw", 1.05)
+	_holding = 1.0
+	# Nothing was in the hands before.
+	_settle_length = 0.0
 
 
 func _get_attack_duration(heavy: bool) -> float:
@@ -174,7 +177,7 @@ func _pose_hands(delta: float, spin: Vector2, _freedom: float) -> void:
 	_right_hand.advance(delta, _idle_time)
 	# The left hand holds the scabbard or helps on the grip.
 	# An interrupted movement does not tear it away.
-	_holding = move_toward(_holding, _scabbard_hold(), delta * 5.0) if delta > 0.0 else _scabbard_hold()
+	_holding = move_toward(_holding, _scabbard_hold(), delta * (16.0 if _attack_active and _attack_heavy else 5.0)) if delta > 0.0 else _scabbard_hold()
 	var holding := _holding
 	var at := grip * Vector3(0.0, -0.105, 0.0)
 	var along := grip.basis.y.normalized()
@@ -218,28 +221,77 @@ func _scabbard_hold() -> float:
 
 ## Where the scabbard is while it is held; without a hand it sinks out of the picture.
 func _scabbard_place(holding: float) -> Transform3D:
-	var pose := HIP
-	var back := 0.0
 	var time := _gesture_time
+	var pose := HIP
+	var back := _slid(time, true)
 	match _gesture:
 		&"draw":
 			pose = SHOWN
-			back = 0.34 * smoothstep(0.36, 0.54, time)
 		&"inspect":
 			pose = SHOWN
-			back = 0.30 * smoothstep(3.36, 3.46, time)
 		&"iai":
-			back = 0.12 * smoothstep(0.05, 0.12, time)
+			pass
 		_:
 			if not (_attack_active and _attack_heavy):
 				return _sunk(_scabbard_at, holding)
-			back = 0.12 * smoothstep(0.21, 0.28, _attack_time)
-	var sheathed := sword_pose([[0.0, pose[0], pose[1], pose[2], HOLD], [1.0, pose[0], pose[1], pose[2], HOLD]], 0.0, Transform3D.IDENTITY)
-	var place := Transform3D(Basis.from_euler(sheathed[1]), sheathed[0] + pose[1].normalized() * back)
+			back = _slid(_attack_time, true)
+	var place := _seat(pose) * HanzWeapon.slide(back)
 	if _gesture == &"draw":
 		place.origin += Vector3(0.05, -0.36, 0.05) * (1.0 - smoothstep(0.0, 0.20, time))
 	_scabbard_at = place
 	return _sunk(place, holding)
+
+
+## Where the katana rests when it is all the way in.
+static func _seat(pose: Array[Vector3]) -> Transform3D:
+	var place := sword_pose([[0.0, pose[0], pose[1], pose[2], HOLD], [1.0, pose[0], pose[1], pose[2], HOLD]], 0.0, Transform3D.IDENTITY)
+	return Transform3D(Basis.from_euler(place[1]), place[0])
+
+
+## Key for `sword_pose`: the katana drawn out by `out` metres.
+static func _drawn_key(time: float, pose: Array[Vector3], out: float) -> Array:
+	var blade := _seat(pose) * HanzWeapon.slide(-out)
+	return [time, blade.origin, blade.basis.y, -blade.basis.z]
+
+
+## Metres the katana (or the scabbard, the other way) is away from its seat. Together they reach the length
+## of the blade before either of them leaves the common line.
+func _slid(time: float, scabbard: bool) -> float:
+	match _gesture:
+		&"draw":
+			var pull := clampf((time - 0.36) / 0.14, 0.0, 1.0)
+			return 0.44 * pull * pull if scabbard else 0.035 * smoothstep(0.20, 0.27, time) + 0.475 * pull * pull
+		&"inspect":
+			var pull := clampf((time - 3.36) / 0.12, 0.0, 1.0)
+			var away := 1.0 - smoothstep(2.32, 3.02, time)
+			return 0.40 * away + 0.44 * pull * pull if scabbard else 0.55 * away + 0.51 * pull * pull
+		&"iai":
+			# Too quick to be seen: the scabbard is already pulled off behind the hip.
+			return 0.95 if scabbard else 0.0
+	var pull := clampf((time - 0.205) / 0.045, 0.0, 1.0)
+	return 0.95 * (1.0 - smoothstep(0.115, 0.17, time)) + 0.76 * pull * pull if scabbard else 0.19 * pull * pull
+
+
+## From when to when the katana slides in the scabbard.
+func _slide_span() -> Vector2:
+	match _gesture:
+		&"draw":
+			return Vector2(0.20, 0.50)
+		&"inspect":
+			return Vector2(2.32, 3.48)
+		&"":
+			if _attack_active and _attack_heavy:
+				return Vector2(0.115, 0.25)
+	return Vector2(-1.0, -1.0)
+
+
+## Hand on the katana while it slides, otherwise `pose`.
+func _guided(time: float, pose: Array[Vector3]) -> Array[Vector3]:
+	var span := _slide_span()
+	if time < span.x or time > span.y:
+		return pose
+	var hand := _seat(HIP if _gesture == &"" else SHOWN) * HanzWeapon.slide(-_slid(time, false)) * _held.affine_inverse()
+	return [hand.origin, hand.basis.get_euler()]
 
 
 static func _sunk(place: Transform3D, holding: float) -> Transform3D:
@@ -293,9 +345,10 @@ func _hand_attack_pose(side: float, time: float) -> Array[Vector3]:
 		# Into the scabbard, a held breath, then everything in front is cut on the way out.
 		keys = [
 			_rest_key(0.0),
-			[0.14, HIP[0], HIP[1], HIP[2], HOLD],
-			[0.225, HIP[0] + Vector3(-0.03, -0.02, 0.05), HIP[1], HIP[2], HOLD],
-			[0.268, Vector3(0.03, -0.22, -0.52), Vector3(-0.93, -0.06, -0.36), Vector3(0.36, 0.3, -0.9)],
+			_drawn_key(0.115, HIP, 0.0) + [HOLD],
+			_drawn_key(0.205, HIP, 0.0) + [HOLD],
+			_drawn_key(0.25, HIP, 0.19),
+			[0.274, Vector3(0.03, -0.22, -0.52), Vector3(-0.93, -0.06, -0.36), Vector3(0.36, 0.3, -0.9)],
 			[BLOW, Vector3(0.16, -0.14, -0.58), Vector3(-0.02, 0.05, -1.0), Vector3(1.0, 0.10, 0.0)],
 		]
 		if _connected:
@@ -315,7 +368,7 @@ func _hand_attack_pose(side: float, time: float) -> Array[Vector3]:
 			[0.84, Vector3(0.42, -0.29, -0.47), Vector3(0.48, -0.08, -0.87), Vector3(0.1, -1.0, 0.1), HOLD],
 			_rest_key(BLOW_END),
 		])
-		return sword_pose(keys, time, _held, BLOW)
+		return _guided(time, sword_pose(keys, time, _held, BLOW))
 	var cut: Array = _cuts()[_step]
 	keys = [_rest_key(0.0) if _step == 0 else [0.0] + cut[0] + [HOLD], [0.055] + cut[0] + [HOLD], [HIT] + cut[1]]
 	if _connected:
@@ -360,7 +413,6 @@ func _get_inspect_duration() -> float:
 
 ## Turns the blade in the light, shakes it, lets it glide into the scabbard and draws it again in a flash.
 func _inspect_hands(time: float) -> Array[Vector3]:
-	var way := SHOWN[1].normalized()
 	var right := sword_pose([
 		_rest_key(0.0),
 		[0.50, Vector3(0.28, -0.24, -0.47), Vector3(-0.74, 0.66, -0.22), Vector3(-0.55, -0.70, -0.3), HOLD],
@@ -368,16 +420,16 @@ func _inspect_hands(time: float) -> Array[Vector3]:
 		[1.50, Vector3(0.38, -0.12, -0.43), Vector3(0.22, 0.95, 0.12), Vector3(0.1, 0.0, -1.0), HOLD],
 		[1.66, Vector3(0.42, -0.31, -0.47), Vector3(0.58, -0.20, -0.80), Vector3(0.0, -1.0, 0.1), HOLD],
 		[1.86, Vector3(0.42, -0.31, -0.47), Vector3(0.56, -0.16, -0.82), Vector3(0.0, -1.0, 0.1), HOLD],
-		[2.32, SHOWN[0] - way * 0.56 + Vector3(0.0, 0.03, 0.04), way, SHOWN[2], HOLD],
-		[2.92, SHOWN[0] - way * 0.03, way, SHOWN[2], HOLD],
-		[3.02, SHOWN[0], way, SHOWN[2], HOLD],
-		[3.36, SHOWN[0], way, SHOWN[2], HOLD],
-		[3.48, SHOWN[0] - way * 0.30 + Vector3(0.0, 0.02, -0.04), way, Vector3(0.3, 1.0, -0.2)],
+		_drawn_key(2.32, SHOWN, 0.55) + [HOLD],
+		_drawn_key(3.02, SHOWN, 0.0) + [HOLD],
+		_drawn_key(3.36, SHOWN, 0.0) + [HOLD],
+		_drawn_key(3.48, SHOWN, 0.51),
 		[3.70, Vector3(0.34, -0.06, -0.52), Vector3(0.10, 0.80, -0.60), Vector3(1.0, 0.4, 0.2)],
 		[3.90, Vector3(0.50, -0.02, -0.40), Vector3(0.86, 0.42, 0.20), Vector3(-0.2, 0.0, 1.0), HOLD],
 		[4.08, Vector3(0.50, -0.01, -0.40), Vector3(0.80, 0.52, 0.20), Vector3(-0.2, 0.0, 1.0), HOLD],
 		_rest_key(4.7),
 	], time, _held)
+	right = _guided(time, right)
 	return [REST_POS * Vector3(-1.0, 1.0, 1.0), REST_ROT * Vector3(1.0, -1.0, -1.0), right[0], right[1]]
 
 
@@ -394,10 +446,10 @@ func _sword_keys() -> Array:
 				[0.0, SHOWN[0] + Vector3(0.05, -0.36, 0.05), way, SHOWN[2], HOLD],
 				[0.20, SHOWN[0], way, SHOWN[2], HOLD],
 				# The thumb loosens it.
-				[0.27, SHOWN[0] - way * 0.035, way, SHOWN[2], HOLD],
-				[0.36, SHOWN[0] - way * 0.035, way, SHOWN[2], HOLD],
-				[0.50, SHOWN[0] - way * 0.46 + Vector3(0.0, 0.05, 0.02), way, SHOWN[2]],
-				[0.60, Vector3(0.50, 0.04, -0.42), Vector3(-0.45, 0.88, -0.10), Vector3(0.8, 0.4, 0.0)],
+				_drawn_key(0.27, SHOWN, 0.035) + [HOLD],
+				_drawn_key(0.36, SHOWN, 0.035) + [HOLD],
+				_drawn_key(0.50, SHOWN, 0.51),
+				[0.61, Vector3(0.50, 0.04, -0.42), Vector3(-0.45, 0.88, -0.10), Vector3(0.8, 0.4, 0.0)],
 				[0.70, Vector3(0.46, 0.00, -0.40), Vector3(0.40, 0.90, 0.16), Vector3(0.3, 0.0, -1.0), HOLD],
 				_rest_key(1.05),
 			]
@@ -432,7 +484,7 @@ func _sword_keys() -> Array:
 func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 	var cuts := _sword_keys()
 	if not cuts.is_empty():
-		var cut := sword_pose(cuts, time, _held)
+		var cut := _guided(time, sword_pose(cuts, time, _held))
 		return [hands[0], hands[1], cut[0], cut[1]]
 	var right: Array = []
 	match _gesture:

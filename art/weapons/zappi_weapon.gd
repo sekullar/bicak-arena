@@ -20,20 +20,24 @@ const ARC_HIGH := 0.56
 static func fur(outline := 0.014, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(FUR, outline, 0.0, 0.32, Color.BLACK, 0.0, distance_scale)
 	mat.set_shader_parameter("rim_color", Color(0.70, 0.92, 1.0))
-	return ToonMaterial.with_shadow_tint(mat, Color(0.34, 0.26, 0.66), 0.20)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.34, 0.26, 0.66), 0.20), ToonMaterial.Kind.FUR, 0.024 if outline > 0.010 else 0.012)
 
 
 static func pale(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
-	return ToonMaterial.create(PALE, outline, 0.0, 0.2, Color.BLACK, 0.0, distance_scale)
+	return ToonMaterial.dress(ToonMaterial.create(PALE, outline, 0.0, 0.2, Color.BLACK, 0.0, distance_scale), ToonMaterial.Kind.FUR, 0.018 if outline > 0.010 else 0.009)
+
+
+static func sole(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
+	return ToonMaterial.dress(ToonMaterial.create(PALE, outline, 0.0, 0.2, Color.BLACK, 0.0, distance_scale), ToonMaterial.Kind.HIDE)
 
 
 static func jacket(outline := 0.014, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(JACKET, outline, 0.0, 0.24, Color.BLACK, 0.0, distance_scale)
-	return ToonMaterial.with_shadow_tint(mat, Color(0.78, 0.36, 0.30), 0.22)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.78, 0.36, 0.30), 0.22), ToonMaterial.Kind.WOOL)
 
 
 static func rubber(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
-	return ToonMaterial.create(RUBBER, outline, 0.0, 0.34, Color.BLACK, 0.0, distance_scale)
+	return ToonMaterial.dress(ToonMaterial.create(RUBBER, outline, 0.0, 0.34, Color.BLACK, 0.0, distance_scale), ToonMaterial.Kind.HIDE)
 
 
 static func copper(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:
@@ -41,7 +45,7 @@ static func copper(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial
 
 
 static func pink(outline := 0.008, distance_scale := 0.0022) -> ShaderMaterial:
-	return ToonMaterial.create(PINK, outline, 0.0, 0.2, Color.BLACK, 0.0, distance_scale)
+	return ToonMaterial.dress(ToonMaterial.create(PINK, outline, 0.0, 0.2, Color.BLACK, 0.0, distance_scale), ToonMaterial.Kind.SKIN)
 
 
 static func glow(outline := 0.008, distance_scale := 0.0020) -> ShaderMaterial:

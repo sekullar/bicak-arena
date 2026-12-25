@@ -54,14 +54,14 @@ func _guest() -> void:
 	await _wait(0.6)
 	_check(_abilities.use(me, 0), "C starts")
 	await _wait(0.8)
-	_check(victim.health == 118 and me.global_position.z > 4.0, "C went through and took 22", [victim.health, me.global_position])
+	_check(victim.health == 115 and me.global_position.z > 4.0, "C went through and took 25", [victim.health, me.global_position])
 	_check(me.has_status(&"edge"), "sharper E is offered")
 	me.teleport(Vector3(0, 0, 9))
 	local._yaw = 0.0
 	await _wait(0.4)
 	_check(_abilities.use(me, 2), "E starts")
 	await _wait(1.2)
-	_check(victim.health == 70, "both cuts took 24", victim.health)
+	_check(victim.health == 59, "both cuts took 28", victim.health)
 	me.teleport(Vector3(0, 0, 1.8))
 	await _wait(0.3)
 	var health := me.health

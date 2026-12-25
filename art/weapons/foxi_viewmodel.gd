@@ -230,13 +230,17 @@ func _apply_fade_state() -> void:
 
 func _build_viewmodel(rig_root: Node3D) -> void:
 	var fur_orange := _register_material(ToonMaterial.create(Color(0.95, 0.43, 0.13), 0.007, 0.0, 0.24, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(fur_orange, ToonMaterial.Kind.FUR, 0.012)
 	ToonMaterial.with_shadow_tint(fur_orange, Color(0.48, 0.24, 0.44), 0.10)
 
 	var dark_paw := _register_material(ToonMaterial.create(Color(0.18, 0.13, 0.24), 0.006, 0.0, 0.20, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(dark_paw, ToonMaterial.Kind.HIDE)
 	var bandage := _register_material(ToonMaterial.create(Color(0.92, 0.87, 0.78), 0.006, 0.0, 0.18, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(bandage, ToonMaterial.Kind.LINEN)
 	ToonMaterial.with_shadow_tint(bandage, Color(0.54, 0.46, 0.64), 0.09)
 
 	var violet := _register_material(ToonMaterial.create(Color(0.48, 0.20, 0.78), 0.007, 0.0, 0.22, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(violet, ToonMaterial.Kind.VELVET)
 	var gold := _register_material(ToonMaterial.create_metal(Color(1.00, 0.78, 0.20), 0.006, 0.0))
 	var glow := _register_material(ToonMaterial.create_emissive(
 		Color(0.82, 0.44, 1.00), Color(0.74, 0.26, 1.00), 1.60, 0.005, 0.0

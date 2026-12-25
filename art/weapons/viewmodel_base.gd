@@ -12,6 +12,8 @@ const TRAIL_LINGER := 0.24
 
 var _trail := ImmediateMesh.new()
 var _trail_material := ShaderMaterial.new()
+var _trail_node: MeshInstance3D
+var _embers: Embers
 ## The blow of the current swing has pushed the body.
 var _blow_felt := false
 var _trail_color := Color.WHITE
@@ -90,11 +92,11 @@ func _ensure_built() -> void:
 	_sway.add_child(_rig)
 	_build_viewmodel(_rig)
 	_trail_material.shader = SLASH
-	var trail_node := MeshInstance3D.new()
-	trail_node.name = "Trail"
-	trail_node.mesh = _trail
-	trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_rig.add_child(trail_node)
+	_trail_node = MeshInstance3D.new()
+	_trail_node.name = "Trail"
+	_trail_node.mesh = _trail
+	_trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rig.add_child(_trail_node)
 	_apply_pose(0.0)
 
 
@@ -620,7 +622,28 @@ func _draw_trail() -> void:
 	var gone := (_attack_time - last) / TRAIL_LINGER
 	if _attack_time - from < 0.008 or gone >= 1.0:
 		return
+	_throw_embers()
 	draw_slash(_trail, _trail_material, _blade_edges, from, minf(_attack_time, last), 1.0 - maxf(gone, 0.0), _trail_color, float(_cut))
+
+
+## High quality: glowing bits fly off the point of the blade.
+func _throw_embers() -> void:
+	if not Graphics.high or _trail_node == null or not _trail_node.is_inside_tree():
+		return
+	if _embers == null:
+		_embers = Embers.create(true)
+		_embers.top_level = true
+		add_child(_embers)
+		_embers.global_transform = Transform3D.IDENTITY
+	var edges := _blade_edges(_attack_time)
+	var before := _blade_edges(maxf(_attack_time - 0.012, 0.0))
+	if edges.is_empty() or _attack_time > _get_impact_time(_attack_heavy) + 0.09:
+		return
+	var delta := get_process_delta_time()
+	for i in edges.size():
+		var to := _trail_node.global_transform * edges[i][0]
+		var from := _trail_node.global_transform * before[i][0]
+		_embers.along(to - (to - from) * clampf(delta / 0.012, 0.2, 2.0), to, delta, _trail_color, 75.0 if _attack_heavy else 40.0)
 
 
 ## Draws what the blades of `edges` (time -> [point, base] of every blade) passed between two moments.

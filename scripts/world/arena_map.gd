@@ -14,7 +14,8 @@ extends Node3D
 
 var spawn_points: Array[Vector3] = []
 ## Light of this map in high quality, see Graphics.high_environment. `sun` multiplies the sunlight.
-var mood := {}
+## Without an own mood: late afternoon with haze, dark enough for effects to shine.
+var mood := {"sun": 1.9, "ambient": 0.42, "mist": 0.006, "mist_color": Color(1.0, 0.86, 0.70), "cover": 0.62, "clouds": Color(1.0, 0.86, 0.74), "sky": 0.7, "exposure": 0.92, "contrast": 1.2, "saturation": 1.05}
 var _world: WorldEnvironment
 var _sun: DirectionalLight3D
 var _low_look: Environment
@@ -50,8 +51,8 @@ func _follow_quality() -> void:
 
 
 static func _slab_material(color: Color) -> ShaderMaterial:
-	# Painted concrete that has seen some years.
-	var paint := color.lerp(Color(0.42, 0.40, 0.38), 0.42).darkened(0.12)
+	# Stone with a last trace of the old paint.
+	var paint := color.lerp(Color(0.44, 0.40, 0.35), 0.80).darkened(0.10)
 	var material := ToonMaterial.create(paint, 0.0, 0.0, 0.0)
 	material.set_shader_parameter("gradient_strength", 0.0)
 	return MapKit.with_surface(material, MapKit.Surface.CONCRETE, 0.35, 2.0)

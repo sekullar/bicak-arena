@@ -10,8 +10,13 @@ const DUST_COLOR := Color(0.42, 0.38, 0.33)
 const RUSH := Vector2(19.0, 75.0)
 const GHOST_GAP := 0.045
 const GHOST_SECONDS := 0.30
-const TRAIL_SECONDS := 0.15
+const TRAIL_SECONDS := 0.20
 const TRAIL_ROWS := 28
+## Glowing line on the ground.
+const TRACK: Shader = preload("res://art/high/ember_track.gdshader")
+const TRACK_SECONDS := 1.0
+const STRUCK_SECONDS := 0.55
+const AURA_SECONDS := 0.75
 const BURN_SECONDS := 1.5
 ## Farther away nobody sees dust or images.
 const SIGHT := 45.0
@@ -44,6 +49,19 @@ var _trail_material := ShaderMaterial.new()
 ## Per blade the latest [age, point, base] in the world.
 var _paths: Array[Array] = []
 var _swinging := false
+var _embers: Embers
+var _light: OmniLight3D
+var _aura := 0.0
+var _struck := 0.0
+var _struck_color := Color.WHITE
+var _aura_shown := 0.0
+var _last_gesture: StringName = &""
+## Lines on the ground: arrays of [age, place, half width].
+var _tracks: Array[Array] = []
+var _track_mesh := ImmediateMesh.new()
+var _track_material := ShaderMaterial.new()
+## The line that still grows: 0 none, 1 blade, 2 feet.
+var _tracking := 0
 
 
 func _ready() -> void:
@@ -56,6 +74,20 @@ func _ready() -> void:
 	_trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trail_node.custom_aabb = AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0)
 	add_child(_trail_node)
+	_track_material.shader = TRACK
+	var tracks := MeshInstance3D.new()
+	tracks.mesh = _track_mesh
+	tracks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tracks.custom_aabb = _trail_node.custom_aabb
+	add_child(tracks)
+	_embers = Embers.create()
+	add_child(_embers)
+	_light = OmniLight3D.new()
+	_light.omni_range = 5.0
+	_light.omni_attenuation = 1.4
+	_light.light_energy = 0.0
+	_light.visible = false
+	add_child(_light)
 	_build_dust()
 
 
@@ -104,6 +136,8 @@ func advance(delta: float) -> void:
 	_kick_dust(at, near)
 	_leave_ghosts(delta, velocity, near)
 	_draw_blades(delta)
+	_glow(delta, velocity)
+	_draw_tracks(delta, velocity, near)
 
 
 func _forget(at: Vector3) -> void:
@@ -230,7 +264,10 @@ func _draw_blades(delta: float) -> void:
 		for i in nodes.size():
 			var blade := _blade_of(nodes[i])
 			if blade.size() == 2:
-				_paths[i].append([0.0, nodes[i].global_transform * blade[0], nodes[i].global_transform * blade[1]])
+				var point := nodes[i].global_transform * blade[0]
+				if not _paths[i].is_empty():
+					_embers.along(_paths[i][-1][1], point, delta, _light_color(), 30.0 if model._attack_heavy else 15.0)
+				_paths[i].append([0.0, point, nodes[i].global_transform * blade[1]])
 	_swinging = cutting
 	var color := _light_color()
 	var drawn := false
@@ -243,6 +280,98 @@ func _draw_blades(delta: float) -> void:
 			_trail_material.set_shader_parameter("glow", 2.4)
 			_trail_material.set_shader_parameter("left", 1.0 if cutting else 1.0 - path[-1][0] / TRAIL_SECONDS)
 		_draw_path(path)
+
+
+## The blade lights up what is around it, and power runs over the body.
+## The body glows in the colour of the one who struck it and cools down again.
+func ignite(color: Color, strong: bool) -> void:
+	_struck_color = color
+	_struck = maxf(_struck, 1.0 if strong else 0.6)
+
+
+func _glow(delta: float, velocity: Vector3) -> void:
+	var gesture: StringName = model._gesture
+	if gesture != _last_gesture and gesture != &"" and gesture != &"inspect" and not model._cloaked:
+		_aura = 1.0
+	_last_gesture = gesture
+	if velocity.length() > RUSH.x and not model._cloaked:
+		_aura = maxf(_aura, 0.8)
+	_aura = 0.0 if model._dead or model._cloaked else move_toward(_aura, 0.0, delta / AURA_SECONDS)
+	_struck = 0.0 if model._dead or model._cloaked else move_toward(_struck, 0.0, delta / STRUCK_SECONDS)
+	var shown := maxf(_aura, _struck)
+	if shown != _aura_shown:
+		_aura_shown = shown
+		ToonMaterial.set_aura(model._toon_materials, _struck_color if _struck > _aura else _light_color(), shown * shown)
+	var wanted := 0.0
+	if _swinging and not _paths.is_empty() and not _paths[0].is_empty():
+		wanted = 4.5 if model._attack_heavy else 2.6
+		_light.global_position = _paths[0][-1][1]
+	elif _aura > 0.0:
+		wanted = 3.0 * _aura
+		_light.global_position = model.global_position + Vector3.UP
+	_light.light_energy = lerpf(_light.light_energy, wanted, 1.0 - exp(-22.0 * delta))
+	_light.visible = _light.light_energy > 0.05
+	_light.light_color = _light_color()
+
+
+func _draw_tracks(delta: float, velocity: Vector3, near: bool) -> void:
+	_track_mesh.clear_surfaces()
+	for track in _tracks.duplicate():
+		for row: Array in track:
+			row[0] += delta / TRACK_SECONDS
+		while not track.is_empty() and track[0][0] >= 1.0:
+			track.pop_front()
+		if track.is_empty():
+			_tracks.erase(track)
+	var ground := model.global_position.y + 0.035
+	var now := 0
+	var place := Vector3.ZERO
+	if near and model._on_floor and not model._dead and not model._cloaked and model.is_visible_in_tree():
+		if _swinging and model._attack_heavy and model._attack_time > model._attack_duration * 0.16 and not _paths.is_empty() and not _paths[0].is_empty():
+			var point: Vector3 = _paths[0][-1][1]
+			# Slow parts of the movement leave nothing.
+			if point.y - ground < 1.5 and _paths[0].size() > 1 and point.distance_to(_paths[0][-2][1]) > 6.0 * delta:
+				now = 1
+				place = Vector3(point.x, ground, point.z)
+		elif velocity.length() > RUSH.x and velocity.length() < RUSH.y:
+			now = 2
+			place = Vector3(model.global_position.x, ground, model.global_position.z)
+	if now != 0:
+		if now != _tracking or _tracks.is_empty():
+			_tracks.append([])
+		var line: Array = _tracks[-1]
+		if line.is_empty() or (line[-1][1] as Vector3).distance_to(place) > 0.05:
+			line.append([0.0, place, 0.07 if now == 1 else 0.13])
+	_tracking = now
+	_track_material.set_shader_parameter("tint", _light_color())
+	for rough in _tracks:
+		if rough.size() < 2:
+			continue
+		var track := _rounded(rough)
+		var length := 0.0
+		_track_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _track_material)
+		for i in track.size():
+			var along: Vector3 = track[mini(i + 1, track.size() - 1)][1] - track[maxi(i - 1, 0)][1]
+			var aside := along.cross(Vector3.UP).normalized() * (track[i][2] as float)
+			length += (track[i][1] as Vector3).distance_to(track[maxi(i - 1, 0)][1])
+			for side: float in [-1.0, 1.0]:
+				_track_mesh.surface_set_color(Color(track[i][0], 0.0, 0.0, 1.0))
+				_track_mesh.surface_set_uv(Vector2(length, side * 0.5 + 0.5))
+				_track_mesh.surface_add_vertex(track[i][1] + aside * side)
+		_track_mesh.surface_end()
+
+
+## Between the frames the way was a curve.
+static func _rounded(track: Array) -> Array:
+	var fine: Array = []
+	for i in track.size() - 1:
+		var before: Array = track[maxi(i - 1, 0)]
+		var after: Array = track[mini(i + 2, track.size() - 1)]
+		for k in 5:
+			var x := k / 5.0
+			fine.append([lerpf(track[i][0], track[i + 1][0], x), (track[i][1] as Vector3).cubic_interpolate(track[i + 1][1], before[1], after[1], x), track[i][2]])
+	fine.append(track[-1])
+	return fine
 
 
 func _draw_path(path: Array) -> void:
@@ -343,6 +472,10 @@ func reset() -> void:
 		part.visible = true
 	_others.clear()
 	_burning.clear()
+	_tracks.clear()
+	_track_mesh.clear_surfaces()
+	_tracking = 0
+	_aura = 0.0
 	_last_at = Vector3.INF
 	_lean = Vector3.ZERO
 	_lean_speed = Vector3.ZERO

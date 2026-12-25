@@ -68,6 +68,7 @@ func _build_viewmodel(rig_root: Node3D) -> void:
 	var skin := _register_material(FismoWeapon.create_lava_skin_material(0.006, 0.0, 22.0, 1.0, 0.0))
 	var coat := _register_material(FismoWeapon.create_ember_coat_material(Color(0.62, 0.11, 0.12), 0.007, 0.0))
 	var wrap := _register_material(ToonMaterial.create(Color(0.32, 0.23, 0.22), 0.006, 0.0, 0.20, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(wrap, ToonMaterial.Kind.LINEN)
 	ToonMaterial.with_shadow_tint(wrap, Color(0.38, 0.24, 0.38), 0.14)
 	var bronze := _register_material(FismoWeapon.create_bronze_material(0.006, 0.0))
 

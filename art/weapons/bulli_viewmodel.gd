@@ -69,7 +69,9 @@ func _inspect_axe(time: float) -> void:
 
 func _build_viewmodel(rig_root: Node3D) -> void:
 	var hide := _register_material(ToonMaterial.create(Color(0.90, 0.36, 0.20), 0.008, 0.0, 0.20, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(hide, ToonMaterial.Kind.FUR, 0.012)
 	var leather := _register_material(ToonMaterial.create(Color(0.27, 0.18, 0.15), 0.008, 0.0, 0.18, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(leather, ToonMaterial.Kind.HIDE)
 	var iron := _register_material(ToonMaterial.create_metal(Color(0.32, 0.35, 0.42), 0.008, 0.0))
 	var brass := _register_material(ToonMaterial.create_metal(Color(0.96, 0.74, 0.18), 0.007, 0.0))
 
@@ -89,6 +91,7 @@ func _build_viewmodel(rig_root: Node3D) -> void:
 	_axe = axe
 
 	var skin := _register_material(ToonMaterial.create(Color(0.80, 0.29, 0.16), 0.008, 0.0, 0.20, Color.BLACK, 0.0, 0.0))
+	ToonMaterial.dress(skin, ToonMaterial.Kind.FUR, 0.012)
 	_right_fist = _build_fist(rig_root, 1.0, hide, leather, brass)
 	_left_fist = _build_fist(rig_root, -1.0, hide, leather, brass)
 	_right_arm = _build_arm(rig_root, hide, skin, leather, iron, brass)

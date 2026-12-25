@@ -22,6 +22,13 @@ uniform float cavity_strength : hint_range(0.0, 1.0) = 1.0;
 
 // Layer of surface_details; -1 chooses leather or metal for characters and weapons.
 uniform int surface = -1;
+// Layer for clothes, hair and skin of characters; -1 is leather. Set by ToonMaterial.dress.
+uniform int weave = -1;
+uniform float weave_scale = 3.0;
+// 1 for cloth: no shine, but a soft bright edge.
+uniform float cloth : hint_range(0.0, 1.0) = 0.0;
+// Light that comes through from behind.
+uniform float thin : hint_range(0.0, 1.0) = 0.0;
 // Repeats per metre.
 uniform float surface_scale = 2.2;
 uniform float relief : hint_range(0.0, 3.0) = 1.0;
@@ -32,6 +39,10 @@ uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 varying vec3 v_pos;
 varying vec3 v_normal;
 varying vec3 v_local_pos;
+
+// Light that runs over the body while it uses its power.
+uniform vec4 aura_color : source_color = vec4(1.0);
+uniform float aura : hint_range(0.0, 1.0) = 0.0;
 
 void vertex() {
 	v_pos = VERTEX;
@@ -51,31 +62,42 @@ vec2 slab(vec2 at) {
 void fragment() {
 	bool own = surface < 0;
 	float metal = smoothstep(0.1, 0.6, metal_sheen);
-	float layer = own ? (metal > 0.5 ? 5.0 : 0.0) : float(surface);
+	float layer = own ? (metal > 0.5 ? 13.0 : max(float(weave), 0.0)) : float(surface);
 
 	vec3 normal = normalize(v_normal);
 	vec3 weight = pow(abs(normal), vec3(6.0));
 	weight /= weight.x + weight.y + weight.z;
-	vec3 at = v_pos * surface_scale;
+	vec3 at = v_pos * (own && metal < 0.5 ? weave_scale : surface_scale);
 	vec4 on_x = texture(surface_details, vec3(at.zy, layer));
 	vec4 on_y = texture(surface_details, vec3(at.xz, layer));
 	vec4 on_z = texture(surface_details, vec3(at.xy, layer));
 	vec4 detail = on_x * weight.x + on_y * weight.y + on_z * weight.z;
 	// A second, much larger reading hides the repetition.
-	float large = own ? 0.5 : texture(surface_details, vec3((weight.y > 0.5 ? at.xz : vec2(at.x + at.z, at.y)) * 0.137, layer)).r;
+	float large = own ? texture(surface_details, vec3(v_local_pos.xy * vec2(0.9, 0.7) + v_local_pos.z * 0.6, 13.0)).r : texture(surface_details, vec3((weight.y > 0.5 ? at.xz : vec2(at.x + at.z, at.y)) * 0.137, layer)).r;
 
 	vec3 base = albedo_color.rgb * mix(vec3(1.0), COLOR.rgb, cavity_strength);
 	float height = clamp((v_local_pos.y - gradient_min_y) / max(gradient_max_y - gradient_min_y, 0.01), 0.0, 1.0);
 	base *= mix(vec3(1.0), mix(gradient_bottom_tint.rgb, gradient_top_tint.rgb, smoothstep(0.0, 1.0, height)), gradient_strength);
 	// The colours were chosen for flat light. Real light needs calmer ones.
 	float grey = dot(base, vec3(0.299, 0.587, 0.114));
-	base = mix(vec3(grey), base, own ? 0.94 : 0.82) * (own ? 0.72 : 0.60);
-	base *= mix(1.0, detail.r * 2.0, own ? mix(0.85, 0.3, metal) : 1.0) * mix(0.72, 1.28, large);
+	base = mix(vec3(grey), base, own ? mix(0.80, 0.90, metal) : 0.66) * (own ? 0.66 : 0.56);
+	float tone = dot(COLOR.rgb, vec3(0.333));
+	float worn = 0.0;
+	if (own && emission_energy < 0.01) {
+		// Dirt gathers in the hollows and in patches, edges are rubbed bare.
+		float dirt = smoothstep(0.52, 0.30, large) * 0.5 + smoothstep(0.95, 0.70, tone) * 0.45;
+		base = mix(base, vec3(0.055, 0.046, 0.038), clamp(dirt, 0.0, 0.62) * mix(0.8, 1.0, metal));
+		worn = smoothstep(1.0, 1.10, tone + (large - 0.5) * 0.22);
+		base = mix(base, base * 1.35 + 0.035, worn * mix(0.35, 0.8, metal));
+	}
+	base *= mix(1.0, detail.r * 2.0, own ? mix(0.95, 0.75, metal) : 1.0) * mix(0.72, 1.28, large);
 
 	float rough = mix(clamp(detail.g + (own ? 0.02 : 0.12), 0.08, 1.0), clamp(detail.g * 0.62, 0.12, 0.7), metal);
 	if (own && metal < 0.5 && specular_size > 0.02) {
 		rough *= 0.62;
 	}
+	rough = mix(rough, mix(0.74, 1.0, detail.g), own ? cloth : 0.0);
+	rough = mix(rough, rough * 0.6, worn * metal);
 	// The tread of the scanned plate would be far too coarse on a blade.
 	float strength = relief * (own && metal > 0.5 ? 0.25 : 1.0) * (1.0 - smoothstep(18.0, 60.0, length(VERTEX)) * 0.6);
 
@@ -109,13 +131,18 @@ void fragment() {
 
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	// A fine edge of light keeps fighters readable without the drawn outline.
-	vec3 edge = own ? rim_color.rgb * mix(vec3(1.0), base * 2.0, 0.6) * pow(1.0 - facing, 4.0) * rim_strength * 0.55 : vec3(0.0);
+	vec3 edge = own ? rim_color.rgb * mix(vec3(1.0), base * 2.0, 0.6) * pow(1.0 - facing, 4.0) * rim_strength * 0.32 : vec3(0.0);
 
+	base *= 1.0 + (own ? cloth * 0.7 * pow(1.0 - facing, 2.5) : 0.0);
 	ALBEDO = mix(base, vec3(1.0), flash_amount);
 	METALLIC = metal * 0.9;
 	ROUGHNESS = rough;
-	SPECULAR = 0.5;
+	SPECULAR = own ? mix(0.5, 0.18, cloth) : 0.5;
+	BACKLIGHT = base * thin;
 	AO = clamp(dot(COLOR.rgb, vec3(0.333)) * mix(0.7, 1.15, detail.r * 1.6) * (1.0 - joint * 0.5), 0.0, 1.0);
 	AO_LIGHT_AFFECT = 0.25;
 	EMISSION = emission_color.rgb * emission_energy * (own ? 1.5 : 1.0) + edge + vec3(flash_amount * 1.6);
+	if (aura > 0.0) {
+		EMISSION += aura_color.rgb * aura * (0.10 + 3.2 * pow(1.0 - facing, 1.8)) * mix(0.5, 1.5, large);
+	}
 }

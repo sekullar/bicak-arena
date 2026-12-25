@@ -135,7 +135,7 @@ func _draw_trail(strength: float) -> void:
 	if shapes.is_empty():
 		return
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, SparkLines.ink_material())
-	for layer: Array in [[SparkLines.INK, 1.45], [SparkLines.YELLOW, 1.1], [SparkLines.CORE, 0.5]]:
+	for layer: Array in [[SparkLines.SHINING[0][0], 1.7]] if Graphics.high else [[SparkLines.INK, 1.45], [SparkLines.YELLOW, 1.1], [SparkLines.CORE, 0.5]]:
 		_trail_mesh.surface_set_color(layer[0])
 		for shape: Array in shapes:
 			_ribbon(shape[0], shape[1] * layer[1], eye)
@@ -161,6 +161,6 @@ func _ribbon(points: PackedVector3Array, width: float, eye: Vector3) -> void:
 		var taper := 0.15 if i == last or i == 0 else 1.0
 		edges.append(along.cross(eye - points[i]).normalized() * width * 0.5 * near * taper)
 	for i in last:
-		for corner: Vector3 in [points[i] - edges[i], points[i] + edges[i], points[i + 1] + edges[i + 1],
-				points[i] - edges[i], points[i + 1] + edges[i + 1], points[i + 1] - edges[i + 1]]:
-			_trail_mesh.surface_add_vertex(corner)
+		for corner: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1)]:
+			_trail_mesh.surface_set_uv(Vector2(corner.y * 0.5 + 0.5, 0.0))
+			_trail_mesh.surface_add_vertex(points[i + corner.x] + edges[i + corner.x] * corner.y)

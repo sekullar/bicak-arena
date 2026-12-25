@@ -4,6 +4,7 @@ extends "res://art/characters/morvi_model.gd"
 
 var _fur: Material
 var _pale: Material
+var _sole: Material
 var _jacket: Material
 var _rubber: Material
 var _copper: Material
@@ -30,6 +31,7 @@ func set_crow(_on: bool) -> void:
 func _build_character(root: Node3D) -> void:
 	_fur = _register_material(ZappiWeapon.fur())
 	_pale = _register_material(ZappiWeapon.pale())
+	_sole = _register_material(ZappiWeapon.sole())
 	_jacket = _register_material(ZappiWeapon.jacket())
 	_rubber = _register_material(ZappiWeapon.rubber())
 	_copper = _register_material(ZappiWeapon.copper())
@@ -206,7 +208,7 @@ func _build_cat_leg(x: float, is_left: bool) -> Node3D:
 			PackedFloat32Array([0.054, 0.072, 0.070, 0.040]), PackedFloat32Array([0.86, 1.0, 1.08, 1.1]), 10, Vector2(1.0, 0.80))
 		return [[shaft, Transform3D.IDENTITY], [foot, Transform3D.IDENTITY]]), _jacket, "Boot")
 	_add_part(shin, MorviWeapon.merge_cached("zappi_sole", func() -> Array:
-		return [[ToonSculpt.chamfered_block(Vector3(0.134, 0.034, 0.310), 0.014, 0.9, 0.86, 1.0, 0.7), MorviWeapon.xf(Vector3(0.0, -0.452, -0.070))]]), _pale, "Sole")
+		return [[ToonSculpt.chamfered_block(Vector3(0.134, 0.034, 0.310), 0.014, 0.9, 0.86, 1.0, 0.7), MorviWeapon.xf(Vector3(0.0, -0.452, -0.070))]]), _sole, "Sole")
 	if is_left:
 		_left_shin = shin
 	else:

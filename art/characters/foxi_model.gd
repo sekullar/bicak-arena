@@ -65,22 +65,27 @@ func _build_character(root: Node3D) -> void:
 	var fur_orange := _register_material(ToonMaterial.create(Color(0.95, 0.43, 0.13), 0.014))
 	ToonMaterial.with_shadow_tint(fur_orange, Color(0.48, 0.24, 0.44), 0.10)
 	ToonMaterial.with_gradient(fur_orange, 0.22, -0.25, 0.45, Color(0.78, 0.64, 0.78), Color(1.08, 1.04, 0.98))
+	ToonMaterial.dress(fur_orange, ToonMaterial.Kind.FUR, 0.028)
 
 	var fur_white := _register_material(ToonMaterial.create(Color(0.98, 0.95, 0.90), 0.013))
 	ToonMaterial.with_shadow_tint(fur_white, Color(0.56, 0.54, 0.76), 0.06)
 	ToonMaterial.with_gradient(fur_white, 0.16, -0.25, 0.40, Color(0.84, 0.84, 0.94), Color(1.05, 1.04, 1.02))
+	ToonMaterial.dress(fur_white, ToonMaterial.Kind.FUR, 0.028)
 
 	var dark_cloth := _register_material(ToonMaterial.create(Color(0.15, 0.12, 0.23), 0.013))
 	ToonMaterial.with_shadow_tint(dark_cloth, Color(0.34, 0.28, 0.56), 0.15)
 	ToonMaterial.with_detail_outline(dark_cloth, 0.62)
+	ToonMaterial.dress(dark_cloth, ToonMaterial.Kind.HIDE)
 
 	var violet_cape := _register_material(ToonMaterial.create(Color(0.48, 0.20, 0.78), 0.014))
 	ToonMaterial.with_shadow_tint(violet_cape, Color(0.26, 0.18, 0.56), 0.14)
 	ToonMaterial.with_gradient(violet_cape, 0.24, -0.45, 0.15, Color(0.72, 0.66, 0.88), Color(1.10, 1.04, 1.08))
+	ToonMaterial.dress(violet_cape, ToonMaterial.Kind.VELVET)
 
 	var bandage := _register_material(ToonMaterial.create(Color(0.92, 0.87, 0.78), 0.010))
 	ToonMaterial.with_shadow_tint(bandage, Color(0.54, 0.46, 0.64), 0.09)
 	ToonMaterial.with_detail_outline(bandage, 0.52)
+	ToonMaterial.dress(bandage, ToonMaterial.Kind.LINEN)
 
 	var gold := _register_material(ToonMaterial.create_metal(Color(1.00, 0.78, 0.20), 0.010))
 	gold.set_shader_parameter("metal_sheen", 0.55)

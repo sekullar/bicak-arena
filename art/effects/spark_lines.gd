@@ -8,6 +8,10 @@ const INK := Color(0.10, 0.09, 0.22)
 ## Drawn from back to front: colour and share of the width.
 const LAYERS := [[INK, 1.75], [YELLOW, 1.15], [CORE, 0.5]]
 
+## The high quality has no ink but one wide ribbon, on which a shader draws glow and channel.
+const SHINING := [[Color(1.0, 0.62, 0.10), 3.6]]
+const BOLT: Shader = preload("res://art/high/bolt.gdshader")
+
 ## Each line is [from, to, width, jag] in local space.
 var lines: Array = []
 var amount := 1.0
@@ -16,15 +20,23 @@ var _left := 0.0
 var _drawing := ImmediateMesh.new()
 
 
-static func ink_material() -> StandardMaterial3D:
+static func layers() -> Array:
+	return SHINING if Graphics.high else LAYERS
+
+
+static func ink_material() -> Material:
+	if Graphics.high:
+		return EffectCache.material("high_bolt", func() -> Material:
+			var shining := ShaderMaterial.new()
+			shining.shader = BOLT
+			return shining)
 	return EffectCache.material("spark_lines", func() -> Material:
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.vertex_color_use_as_albedo = true
-		return mat
-	) as StandardMaterial3D
+		return mat)
 
 
 static func add_to(parent: Node3D, line_pace := 0.05) -> SparkLines:
@@ -62,7 +74,7 @@ static func draw(target: ImmediateMesh, bolts: Array, eye: Vector3, strength: fl
 	if shapes.is_empty():
 		return
 	target.surface_begin(Mesh.PRIMITIVE_TRIANGLES, ink_material())
-	for layer: Array in LAYERS.slice(1 if Graphics.high else 0):
+	for layer: Array in layers():
 		target.surface_set_color(layer[0])
 		for shape: Array in shapes:
 			_ribbon(target, shape[0], shape[1] * layer[1], eye)
@@ -91,6 +103,6 @@ static func _ribbon(target: ImmediateMesh, points: PackedVector3Array, width: fl
 		var side := along.cross(eye - points[i]).normalized()
 		edges.append(side * width * 0.5 * (0.25 if i == last else 1.0 - 0.45 * i / last))
 	for i in last:
-		for corner: Vector3 in [points[i] - edges[i], points[i] + edges[i], points[i + 1] + edges[i + 1],
-				points[i] - edges[i], points[i + 1] + edges[i + 1], points[i + 1] - edges[i + 1]]:
-			target.surface_add_vertex(corner)
+		for corner: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1)]:
+			target.surface_set_uv(Vector2(corner.y * 0.5 + 0.5, 0.0))
+			target.surface_add_vertex(points[i + corner.x] + edges[i + corner.x] * corner.y)

@@ -13,8 +13,60 @@ var _twist_at := ""
 func _ready() -> void:
 	for stats: CharacterStats in Match.CHARACTERS:
 		_check(stats)
+	_check_scabbard()
 	print("motion tests %s" % ("FAILED" if _failed else "passed"))
 	get_tree().quit(1 if _failed else 0)
+
+
+## Hanz's katana never sticks out through the wall of its scabbard.
+func _check_scabbard() -> void:
+	for movement: StringName in [&"draw", &"inspect", &"iai", &"heavy"]:
+		var weapon: ViewmodelBase = load("res://art/weapons/hanz_viewmodel.tscn").instantiate()
+		add_child(weapon)
+		weapon.set_process(false)
+		# Drawing happens with a new weapon, the rest from the guard.
+		if movement != &"draw":
+			_run(weapon, 1.6)
+		match movement:
+			&"draw":
+				weapon.play_equip()
+			&"inspect":
+				weapon.play_inspect()
+			&"iai":
+				weapon.play_gesture(&"iai", 0.55)
+			&"heavy":
+				weapon.play_attack(true)
+		var worst := 0.0
+		var worst_at := 0.0
+		var together := 0
+		for frame in 600:
+			weapon._process(1.0 / 120.0)
+			# Once it is drawn, the blade may pass by its scabbard.
+			var now: float = weapon._attack_time if movement == &"heavy" else weapon._gesture_time
+			if not weapon._scabbard.visible or now > weapon._slide_span().y:
+				continue
+			var inside: Transform3D = weapon._scabbard.transform.affine_inverse() * weapon._right_root.transform * weapon._right_dagger.transform
+			var out := 0.0
+			for i in 24:
+				var p := HanzWeapon._profile(i / 23.0)
+				for z: float in [p.y, p.z]:
+					var point := inside * Vector3(0.0, p.x, z)
+					var t := (point.y - 0.105) / 0.955
+					if t < 0.0 or t > 1.0:
+						continue
+					var hull := HanzWeapon._profile(t * 0.99)
+					var width := lerpf(0.034, 0.025, t)
+					var off := Vector2(point.x, point.z - (hull.y + hull.z) * 0.5)
+					# Farther away it only passes by.
+					if off.length() < 0.12:
+						together += 1
+						out = maxf(out, maxf(absf(off.x) - width * 0.62, absf(off.y) - width * 1.1))
+			if out > worst:
+				worst = out
+				worst_at = frame / 120.0
+		print("Hanz %s: blade outside the scabbard %.4f m at %.2f s (%d points together)" % [movement, worst, worst_at, together])
+		_expect(worst < 0.002, "Hanz %s: the blade stays in the scabbard" % movement)
+		weapon.free()
 
 
 func _expect(ok: bool, what: String) -> void:

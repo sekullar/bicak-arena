@@ -28,6 +28,8 @@ float fx_cloud(vec3 p) {
 // Bright parts shine, dark drawn borders fade away.
 vec4 fx_shine(vec3 color, float alpha, float glow, float keep_dark) {
 	float bright = max(color.r, max(color.g, color.b));
+	// Deeper colours than the flat drawing; only the hottest parts stay white.
+	color = pow(color, vec3(1.6));
 	alpha *= mix(keep_dark, 1.0, smoothstep(0.14, 0.5, bright));
 	return vec4(color * (1.0 + glow * smoothstep(0.35, 1.0, bright)), alpha);
 }

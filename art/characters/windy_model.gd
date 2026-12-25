@@ -40,26 +40,32 @@ func _build_character(root: Node3D) -> void:
 	var teal := _register_material(ToonMaterial.create(Color(0.14, 0.84, 0.78), 0.014))
 	ToonMaterial.with_shadow_tint(teal, Color(0.28, 0.44, 0.68), 0.10)
 	ToonMaterial.with_gradient(teal, 0.22, -0.25, 0.55, Color(0.74, 0.82, 0.92), Color(1.08, 1.06, 1.02))
+	ToonMaterial.dress(teal, ToonMaterial.Kind.WOOL)
 
 	var teal_detail := _register_material(ToonMaterial.create(Color(0.12, 0.76, 0.72), 0.009))
 	ToonMaterial.with_shadow_tint(teal_detail, Color(0.28, 0.44, 0.68), 0.10)
 	ToonMaterial.with_detail_outline(teal_detail, 0.46)
+	ToonMaterial.dress(teal_detail, ToonMaterial.Kind.WOOL)
 
 	var deep_teal := _register_material(ToonMaterial.create(Color(0.10, 0.46, 0.56), 0.014))
 	ToonMaterial.with_shadow_tint(deep_teal, Color(0.32, 0.40, 0.68), 0.13)
 	ToonMaterial.with_gradient(deep_teal, 0.22, -0.45, 0.15, Color(0.76, 0.80, 0.92), Color(1.06, 1.06, 1.04))
+	ToonMaterial.dress(deep_teal, ToonMaterial.Kind.WOOL)
 
 	var hair_mat := _register_material(ToonMaterial.create(Color(0.09, 0.44, 0.54), 0.010, 0.02, 0.24))
 	ToonMaterial.with_shadow_tint(hair_mat, Color(0.28, 0.36, 0.64), 0.14)
 	ToonMaterial.with_detail_outline(hair_mat, 0.46)
+	ToonMaterial.dress(hair_mat, ToonMaterial.Kind.HAIR)
 
 	var white := _register_material(ToonMaterial.create(Color(0.95, 0.97, 0.99), 0.014))
 	ToonMaterial.with_shadow_tint(white, Color(0.56, 0.62, 0.80), 0.06)
 	ToonMaterial.with_gradient(white, 0.18, -0.35, 0.45, Color(0.84, 0.88, 0.96), Color(1.04, 1.04, 1.02))
+	ToonMaterial.dress(white, ToonMaterial.Kind.LINEN)
 
 	var white_detail := _register_material(ToonMaterial.create(Color(0.96, 0.98, 1.00), 0.008))
 	ToonMaterial.with_shadow_tint(white_detail, Color(0.56, 0.62, 0.80), 0.06)
 	ToonMaterial.with_detail_outline(white_detail, 0.42)
+	ToonMaterial.dress(white_detail, ToonMaterial.Kind.LINEN)
 
 	var yellow := _register_material(ToonMaterial.create_metal(Color(1.0, 0.82, 0.16), 0.012))
 	yellow.set_shader_parameter("metal_sheen", 0.42)
@@ -74,14 +80,17 @@ func _build_character(root: Node3D) -> void:
 	var skin := _register_material(ToonMaterial.create(Color(0.96, 0.80, 0.68), 0.012))
 	ToonMaterial.with_shadow_tint(skin, Color(0.62, 0.44, 0.56), 0.07)
 	ToonMaterial.with_gradient(skin, 0.14, 0.0, 0.26, Color(0.90, 0.82, 0.84), Color(1.04, 1.02, 1.00))
+	ToonMaterial.dress(skin, ToonMaterial.Kind.SKIN)
 
 	var dark := _register_material(ToonMaterial.create(Color(0.18, 0.23, 0.32), 0.012))
 	ToonMaterial.with_shadow_tint(dark, Color(0.36, 0.40, 0.62), 0.14)
 	ToonMaterial.with_detail_outline(dark, 0.52)
+	ToonMaterial.dress(dark, ToonMaterial.Kind.HIDE)
 
 	var dark_detail := _register_material(ToonMaterial.create(Color(0.16, 0.20, 0.28), 0.007))
 	ToonMaterial.with_shadow_tint(dark_detail, Color(0.36, 0.40, 0.62), 0.14)
 	ToonMaterial.with_detail_outline(dark_detail, 0.32)
+	ToonMaterial.dress(dark_detail, ToonMaterial.Kind.HIDE)
 
 	var glow := _register_material(ToonMaterial.create_emissive(
 		Color(0.22, 0.96, 0.90), Color(0.16, 0.96, 0.88), 1.15, 0.006

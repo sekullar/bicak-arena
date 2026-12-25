@@ -34,7 +34,7 @@ static func armor(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
 static func coat(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(COAT, outline, 0.0, 0.26, Color.BLACK, 0.0, distance_scale)
 	mat.set_shader_parameter("rim_color", Color(0.55, 0.85, 1.0))
-	return ToonMaterial.with_shadow_tint(mat, Color(0.10, 0.16, 0.55), 0.2)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.10, 0.16, 0.55), 0.2), ToonMaterial.Kind.WOOL)
 
 
 static func iron(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:
@@ -42,17 +42,17 @@ static func iron(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:
 
 
 static func hair(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:
-	return ToonMaterial.create(HAIR, outline, 0.0, 0.20, Color.BLACK, 0.0, distance_scale)
+	return ToonMaterial.dress(ToonMaterial.create(HAIR, outline, 0.0, 0.20, Color.BLACK, 0.0, distance_scale), ToonMaterial.Kind.HAIR)
 
 
 static func cloth(outline := 0.014, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(CLOTH, outline, 0.0, 0.30, Color.BLACK, 0.0, distance_scale)
 	mat.set_shader_parameter("rim_color", Color(0.45, 0.62, 1.0))
-	return ToonMaterial.with_shadow_tint(mat, Color(0.20, 0.18, 0.42), 0.22)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.20, 0.18, 0.42), 0.22), ToonMaterial.Kind.WOOL)
 
 
 static func cord(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:
-	return ToonMaterial.create(CORD, outline, 0.0, 0.22, Color.BLACK, 0.0, distance_scale)
+	return ToonMaterial.dress(ToonMaterial.create(CORD, outline, 0.0, 0.22, Color.BLACK, 0.0, distance_scale), ToonMaterial.Kind.LINEN)
 
 
 static func gold(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:
@@ -81,6 +81,14 @@ static func _profile(t: float) -> Vector3:
 	# The point: the edge runs up to the back.
 	edge = lerpf(edge, back - 0.001, smoothstep(0.93, 1.0, t))
 	return Vector3(lerpf(0.10, TIP, t), back, edge)
+
+
+## Moves along the bend of the blade, which is part of a circle: whatever slides like this stays in its scabbard.
+static func slide(distance: float) -> Transform3D:
+	const RADIUS := 0.92 * 0.92 / (2.0 * 0.095)
+	var centre := Vector3(0.0, 0.10, RADIUS)
+	var turn := Basis(Vector3.RIGHT, distance / RADIUS)
+	return Transform3D(turn, centre - turn * centre)
 
 
 ## Scabbard in the same space as the katana it covers: [mesh, material name].

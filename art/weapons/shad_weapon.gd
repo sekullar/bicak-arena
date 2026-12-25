@@ -15,7 +15,7 @@ const TIP := 0.66
 static func suit(outline := 0.014, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(SUIT, outline, 0.0, 0.38, Color.BLACK, 0.0, distance_scale)
 	mat.set_shader_parameter("rim_color", Color(0.45, 0.95, 0.68))
-	return ToonMaterial.with_shadow_tint(mat, Color(0.10, 0.24, 0.24), 0.2)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.10, 0.24, 0.24), 0.2), ToonMaterial.Kind.HIDE)
 
 
 static func plate(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
@@ -26,12 +26,12 @@ static func plate(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
 static func cape(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(CAPE, outline, 0.0, 0.34, Color.BLACK, 0.0, distance_scale)
 	mat.set_shader_parameter("rim_color", Color(0.35, 0.85, 0.62))
-	return ToonMaterial.with_shadow_tint(mat, Color(0.08, 0.20, 0.22), 0.22)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.08, 0.20, 0.22), 0.22), ToonMaterial.Kind.VELVET)
 
 
 static func wrap(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(WRAP, outline, 0.0, 0.30, Color.BLACK, 0.0, distance_scale)
-	return ToonMaterial.with_shadow_tint(mat, Color(0.08, 0.22, 0.26), 0.2)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.08, 0.22, 0.26), 0.2), ToonMaterial.Kind.LINEN)
 
 
 static func blade(outline := 0.008, distance_scale := 0.0020) -> ShaderMaterial:

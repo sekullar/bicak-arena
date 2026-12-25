@@ -28,7 +28,7 @@ const LOADOUT := [
 	[Action.WHIRL, Action.SHADE, Action.SHARPEN, Action.HUNT],
 ]
 const COOLDOWNS := [[12.0, 6.0, 8.0], [16.0, 18.0, 10.0], [14.0, 16.0, 10.0], [13.0, 16.0, 11.0],
-		[12.0, 18.0, 11.0], [11.0, 13.0, 14.0], [12.0, 11.0, 14.0], [12.0, 17.0, 12.0], [12.0, 14.0, 16.0]]
+		[12.0, 18.0, 11.0], [11.0, 13.0, 14.0], [12.0, 11.0, 14.0], [10.0, 14.0, 12.0], [12.0, 14.0, 16.0]]
 ## Second part of an ability that is already running, free of charge, and the
 ## character it belongs to.
 const FOLLOW_UPS := {Action.CHARGE: 1, Action.SLAM: 3, Action.SOUL_STEP: 4, Action.LAND: 4,

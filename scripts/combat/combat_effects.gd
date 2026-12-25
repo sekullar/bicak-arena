@@ -145,6 +145,8 @@ func _on_damaged(victim: Fighter, attacker: Fighter, impulse: Vector3) -> void:
 		return
 	var strong := Vector2(impulse.x, impulse.z).length() >= HEAVY_KNOCKBACK - 0.1
 	play_at(match_, &"hit_heavy" if strong else &"hit_light", _chest(victim))
+	if victim.model != null:
+		victim.model.ignite(attacker.stats.color if attacker != null else Color(1.0, 0.6, 0.2), strong)
 	if victim == me:
 		local.take_hit(attacker, strong)
 		_screen.hurt(0.8 if strong else 0.45)

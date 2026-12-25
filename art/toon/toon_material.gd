@@ -6,6 +6,21 @@ const TOON_SHADER: Shader = preload("res://art/toon/toon.gdshader")
 const OUTLINE_SHADER: Shader = preload("res://art/toon/outline.gdshader")
 const HIGHLIGHT_SHADER: Shader = preload("res://art/toon/highlight.gdshader")
 
+## What a part of a character is made of. Only the high quality shows it.
+enum Kind { LINEN, WOOL, VELVET, HIDE, HAIR, SKIN, FUR, BONE }
+
+## [layer of the surface details, repeats per metre, relief, cloth, light from behind]
+const KINDS := {
+	Kind.LINEN: [9, 3.0, 0.9, 1.0, 0.0],
+	Kind.WOOL: [10, 3.0, 1.1, 1.0, 0.0],
+	Kind.VELVET: [11, 2.6, 1.0, 1.0, 0.35],
+	Kind.HIDE: [12, 2.6, 1.3, 0.0, 0.0],
+	Kind.HAIR: [14, 2.2, 1.5, 0.0, 0.12],
+	Kind.SKIN: [0, 5.0, 0.55, 0.0, 0.22],
+	Kind.FUR: [14, 2.4, 1.0, 1.0, 0.1],
+	Kind.BONE: [1, 2.5, 0.9, 0.0, 0.0],
+}
+
 const DEFAULT_OUTLINE_COLOR := Color(0.09, 0.07, 0.13, 1.0)
 const DEFAULT_SHADOW_TINT := Color(0.44, 0.39, 0.64, 1.0)
 
@@ -37,6 +52,20 @@ static func create(
 		mat.next_pass = outline
 		Graphics.register_outline(mat, outline)
 
+	return mat
+
+
+## Call it when all other parameters are set: fur copies them.
+static func dress(mat: ShaderMaterial, kind: Kind, fur_length := 0.022) -> ShaderMaterial:
+	var look: Array = KINDS[kind]
+	mat.set_shader_parameter("weave", look[0])
+	mat.set_shader_parameter("weave_scale", look[1])
+	mat.set_shader_parameter("relief", look[2])
+	mat.set_shader_parameter("cloth", look[3])
+	mat.set_shader_parameter("thin", look[4])
+	if kind == Kind.FUR:
+		mat.set_meta("fur_length", fur_length)
+		Graphics.dress_fur(mat)
 	return mat
 
 
@@ -126,6 +155,21 @@ static func set_flash(materials: Array[ShaderMaterial], amount: float) -> void:
 		var outline := Graphics.outline_of(mat)
 		if outline != null:
 			outline.set_shader_parameter("flash_amount", amount)
+		if Graphics.high and mat.has_meta("fur_length"):
+			var hairs := mat.next_pass as ShaderMaterial
+			while hairs != null:
+				hairs.set_shader_parameter("flash_amount", amount)
+				hairs = hairs.next_pass as ShaderMaterial
+
+
+## Light over the whole body, only in high quality.
+static func set_aura(materials: Array[ShaderMaterial], color: Color, amount: float) -> void:
+	for mat in materials:
+		var layer := mat
+		while layer != null:
+			layer.set_shader_parameter("aura_color", color)
+			layer.set_shader_parameter("aura", amount)
+			layer = layer.next_pass as ShaderMaterial
 
 
 static func _tinted_outline(albedo: Color) -> Color:

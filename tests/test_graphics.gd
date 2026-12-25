@@ -77,7 +77,9 @@ func _ready() -> void:
 
 func _outlines(from: Node) -> int:
 	return from.find_children("*", "MeshInstance3D", true, false).filter(func(part: MeshInstance3D) -> bool:
-		return part.material_override != null and part.material_override.next_pass != null).size()
+		var layer: Material = part.material_override.next_pass if part.material_override != null else null
+		# Layers of fur are no outlines.
+		return layer != null and not (layer is ShaderMaterial and (layer as ShaderMaterial).shader == Graphics.FUR)).size()
 
 
 func _wait(seconds: float) -> void:

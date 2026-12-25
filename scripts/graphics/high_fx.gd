@@ -58,7 +58,7 @@ const LOOKS := {
 	"thunder_mark": {"color": VOLT, "hold": true, "light": 2.0, "sparks": 14},
 	"thunder_strike": {"color": Color(0.80, 0.88, 1.0), "light": 26.0, "sparks": 90, "smoke": 22, "tint": Color(0.26, 0.26, 0.30), "debris": 34, "wave": 2.0, "shake": 1.25, "scorch": 1.0},
 	"bounce_bolt": {"color": VOLT, "hold": true, "light": 10.0, "sparks": 60, "shake": 0.9},
-	"iai_trail": {"color": AZURE, "light": 6.0, "sparks": 40, "smoke": 8, "tint": Color(0.62, 0.74, 0.90), "wave": 1.8, "shake": 0.4},
+	"iai_trail": {"color": AZURE, "light": 6.0, "sparks": 40, "smoke": 3, "tint": Color(0.62, 0.74, 0.90), "wave": 1.8, "shake": 0.4},
 	"azure_cut": {"color": AZURE, "light": 5.5, "flare": 0.4, "sparks": 56, "wave": 1.5, "shake": 0.6},
 	"parry_flash": {"color": Color(0.40, 0.70, 1.0), "light": 2.5, "flare": 0.3, "sparks": 40, "wave": 0.8, "shake": 0.4},
 	"blade_wave": {"color": AZURE, "hold": true, "light": 5.0, "sparks": 60, "shake": 0.5},

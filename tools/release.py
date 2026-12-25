@@ -47,7 +47,9 @@ godot.log dosyasını oyunu geliştirene gönder.
 """
 MAC = """BIÇAK ARENA (Mac)
 
-1. Zip'e çift tıkla, çıkan uygulamayı "Uygulamalar" klasörüne sürükle.
+1. Zip'e çift tıkla. İçinden çıkan "Bicak Arena" uygulamasını
+   "Uygulamalar" klasörüne sürükle (klasörü ya da zip'i değil,
+   yalnızca uygulamayı). Bu yazı dosyası gerekmez, silebilirsin.
 2. Uygulamayı aç. Mac "açılamadı" ya da "doğrulanamadı" derse:
    Sistem Ayarları > Gizlilik ve Güvenlik, en altta "Yine de Aç".
    Bu yalnızca ilk seferde gerekir.

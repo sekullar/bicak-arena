@@ -154,6 +154,12 @@ func is_cutting() -> bool:
 	return _attack_active and _attack_time < _get_attack_duration(_attack_heavy) * 0.6 or _gesture in CUTTING
 
 
+## High quality: glows for a moment in the colour of the blow it received.
+func ignite(color: Color, strong: bool) -> void:
+	if _fx != null:
+		_fx.ignite(color, strong)
+
+
 ## Colour of the light behind the blades.
 func light_color() -> Color:
 	return _get_confetti_colors()[0]

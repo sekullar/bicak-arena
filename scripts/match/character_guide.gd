@@ -71,7 +71,7 @@ static func abilities(character: int) -> Array:
 		7:
 			return [
 				["Çekiş", "%d metre atılır, yoluna çıkan herkese %d hasar." % [HanzKit.DASH_RANGE, HanzKit.DASH_DAMAGE]],
-				["Kılıç Duvarı", "%s sn her yönden gelen silah vuruşunu engeller, yetenekler geçer. Tekrar Q ya da vuruş: bırakır." % num(HanzKit.GUARD_SECONDS)],
+				["Kılıç Duvarı", "%s sn her yönden gelen silah vuruşunu engeller; vuran sersemler, %s sn içindeki sonraki isabetin %%%d sert olur. Yetenekler %%%d az hasar verir. Tekrar Q ya da vuruş: bırakır." % [num(HanzKit.GUARD_SECONDS), num(HanzKit.RIPOSTE_SECONDS), roundi(100.0 * (HanzKit.RIPOSTE_DAMAGE - 1.0)), roundi(100.0 * (1.0 - HanzKit.GUARD_TAKEN))]],
 				["Çifte Kesik", "%d metre uçan iki kesik: önce dikey, sonra yatay. Her biri %d hasar." % [HanzKit.WAVE_RANGE, HanzKit.WAVE_DAMAGE]],
 				["Mavi Ejderha", "%d metredeki düşmana yerden fırlayan ejderha atlar ve onu havaya savurur; peşinden çıkıp biçersin. %d + %d hasar." % [HanzKit.DRAGON_RANGE, HanzKit.DRAGON_LIFT_DAMAGE, HanzKit.DRAGON_CUT_DAMAGE]],
 			]

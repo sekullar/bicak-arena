@@ -82,7 +82,7 @@ static func create_plum_material(outline_width := 0.014, distance_scale := 0.002
 	mat.set_shader_parameter("rim_color", Color(0.76, 0.54, 1.00, 1.0))
 	ToonMaterial.with_shadow_tint(mat, Color(0.30, 0.16, 0.56), 0.24)
 	ToonMaterial.with_gradient(mat, 0.26, -0.40, 0.50, Color(0.66, 0.60, 0.88), Color(1.18, 1.10, 1.26))
-	return mat
+	return ToonMaterial.dress(mat, ToonMaterial.Kind.VELVET)
 
 
 ## Configures rich deep purple accent material matching Morvi's signature color (0.42, 0.16, 0.78).
@@ -91,7 +91,7 @@ static func create_purple_material(outline_width := 0.013, distance_scale := 0.0
 	mat.set_shader_parameter("rim_color", Color(0.92, 0.72, 1.00, 1.0))
 	ToonMaterial.with_shadow_tint(mat, Color(0.24, 0.10, 0.46), 0.16)
 	ToonMaterial.with_gradient(mat, 0.26, -0.40, 0.40, Color(0.66, 0.56, 0.88), Color(1.14, 1.06, 1.18))
-	return mat
+	return ToonMaterial.dress(mat, ToonMaterial.Kind.LINEN)
 
 
 ## Configures dull antique gold metal with controlled toon specular.
@@ -110,7 +110,7 @@ static func create_bone_material(outline_width := 0.012, distance_scale := 0.002
 	var mat := ToonMaterial.create(BONE_WHITE, outline_width, 0.0, 0.22, Color.BLACK, 0.0, distance_scale)
 	ToonMaterial.with_shadow_tint(mat, Color(0.50, 0.44, 0.68), 0.10)
 	ToonMaterial.with_gradient(mat, 0.18, -0.15, 0.25, Color(0.84, 0.80, 0.90), Color(1.06, 1.04, 1.00))
-	return mat
+	return ToonMaterial.dress(mat, ToonMaterial.Kind.BONE)
 
 
 ## Configures glowing magenta-violet emissive material for eyes and dagger edges.

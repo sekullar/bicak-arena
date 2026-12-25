@@ -507,7 +507,9 @@ func show_progress(me: Fighter) -> void:
 				elif me.has_status(&"conductor"):
 					text = "İletken: %d sn içinde yavaşlayanın içinden Q" % ceili(me.statuses[&"conductor"])
 			HanzKit.CHARACTER:
-				if me.has_status(&"guard"):
+				if me.has_status(&"riposte"):
+					text = "Karşılık: sonraki isabet %%%d sert, %d sn" % [roundi(100.0 * (HanzKit.RIPOSTE_DAMAGE - 1.0)), ceili(me.statuses[&"riposte"])]
+				elif me.has_status(&"guard"):
 					text = "Kılıç duvarı: %d sn  •  Q ile bırak" % ceili(me.statuses[&"guard"])
 				elif me.has_status(&"edge"):
 					text = "E %%%d sert: %d sn" % [roundi(100.0 * (EDGE_DAMAGE - 1.0)), ceili(me.statuses[&"edge"])]

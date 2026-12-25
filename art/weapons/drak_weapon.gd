@@ -12,22 +12,22 @@ const CLAW := Color(0.90, 0.08, 0.14)
 
 static func skin(outline := 0.014, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(SKIN, outline, 0.0, 0.24, Color.BLACK, 0.0, distance_scale)
-	return ToonMaterial.with_shadow_tint(mat, Color(0.42, 0.42, 0.62), 0.16)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.42, 0.42, 0.62), 0.16), ToonMaterial.Kind.SKIN)
 
 
 static func cloth(outline := 0.014, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(CLOTH, outline, 0.0, 0.34, Color.BLACK, 0.0, distance_scale)
 	mat.set_shader_parameter("rim_color", Color(1.0, 0.42, 0.52))
-	return ToonMaterial.with_shadow_tint(mat, Color(0.34, 0.14, 0.30), 0.22)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.34, 0.14, 0.30), 0.22), ToonMaterial.Kind.WOOL)
 
 
 static func lining(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
 	var mat := ToonMaterial.create(LINING, outline, 0.0, 0.24, Color.BLACK, 0.0, distance_scale)
-	return ToonMaterial.with_shadow_tint(mat, Color(0.42, 0.06, 0.26), 0.16)
+	return ToonMaterial.dress(ToonMaterial.with_shadow_tint(mat, Color(0.42, 0.06, 0.26), 0.16), ToonMaterial.Kind.VELVET)
 
 
 static func shirt(outline := 0.012, distance_scale := 0.0022) -> ShaderMaterial:
-	return ToonMaterial.create(SHIRT, outline, 0.0, 0.2, Color.BLACK, 0.0, distance_scale)
+	return ToonMaterial.dress(ToonMaterial.create(SHIRT, outline, 0.0, 0.2, Color.BLACK, 0.0, distance_scale), ToonMaterial.Kind.LINEN)
 
 
 static func gold(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:

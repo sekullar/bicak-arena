@@ -9,28 +9,35 @@ const DASH_RANGE := 15.0
 const DASH_SPEED := 62.0
 ## Distance to the line of the dash at which somebody is cut.
 const DASH_WIDTH := 1.4
-const DASH_DAMAGE := 22
+const DASH_DAMAGE := 25
 const DASH_EXIT := 0.2
 
-const GUARD_SECONDS := 7.0
+const GUARD_SECONDS := 5.0
 const GUARD_SPEED := 0.85
+## Share of an ability's damage that still comes through the guard.
+const GUARD_TAKEN := 0.7
+## A parry stops the attacker for a moment and makes the next hit of Hanz harder.
+const PARRY_STAGGER := 0.4
+const RIPOSTE_SECONDS := 2.0
+const RIPOSTE_DAMAGE := 1.5
 
 const WAVE_RANGE := 20.0
 const WAVE_SPEED := 36.0
-const WAVE_DAMAGE := 20
+const WAVE_DAMAGE := 24
+const WAVE_MOVING := 0.95
 ## Moments after the start at which the upright and the level cut leave the blade.
 const WAVE_TIMES: Array[float] = [0.16, 0.46]
 ## Half the length of the cut, and its thickness.
 const WAVE_REACH: Array[float] = [1.3, 2.3]
-const WAVE_THICKNESS := 0.35
+const WAVE_THICKNESS: Array[float] = [0.7, 0.35]
 
 ## The dragon breaks through the floor this far from its victim.
 const DRAGON_GATE := 4.5
 const DRAGON_RANGE := 16.0
 const DRAGON_ANGLE := 14.0
 const DRAGON_WINDUP := HanzWeapon.DRAGON_WINDUP
-const DRAGON_LIFT_DAMAGE := 25
-const DRAGON_CUT_DAMAGE := 45
+const DRAGON_LIFT_DAMAGE := 30
+const DRAGON_CUT_DAMAGE := 50
 ## From the bite to the level cut in the air, and how long the victim is helpless.
 const DRAGON_CLIMB := HanzWeapon.DRAGON_CLIMB
 ## From leaving the ground until the dragon has its victim.
@@ -57,7 +64,7 @@ var _shields: Dictionary[int, Node3D] = {}
 
 func _ready() -> void:
 	match_.fighter_attacked.connect(func(fighter: Fighter, _heavy: bool) -> void: _lower_guard(fighter))
-	match_.swing_blocked.connect(func(attacker: Fighter, victim: Fighter) -> void: _parried.rpc(victim.id, attacker.id))
+	match_.swing_blocked.connect(_on_blocked)
 
 
 func clear() -> void:
@@ -162,7 +169,9 @@ func perform(fighter: Fighter, action: int, origin: Vector3, direction: Vector3,
 func modify(fighter: Fighter) -> void:
 	if fighter.has_status(&"guard"):
 		fighter.speed_scale *= GUARD_SPEED
-	if fighter.has_status(&"twin_cut") or fighter.has_status(&"dragon"):
+	if fighter.has_status(&"twin_cut"):
+		fighter.speed_scale *= WAVE_MOVING
+	if fighter.has_status(&"dragon"):
 		fighter.speed_scale *= 0.5
 
 
@@ -254,6 +263,29 @@ func _drop_shield(id: int) -> void:
 	_shields.erase(id)
 
 
+## Host: a blade met the raised sword.
+func _on_blocked(attacker: Fighter, victim: Fighter) -> void:
+	_parried.rpc(victim.id, attacker.id)
+	abilities._set_status.rpc(attacker.id, &"stun", PARRY_STAGGER)
+	abilities._set_status.rpc(victim.id, &"riposte", RIPOSTE_SECONDS)
+
+
+## Host: factor for a hit that is about to land; uses the riposte up. Swings never get here through a guard.
+func hurt_scale(victim: Fighter, attacker: Fighter) -> float:
+	var scale := GUARD_TAKEN if victim.has_status(&"guard") else 1.0
+	if attacker.has_status(&"riposte") and attacker != victim:
+		scale *= RIPOSTE_DAMAGE
+		_end_riposte.rpc(attacker.id)
+	return scale
+
+
+@rpc("authority", "call_local", "reliable")
+func _end_riposte(id: int) -> void:
+	var fighter: Fighter = match_.fighters.get(id)
+	if fighter != null:
+		fighter.statuses.erase(&"riposte")
+
+
 ## A blade was turned away. The one who struck feels it as well.
 @rpc("authority", "call_local", "reliable")
 func _parried(id: int, attacker_id: int) -> void:
@@ -339,7 +371,7 @@ func _wave_touches(wave: Dictionary, from: Vector3, to: Vector3, feet: Vector3) 
 		var along := off.dot(way)
 		if along > -Melee.BODY_RADIUS and along < from.distance_to(to) + Melee.BODY_RADIUS \
 				and absf(off.dot(across)) < WAVE_REACH[int(wave.level)] + Melee.BODY_RADIUS \
-				and absf(off.dot(thin)) < WAVE_THICKNESS + Melee.BODY_RADIUS:
+				and absf(off.dot(thin)) < WAVE_THICKNESS[int(wave.level)] + Melee.BODY_RADIUS:
 			return true
 	return false
 

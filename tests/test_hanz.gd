@@ -28,7 +28,7 @@ func _test_iai() -> void:
 	await _wait(0.4)
 	var flown := 14.0 - who[0].global_position.z
 	_check(flown > 14.0 and flown < 18.0, "about 15 m", flown)
-	_check(_lost(who[1]) == 22, "cuts once on the way", _lost(who[1]))
+	_check(_lost(who[1]) == 25, "cuts once on the way", _lost(who[1]))
 	who = await _start(Vector3(0, 0, 14), Vector3(3.2, 0, 6))
 	_tough(who[1])
 	_abilities.use(who[0], C)
@@ -53,24 +53,38 @@ func _test_guard() -> void:
 	for behind: bool in [false, true]:
 		var who := await _start(Vector3(0, 0, 14), Vector3(0, 0, 12.3), PI if behind else 0.0)
 		_tough(who[1])
-		who[0].health = 105
+		who[0].health = 115
 		_check(_abilities.use(who[0], Q), "Hanz Q starts")
 		await _wait(0.2)
 		for heavy: bool in [false, true]:
 			await _struck(who, heavy)
-			_check(who[0].health == 105 and who[0].has_status(&"guard"), "blade turned away, heavy %s, behind %s" % [heavy, behind], who[0].health)
+			_check(who[0].health == 115 and who[0].has_status(&"guard"), "blade turned away, heavy %s, behind %s" % [heavy, behind], who[0].health)
+	# The attacker staggers, and the next hit is harder, once.
+	var parry := await _start(Vector3(0, 0, 14), Vector3(0, 0, 12.3))
+	_tough(parry[1], 200)
+	_abilities.use(parry[0], Q)
+	await _wait(0.2)
+	_match._begin_attack(parry[1], false)
+	await _wait(parry[1].stats.weapon.windup(false))
+	_match._resolve_strike(parry[1], parry[1].global_position, parry[1].look_yaw, 0.0, _match.clock())
+	_check(parry[1].is_disabled() and parry[0].has_status(&"riposte"), "a parry staggers the attacker")
+	await _wait(0.45)
+	_check(not parry[1].is_disabled(), "for 0.4 s")
+	_match.hurt(parry[1], parry[0], 20, Vector3.ZERO, true, "Deneme")
+	_match.hurt(parry[1], parry[0], 20, Vector3.ZERO, true, "Deneme")
+	_check(_lost(parry[1]) == 50, "one hit is 50 % harder", _lost(parry[1]))
 	# Without the guard the same blow hurts.
 	var who := await _start(Vector3(0, 0, 14), Vector3(0, 0, 12.3))
 	_tough(who[1])
-	who[0].health = 105
+	who[0].health = 115
 	await _struck(who, false)
-	_check(who[0].health < 105, "hurts without it", who[0].health)
+	_check(who[0].health < 115, "hurts without it", who[0].health)
 	who = await _start(Vector3(0, 0, 14), Vector3(0, 0, 9))
 	_abilities.use(who[0], Q)
-	await _wait(6.8)
-	_check(who[0].has_status(&"guard"), "still there after 6.8 s")
+	await _wait(4.8)
+	_check(who[0].has_status(&"guard"), "still there after 4.8 s")
 	await _wait(0.4)
-	_check(not who[0].has_status(&"guard"), "for 7 s")
+	_check(not who[0].has_status(&"guard"), "for 5 s")
 	_check(_abilities.hanz._shields.is_empty(), "the shell of light is gone too")
 	_check(who[0].cooldowns[1] > 5.0, "then it has to rest", who[0].cooldowns[1])
 	await _wait(0.5)
@@ -93,7 +107,7 @@ func _test_guard() -> void:
 	_abilities.use(who[0], Q)
 	await _wait(0.2)
 	_match.hurt(who[0], who[1], 20, Vector3.ZERO, true, "Deneme")
-	_check(who[0].health == 80, "abilities go through", who[0].health)
+	_check(who[0].health == 86, "abilities go through weakened", who[0].health)
 
 
 func _test_twin_cut() -> void:
@@ -103,15 +117,15 @@ func _test_twin_cut() -> void:
 	await _wait(0.12)
 	_check(_lost(who[1]) == 0, "the cuts have to fly")
 	await _wait(0.42)
-	_check(_lost(who[1]) == 20, "first the upright one", _lost(who[1]))
+	_check(_lost(who[1]) == 24, "first the upright one", _lost(who[1]))
 	await _wait(0.5)
-	_check(_lost(who[1]) == 40, "then the level one", _lost(who[1]))
+	_check(_lost(who[1]) == 48, "then the level one", _lost(who[1]))
 	# Two metres beside the course only the level cut arrives.
 	who = await _start(Vector3(0, 0, 14), Vector3(1.9, 0, 4))
 	_tough(who[1])
 	_abilities.use(who[0], E)
 	await _wait(1.3)
-	_check(_lost(who[1]) == 20, "the level cut is wider", _lost(who[1]))
+	_check(_lost(who[1]) == 24, "the level cut is wider", _lost(who[1]))
 	who = await _start(Vector3(0, 0, 14), Vector3(0, 0, -8.5))
 	_tough(who[1])
 	_abilities.use(who[0], E)
@@ -132,7 +146,7 @@ func _test_dragon() -> void:
 	await _wait(0.5)
 	_check(_lost(who[1]) == 0 and not who[1].is_disabled(), "first the dragon has to leap", _lost(who[1]))
 	await _wait(0.5)
-	_check(_lost(who[1]) == 25 and who[1].is_disabled(), "throws the enemy up", _lost(who[1]))
+	_check(_lost(who[1]) == 30 and who[1].is_disabled(), "throws the enemy up", _lost(who[1]))
 	var top := 0.0
 	var mine := 0.0
 	for i in 36:
@@ -142,7 +156,7 @@ func _test_dragon() -> void:
 	_check(top > 2.0 and mine > 1.5, "both are in the air", [top, mine])
 	_check(who[0].global_position.distance_to(who[1].global_position) < 5.0, "he is with his victim", who[0].global_position)
 	await _wait(0.15)
-	_check(_lost(who[1]) == 70, "the level cut follows", _lost(who[1]))
+	_check(_lost(who[1]) == 80, "the level cut follows", _lost(who[1]))
 	_check(who[1].is_disabled() and not _abilities.use(who[1], C) , "the victim can do nothing meanwhile")
 	await _wait(1.2)
 	_check(not who[1].is_disabled() and not who[0].hands_busy(), "both are free again")
@@ -183,7 +197,7 @@ func _test_taste_of_blood() -> void:
 	_abilities.use(who[0], E)
 	_check(not who[0].has_status(&"edge"), "used up")
 	await _wait(1.1)
-	_check(_lost(who[1]) == 48, "24 instead of 20 each", _lost(who[1]))
+	_check(_lost(who[1]) == 56, "28 instead of 24 each", _lost(who[1]))
 
 
 func _test_unfinished() -> void:

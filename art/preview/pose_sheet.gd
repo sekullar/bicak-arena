@@ -19,7 +19,7 @@ func _ready() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = rows.size() * 2.7
 	camera.position = Vector3((widest - 1) * 1.15, 1.15 - (rows.size() - 1) * 1.35, 12.0)
-	get_window().size = Vector2i(widest * 260, rows.size() * 305)
+	get_window().size = Vector2i(widest * 260, rows.size() * 305) * maxi(1, int(OS.get_environment("BICAK_BUYUK")))
 	# Images of a dash fade; hold them for the picture.
 	Engine.time_scale = 0.01
 	for i in 6:
