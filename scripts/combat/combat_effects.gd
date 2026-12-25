@@ -158,7 +158,7 @@ func _on_damaged(victim: Fighter, attacker: Fighter, impulse: Vector3) -> void:
 
 
 func _on_died(victim: Fighter, attacker: Fighter) -> void:
-	if Graphics.high and victim != match_.local_fighter():
+	if Graphics.high and not match_.through_eyes(victim):
 		HighFx.death(match_, _chest(victim), victim.stats.color)
 	if attacker != null and attacker == match_.local_fighter():
 		play_at(match_, &"kill", _chest(attacker))

@@ -68,6 +68,11 @@ func _is_mine(fighter: Fighter) -> bool:
 	return fighter == match_.local_fighter()
 
 
+## Mine, and seen in first person: effects then keep out of the picture.
+func _through_eyes(fighter: Fighter) -> bool:
+	return match_.through_eyes(fighter)
+
+
 func _sender() -> Fighter:
 	if not match_.active or not multiplayer.is_server():
 		return null

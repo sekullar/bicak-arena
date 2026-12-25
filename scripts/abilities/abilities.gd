@@ -610,7 +610,8 @@ func _run_host(delta: float) -> void:
 			_sent_charge[fighter.id] = fighter.ultimate_charge
 			_sync_charge.rpc(fighter.id, fighter.ultimate_charge)
 		if fighter.brain != null and fighter.alive:
-			_run_bot(fighter, delta)
+			if not match_.bots_frozen:
+				_run_bot(fighter, delta)
 
 
 func _run_charge(charge: Dictionary, delta: float) -> void:
@@ -1081,7 +1082,8 @@ func _run_boulders(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	var me := match_.local_fighter()
-	_update_screen(me, delta)
+	# Tints belong to the eyes of the fighter, not to the free camera.
+	_update_screen(null if local.free_view else me, delta)
 	_update_aids(me)
 	combos.show_progress(me)
 	if me == null:
@@ -1193,7 +1195,7 @@ func _is_active(me: Fighter, slot: int) -> bool:
 func _update_reveal(me: Fighter) -> void:
 	var all := me.alive and me.has_status(&"reveal")
 	for fighter: Fighter in match_.fighters.values():
-		if fighter.model == null:
+		if fighter.model == null or fighter == me:
 			continue
 		var on := all or (fighter.has_status(&"marked") and fighter.marked_by == me.id)
 		if not fighter.has_meta("revealed") and not on:
@@ -1224,7 +1226,7 @@ func _attach(effect: StringName, fighter: Fighter, duration: float, radius: floa
 	node.global_rotation.y = atan2(-facing.x, -facing.z)
 	node.play(duration, radius)
 	fighter.attached.append(node)
-	if fighter != match_.local_fighter():
+	if not match_.through_eyes(fighter):
 		return node
 	# Keep the view clear in first person.
 	if effect == &"charge_trail":

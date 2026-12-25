@@ -18,6 +18,7 @@ var _lan := LanDiscovery.new()
 var _lobby := LobbyBanner.new()
 var _help := HelpPanel.new()
 var _updater := Updater.new()
+var _tools := DevTools.new()
 var _own_address := ""
 var _address := ""
 var _retry_left := 0.0
@@ -72,6 +73,12 @@ func _ready() -> void:
 	_updater.may_restart = func() -> bool: return _menu.visible and _connecting_left <= 0.0 and _retry_left <= 0.0
 	add_child(_updater)
 	_hud.add_child(_help)
+	_tools.match_ = _match
+	_tools.local = _local
+	_tools.abilities = $Abilities
+	_tools.first_person = _camera
+	_tools.hud = _hud
+	$Hints.add_child(_tools)
 	_lan.games_changed.connect(_menu.set_lan_games)
 	_match.registered.connect(_on_registered)
 	_match.rejected.connect(func(reason: String) -> void: _leave(reason, true))

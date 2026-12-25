@@ -30,6 +30,8 @@ Bağlantı koparsa oyun 25 saniye boyunca kendisi geri girmeyi dener.
 
 Tuşlar: WASD, Space, Shift koşma, sol/sağ tık saldırı, C Q E yetenek,
 X ulti, F silahı incele, B karakter değiştir, Tab skor, H yeteneklerin, Esc menü.
+Antrenmanda ve F1 geliştirici modunda: F2 serbest kamera; antrenmanda ayrıca
+F3 botları dondurur, F4 botları siler ya da geri getirir.
 Karakter laflarının sesi Esc menüsünden kısılır ya da kapatılır.
 Oyun takılırsa menüdeki GRAFİK düğmesini DÜŞÜK yap. Sarsıntı Esc menüsünden kısılır.
 """

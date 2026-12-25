@@ -32,6 +32,8 @@ var sensitivity := 1.0
 var turn_scale := 1.0
 ## May take over a heavy attack: (fighter) -> bool.
 var heavy_override: Callable
+## The free camera has the mouse and the movement keys; weapon and abilities still work.
+var free_view := false
 ## Replaces the keyboard, used by automated tests.
 var autopilot: BotBrain
 
@@ -94,7 +96,7 @@ func detach() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _fighter == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if _fighter == null or free_view or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event is InputEventMouseMotion:
 		turn_view(event.screen_relative)
@@ -130,7 +132,7 @@ func _read_command(delta: float) -> PlayerCommand:
 	var cmd := PlayerCommand.new()
 	cmd.yaw = _yaw
 	cmd.pitch = _pitch
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not free_view:
 		cmd.move = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 		cmd.sprint = Input.is_action_pressed("sprint")
 		cmd.jump_pressed = _jump_queued
@@ -297,6 +299,8 @@ func _process(delta: float) -> void:
 	_shake = maxf(_shake - SHAKE_DECAY * delta, 0.0)
 	if not _fighter.alive:
 		_watch_killer(delta)
+	if _viewmodel != null:
+		_viewmodel.visible = not free_view
 	_advance_kick(delta)
 	var shake := _shake * _shake * MAX_SHAKE * Graphics.shake
 	var trembling := Vector3(randf_range(-shake, shake), randf_range(-shake, shake), randf_range(-shake, shake))

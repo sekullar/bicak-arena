@@ -109,7 +109,7 @@ func perform(fighter: Fighter, action: int, origin: Vector3, direction: Vector3,
 		Abilities.Action.SHIELD:
 			fighter.shield = SHIELD_POINTS
 			fighter.statuses[&"shield"] = SHIELD_SECONDS
-			if not _is_mine(fighter):
+			if not _through_eyes(fighter):
 				fighter.shield_effect = abilities._attach(&"fire_shield", fighter, SHIELD_SECONDS + BEAM_WINDUP + BEAM_SECONDS, 1.1, direction)
 			abilities._sound(&"fire_shield", origin)
 			match_.shield_changed.emit(fighter)
@@ -127,8 +127,8 @@ func perform(fighter: Fighter, action: int, origin: Vector3, direction: Vector3,
 			var charge: Node3D = abilities.EFFECTS[&"beam_charge"].instantiate()
 			match_.add_child(charge)
 			charge.global_position = _palms(fighter, true)
-			charge.play(BEAM_WINDUP, 0.13 if _is_mine(fighter) else 0.35)
-			if _is_mine(fighter):
+			charge.play(BEAM_WINDUP, 0.13 if _through_eyes(fighter) else 0.35)
+			if _through_eyes(fighter):
 				abilities.spare_view(charge)
 			_beams.append({"fighter": fighter, "age": 0.0, "tick": 0.0, "charge": charge, "effect": null})
 			abilities._sound(&"beam_charge", origin)
@@ -217,7 +217,7 @@ func _run_burns(delta: float) -> void:
 func _show_burning(fighter: Fighter) -> void:
 	if fighter.model != null and fighter.model.has_method(&"set_burning"):
 		fighter.model.set_burning(fighter.has_status(&"ignited"))
-	if _is_mine(fighter):
+	if _through_eyes(fighter):
 		local.set_burning(fighter.has_status(&"ignited"))
 		return
 	var flames: Variant = _flames.get(fighter.id)
@@ -254,7 +254,7 @@ func _erupt(fighter: Fighter) -> void:
 @rpc("authority", "call_local", "reliable")
 func _erupted(id: int, at: Vector3, ground: Vector3, has_ground: bool) -> void:
 	var burst := abilities._effect(&"lava_burst", at, Vector3.FORWARD, 0.0, ERUPT_RADIUS)
-	if match_.local_fighter() != null and match_.local_fighter().id == id:
+	if match_.local_fighter() != null and match_.local_fighter().id == id and match_.through_eyes(match_.local_fighter()):
 		abilities.spare_view(burst)
 	abilities._sound(&"fire_burst", at)
 	if has_ground:
@@ -325,7 +325,7 @@ func _rumble(at: Vector3, owner_id: int, strength: float) -> void:
 
 ## Between the hands: beside the hip while charging, in front afterwards.
 func _palms(fighter: Fighter, charging: bool) -> Vector3:
-	if _is_mine(fighter):
+	if _through_eyes(fighter):
 		return local.camera.global_transform * (Vector3(0.32, -0.36, -0.55) if charging else Vector3(0.1, -0.5, -1.0))
 	var turn := Basis(Vector3.UP, fighter.visual.rotation.y if fighter.visual != null else fighter.look_yaw)
 	return abilities._seen_position(fighter) + turn * (Vector3(0.45, 0.95, 0.0) if charging else Vector3(0.0, 1.35, -0.85))
@@ -343,7 +343,7 @@ func _run_beam(beam: Dictionary, delta: float) -> void:
 		_drop_beam(beam)
 		return
 	beam.age += delta
-	var mine := _is_mine(fighter)
+	var mine := _through_eyes(fighter)
 	if beam.age < BEAM_WINDUP:
 		if is_instance_valid(beam.charge):
 			beam.charge.global_position = _palms(fighter, true)

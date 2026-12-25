@@ -128,7 +128,7 @@ func perform(fighter: Fighter, action: int, origin: Vector3, direction: Vector3,
 			abilities._sound(&"smoke", origin)
 		Abilities.Action.VANISH:
 			fighter.statuses[&"vanished"] = VANISH_SECONDS
-			if not _is_mine(fighter):
+			if not _through_eyes(fighter):
 				abilities._effect(&"vanish_puff", abilities._seen_position(fighter), direction, 0.0, 1.0)
 			abilities._sound(&"smoke", origin)
 		Abilities.Action.HOOK:
@@ -173,7 +173,7 @@ func _show_vanished(fighter: Fighter) -> void:
 	var on := fighter.has_status(&"vanished")
 	if fighter.get_meta("vanished", false) != on:
 		fighter.set_meta("vanished", on)
-		if not on and fighter.alive and not _is_mine(fighter):
+		if not on and fighter.alive and not _through_eyes(fighter):
 			abilities._effect(&"vanish_puff", abilities._seen_position(fighter), Vector3.FORWARD, 0.0, 1.0)
 	if fighter.model != null:
 		fighter.model.set_cloaked(on)
@@ -326,7 +326,7 @@ func _hook_flies(id: int, victim_id: int, point: Vector3, bites: bool) -> void:
 
 
 func _hand(fighter: Fighter) -> Vector3:
-	if _is_mine(fighter):
+	if _through_eyes(fighter):
 		return local.hook_hand()
 	var turn := Basis(Vector3.UP, fighter.visual.rotation.y if fighter.visual != null else fighter.look_yaw)
 	return abilities._seen_position(fighter) + turn * Vector3(0.4, 1.2, -0.5)
@@ -404,7 +404,7 @@ func _show_hook(fighter: Fighter, state: int) -> void:
 func _holds_sickle(fighter: Fighter) -> bool:
 	if fighter.has_status(&"aim"):
 		return true
-	return local.is_swinging() if _is_mine(fighter) else fighter.model != null and fighter.model._attack_active
+	return local.is_swinging() if _through_eyes(fighter) else fighter.model != null and fighter.model._attack_active
 
 #endregion
 
@@ -495,7 +495,7 @@ func _cut(id: int, victim_id: int, spot: Vector3, yaw: float) -> void:
 		local.face(yaw)
 		local.add_shake(0.8)
 		local.play_swing(false)
-	elif fighter.model != null:
+	if fighter.model != null:
 		fighter.model.play_attack(false)
 	if victim != null:
 		var at := abilities._seen_position(victim)

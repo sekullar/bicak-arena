@@ -533,7 +533,7 @@ func _hunt_cuts(id: int, victim_id: int, left: int) -> void:
 	# The shadows first, the hunter himself last.
 	if left > 0 and _packs.has(id) and is_instance_valid(_packs[id].figures[left - 1]):
 		_packs[id].figures[left - 1].model.play_attack(false)
-	elif _is_mine(fighter):
+	elif _through_eyes(fighter):
 		local.play_swing(false)
 	elif fighter.model != null:
 		fighter.model.play_attack(false)

@@ -68,6 +68,8 @@ var match_seconds := 480.0
 var time_left := match_seconds
 var over := false
 ## Friends are still joining: no clock and no winner until the host begins.
+## Practice: bots neither move nor fight.
+var bots_frozen := false
 var warmup := false
 var winner_name := ""
 
@@ -108,11 +110,25 @@ func start_host(player_name: String, character: int, bots := 0, map := 0, wait_f
 	arena.load_map(map)
 	active = true
 	_admit(1, player_name, character)
-	for i in bots:
+	add_bots(bots)
+	registered.emit()
+
+
+func add_bots(count: int) -> void:
+	for i in count:
 		var bot := _admit(_next_bot_id, "Bot %d" % (i + 1), i % CHARACTERS.size())
 		bot.brain = BotBrain.new()
 		_next_bot_id -= 1
-	registered.emit()
+
+
+## Takes all bots out and returns how many there were.
+func remove_bots() -> int:
+	var count := 0
+	for fighter: Fighter in fighters.values():
+		if fighter.brain != null:
+			_remove_fighter.rpc(fighter.id)
+			count += 1
+	return count
 
 
 ## Host: everyone is here, the real match starts from zero.
@@ -133,6 +149,11 @@ func stop() -> void:
 
 func local_fighter() -> Fighter:
 	return fighters.get(multiplayer.get_unique_id()) if active else null
+
+
+## True for the own fighter while it has no body of its own in the picture.
+func through_eyes(fighter: Fighter) -> bool:
+	return fighter != null and fighter == local_fighter() and fighter.visual == null
 
 
 ## Fighters sorted by score, best first.
@@ -156,6 +177,7 @@ func _reset_session() -> void:
 	active = false
 	over = false
 	warmup = false
+	bots_frozen = false
 	time_left = match_seconds
 	_clock = 0.0
 	_view_time = 0.0
@@ -616,6 +638,14 @@ func _run_bots(delta: float) -> void:
 	var everyone := fighters.values()
 	for bot: Fighter in everyone:
 		if bot.brain == null or not bot.alive or over:
+			continue
+		if bots_frozen:
+			# Stands still, but can still be pushed, lifted and pulled.
+			var still := PlayerCommand.new()
+			still.yaw = bot.look_yaw
+			still.pitch = bot.look_pitch
+			bot.simulate(still, delta)
+			bot.weapon_timer.advance(delta)
 			continue
 		bot.brain.decoys = decoys
 		var cmd := bot.brain.think(bot, everyone, delta)

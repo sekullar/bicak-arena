@@ -129,7 +129,7 @@ func perform(fighter: Fighter, action: int, origin: Vector3, direction: Vector3,
 		Abilities.Action.PHASE:
 			if elsewhere:
 				fighter.statuses[&"phase"] = PHASE_SECONDS
-			if not _is_mine(fighter):
+			if not _through_eyes(fighter):
 				abilities._attach(&"phase_trail", fighter, PHASE_SECONDS, 1.0, direction)
 			abilities._sound(&"shadow_walk", origin)
 		Abilities.Action.CROW:
@@ -147,7 +147,7 @@ func perform(fighter: Fighter, action: int, origin: Vector3, direction: Vector3,
 			tunnel.rotation.y = atan2(-direction.x, -direction.z)
 			tunnel.set_length(target.x)
 			tunnel.play(maxf(target.x / FLURRY_SPEED, 0.2), FLURRY_RADIUS)
-			if _is_mine(fighter):
+			if _through_eyes(fighter):
 				abilities.spare_view(tunnel)
 			abilities._sound(&"flurry", origin)
 		Abilities.Action.SOUL_CROW:
@@ -192,7 +192,7 @@ func _show_crow(fighter: Fighter) -> void:
 		fighter.set_meta("crow", on)
 		if fighter.alive:
 			var burst := abilities._effect(&"feather_burst", abilities._seen_position(fighter), Vector3.FORWARD, 0.0, 1.2)
-			if _is_mine(fighter):
+			if _through_eyes(fighter):
 				abilities.spare_view(burst)
 			abilities._sound(&"wing_flap", abilities._seen_position(fighter))
 	if fighter.character != 4:
@@ -302,7 +302,7 @@ func _crow_flies(id: int, eye: Vector3, direction: Vector3, target: int) -> void
 	var cross: Node3D = abilities.EFFECTS[&"crow_cross"].instantiate()
 	match_.add_child(cross)
 	cross.global_transform = Transform3D(turn, eye + direction * start + Vector3.DOWN * 0.2)
-	cross.play(0.0, 0.7 if _is_mine(fighter) else 1.1)
+	cross.play(0.0, 0.7 if _through_eyes(fighter) else 1.1)
 	var effect: Node3D = abilities.EFFECTS[&"giant_crow"].instantiate()
 	match_.add_child(effect)
 	effect.global_transform = Transform3D(turn, eye + direction * start)
@@ -403,7 +403,7 @@ func _stepped(id: int, spot: Vector3) -> void:
 	abilities._sound(&"wing_flap", spot)
 	if match_.simulates(fighter):
 		fighter.teleport(spot)
-	if _is_mine(fighter):
+	if _through_eyes(fighter):
 		abilities.spare_view(arrival)
 		local.play_gesture(&"phase", 0.4)
 		local.add_shake(0.5)

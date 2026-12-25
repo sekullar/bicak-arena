@@ -547,7 +547,7 @@ func _start_bolt(fighter: Fighter, path: PackedVector3Array) -> void:
 	var effect: Node3D = abilities.EFFECTS[&"bounce_bolt"].instantiate()
 	match_.add_child(effect)
 	effect.global_position = path[0]
-	effect.follow(path, _is_mine(fighter))
+	effect.follow(path, _through_eyes(fighter))
 	effect.play(maxf(seconds, 0.05), BOLT_RADIUS)
 	_bolts.append({"owner": fighter.id, "life": fighter.life, "path": path, "length": length, "gone": 0.0, "effect": effect,
 			"struck": [{}, {}]})
