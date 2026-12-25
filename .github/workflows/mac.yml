@@ -32,8 +32,11 @@ jobs:
         run: |
           APP=$(ls -d "$PWD"/app/*.app)
           open -n "$APP"
-          sleep 25
-          screencapture -x picture.png || true
+          for i in 1 2 3 4 5; do
+            sleep 18
+            screencapture -x "picture$i.png" || true
+            ps -o %cpu,rss,time -p "$(pgrep -f "$APP" | head -1)" | tail -1
+          done
           pgrep -lf "$APP" || echo "NOT RUNNING"
           pkill -f "$APP" || true
           cat "$HOME/Library/Application Support/Godot/app_userdata/Bicak Arena/logs/godot.log"
@@ -61,4 +64,4 @@ jobs:
         if: always()
         with:
           name: picture
-          path: picture.png
+          path: picture*.png
