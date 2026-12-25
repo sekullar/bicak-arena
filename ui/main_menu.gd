@@ -88,6 +88,7 @@ var _message_label: Label
 
 func _ready() -> void:
 	_ensure_built()
+	visibility_changed.connect(_on_seen)
 	if _host_btn != null:
 		_host_btn.grab_focus()
 
@@ -154,6 +155,17 @@ func _ensure_built() -> void:
 	_wire_focus_neighbors()
 	_select_character(0, false)
 	_select_map(0)
+
+
+## During a match the figures on the cards must neither move nor be drawn.
+func _on_seen() -> void:
+	var seen := is_visible_in_tree()
+	process_mode = Node.PROCESS_MODE_INHERIT if seen else Node.PROCESS_MODE_DISABLED
+	if seen:
+		_select_character(_selected_character, false)
+	else:
+		for viewport in _char_viewports:
+			viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _process(delta: float) -> void:

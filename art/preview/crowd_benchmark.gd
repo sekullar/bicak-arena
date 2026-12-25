@@ -4,7 +4,12 @@ extends Node
 
 func _ready() -> void:
 	MeshMerger.enabled = not OS.get_cmdline_user_args().has("unmerged")
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Graphics.display.vsync = false
+	Graphics.display.measuring = true
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("olcek="):
+			Graphics.display.scale_wanted = float(argument.trim_prefix("olcek="))
+	Graphics.display.apply()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	var map := 0
@@ -46,6 +51,10 @@ func _ready() -> void:
 					abilities._perform(fighter.id, Abilities.LOADOUT[fighter.character][slot % 4],
 							fighter.global_position, Vector3.BACK, Vector3(20, 0, 5))
 			slot += 1
+	var screen := get_tree().root.get_viewport_rid()
+	print("program %.1f ms, drawing %.1f ms, card %.1f ms" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			RenderingServer.viewport_get_measured_render_time_cpu(screen) + RenderingServer.get_frame_setup_time_cpu(),
+			RenderingServer.viewport_get_measured_render_time_gpu(screen)])
 	print("fighters %d, %.0f fps, worst frame %.1f ms, draw calls %d, %s" % [
 			game.fighters.size(), frames / 5.0, worst / 1000.0,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), DisplayServer.window_get_size()])

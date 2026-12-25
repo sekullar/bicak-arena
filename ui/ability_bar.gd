@@ -1389,7 +1389,16 @@ func _ensure_built() -> void:
 	set_process(false)
 
 
+var _waited := 0.0
+
+
 func _process(delta: float) -> void:
+	# Drawing the symbols is expensive, and nobody sees more than this.
+	_waited += delta
+	if _waited < 0.04:
+		return
+	delta = _waited
+	_waited = 0.0
 	var any_anim := false
 	for slot in _slots:
 		if slot.is_animating():

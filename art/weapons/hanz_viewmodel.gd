@@ -507,7 +507,13 @@ func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 				[0.38, Vector3(0.12, -0.32, -0.55) + strain, Vector3(-1.60, 0.05, 0.05), HOLD],
 				[0.52, Vector3(0.18, 0.06, -0.50), Vector3(0.55, 0.0, 0.12)],
 				[0.84, Vector3(0.18, 0.07, -0.49) + strain, Vector3(0.62, 0.0, 0.12), HOLD],
-				[strike - 0.30, Vector3(0.44, -0.16, -0.42), Vector3(0.45, -0.60, -0.90), HOLD],
+				# Up from the right hip and level back again while he climbs.
+				[0.93, Vector3(0.42, -0.30, -0.40), Vector3(-0.30, -0.55, -0.85), HOLD],
+				[1.02, Vector3(0.14, -0.08, -0.56), Vector3(0.25, 0.10, -0.75)],
+				[1.09, Vector3(-0.16, 0.05, -0.47), Vector3(0.70, 0.80, -0.55), HOLD],
+				[1.13, Vector3(-0.18, 0.02, -0.46), Vector3(0.35, 1.00, 0.70), HOLD],
+				[1.21, Vector3(0.14, -0.10, -0.56), Vector3(0.05, 0.05, 1.25)],
+				[1.28, Vector3(0.42, -0.12, -0.44), Vector3(0.05, -0.90, 1.20), HOLD],
 				[strike - 0.10, Vector3(0.47, -0.10, -0.39), Vector3(0.20, -0.90, -1.20), HOLD],
 				[strike, Vector3(0.18, -0.12, -0.56), Vector3(-0.08, 0.05, 0.05)],
 				[strike + 0.08, Vector3(-0.06, -0.18, -0.45), Vector3(-0.10, 1.0, 1.25), HOLD],
@@ -552,6 +558,7 @@ func _gesture_camera(time: float) -> Vector3:
 			return Vector3(-3.5, 0.0, 0.0) * sin(PI * clampf((time - 0.10) / 0.22, 0.0, 1.0)) + Vector3(0.0, 3.0, 3.0) * sin(PI * clampf((time - 0.40) / 0.30, 0.0, 1.0))
 		&"dragon":
 			return Vector3(-4.0, 0.0, 0.0) * sin(PI * clampf((time - 0.10) / 0.34, 0.0, 1.0)) + Vector3(4.5, 0.0, 0.0) * sin(PI * clampf((time - 0.40) / 0.45, 0.0, 1.0)) \
+					+ Vector3(1.5, 1.5, 2.0) * sin(PI * clampf((time - 0.94) / 0.18, 0.0, 1.0)) + Vector3(0.0, -2.0, -1.5) * sin(PI * clampf((time - 1.13) / 0.18, 0.0, 1.0)) \
 					+ Vector3(0.0, 4.0, 4.0) * sin(PI * clampf((time - 1.43) / 0.36, 0.0, 1.0))
 	return Vector3.ZERO
 
@@ -559,7 +566,7 @@ func _gesture_camera(time: float) -> Vector3:
 ## The blade leaves light behind during the cuts of an ability.
 func _draw_gesture_trail() -> void:
 	_ability_trail.clear_surfaces()
-	var cuts: Array = {&"iai": [[0.06, 0.20]], &"twin_cut": [[0.10, 0.20], [0.39, 0.52]], &"dragon": [[0.15, 0.25], [0.39, 0.52], [1.40, 1.58]],
+	var cuts: Array = {&"iai": [[0.06, 0.20]], &"twin_cut": [[0.10, 0.20], [0.39, 0.52]], &"dragon": [[0.15, 0.25], [0.39, 0.52], [0.94, 1.08], [1.14, 1.27], [1.40, 1.58]],
 			&"inspect": [[3.50, 3.80]]}.get(_gesture, [])
 	for cut: Array in cuts:
 		var gone: float = (_gesture_time - cut[1]) / TRAIL_LINGER

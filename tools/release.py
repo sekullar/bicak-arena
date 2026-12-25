@@ -33,7 +33,10 @@ X ulti, F silahı incele, B karakter değiştir, Tab skor, H yeteneklerin, Esc m
 Antrenmanda ve F1 geliştirici modunda: F2 serbest kamera; antrenmanda ayrıca
 F3 botları dondurur, F4 botları siler ya da geri getirir.
 Karakter laflarının sesi Esc menüsünden kısılır ya da kapatılır.
-Oyun takılırsa menüdeki GRAFİK düğmesini DÜŞÜK yap. Sarsıntı Esc menüsünden kısılır.
+Oyun takılırsa menüdeki GRAFİK düğmesinden kaliteyi ya da çözünürlüğü düşür.
+F10, FPS'i ve oyunu neyin yavaşlattığını gösterir. MacBook'ta oyun 30 FPS'te
+kalıyorsa Düşük Güç Modu'nu kapat ya da aynı yerden VSync'i kapat.
+Sarsıntı Esc menüsünden kısılır.
 """
 WINDOWS = """BIÇAK ARENA (Windows)
 

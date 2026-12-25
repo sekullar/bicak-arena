@@ -13,7 +13,7 @@ const MANIFEST := "surum.json"
 const CHECK_SECONDS := 8.0
 ## Copies for the Mac, one folder per version.
 const COPIES := "user://surumler"
-## The version installed last.
+## The version installed last, and in the next line the program it went into: several copies may share this folder.
 const MEMORY := "user://guncelleme.txt"
 
 ## Tells whether a restart would disturb nobody.
@@ -43,6 +43,12 @@ static func is_newer(a: String, b: String) -> bool:
 		if x != y:
 			return x > y
 	return false
+
+
+## True when `memory` says that `version` went into this very program. On the Mac the path is that of the bundle.
+static func was_installed(memory: String, version: String, program: String) -> bool:
+	var lines := memory.split("\n")
+	return lines.size() == 2 and lines[0] == version and lines[1] != "" and program.begins_with(lines[1])
 
 
 ## Returns "" when the manifest can be used, else what is wrong with it.
@@ -117,7 +123,7 @@ func _on_manifest(result: int, code: int, _headers: PackedStringArray, body: Pac
 		print("UPDATE %s is current" % current_version())
 		return
 	# Installed already and still not here: the release is faulty, and trying again would never end.
-	if FileAccess.get_file_as_string(MEMORY) == found.version:
+	if was_installed(FileAccess.get_file_as_string(MEMORY), found.version, _program()):
 		print("UPDATE %s was installed without effect" % found.version)
 		return
 	if found.engine != engine_version():
@@ -171,7 +177,7 @@ func _on_pack(result: int, code: int, _headers: PackedStringArray, _body: Packed
 		return
 	var memory := FileAccess.open(MEMORY, FileAccess.WRITE)
 	if memory != null:
-		memory.store_string(_manifest.version)
+		memory.store_string("%s\n%s" % [_manifest.version, program])
 		memory.close()
 	print("UPDATE installed ", _manifest.version)
 	_start(program)

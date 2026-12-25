@@ -1,9 +1,12 @@
 extends Node
 ## Autoload "Graphics": switches between the cartoon look (low) and the realistic one (high).
 ## Low is exactly the original game. High replaces the code of the shared shaders, so that all
-## materials follow at once, and dresses the light and sky of the arenas.
+## materials follow at once, and dresses the light and sky of the arenas. Medium is the realistic look without
+## its most expensive parts.
 
 signal changed
+
+enum { LOW, MEDIUM, HIGH }
 
 const SETTINGS_PATH := "user://grafik.cfg"
 const LAYERS := "res://art/surfaces"
@@ -11,7 +14,8 @@ const ANCHOR := "global uniform sampler2DArray surface_details"
 
 const TOON: Shader = preload("res://art/toon/toon.gdshader")
 const FUR: Shader = preload("res://art/high/fur.gdshader")
-const FUR_SHELLS := 10
+## Layers of hair per quality.
+const FUR_SHELLS: Array[int] = [0, 4, 10]
 const SKY: Shader = preload("res://art/high/sky.gdshader")
 ## Own code for high quality.
 const REPLACED := {
@@ -44,7 +48,11 @@ const VAPORS := {
 	"effect_fire_horn_toon": 3.5, "effect_fire_streak_toon": 4.5, "fismo_flame_yellow_toon": 4.5, "fismo_beam_ball_toon": 5.0,
 }
 
+## LOW, MEDIUM or HIGH; change it with set_level.
+var level := LOW
+## The realistic look, in medium and high quality.
 var high := false
+var display := DisplaySettings.new()
 ## Strength of all camera shaking, 0 to 1.5.
 var shake := 1.0
 var _low_codes: Dictionary[String, String] = {}
@@ -59,37 +67,50 @@ var _tidy_at := 512
 func _ready() -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
+	display.name = "Display"
+	add_child(display)
+	display.read(settings)
 	shake = clampf(float(settings.get_value("grafik", "sarsinti", 1.0)), 0.0, 1.5)
 	# Laptops without an own graphics card start with the light version.
 	var strong := RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
-	var wanted: bool = settings.get_value("grafik", "yuksek", strong)
+	# Up to 1.0.2 only high or not was stored.
+	var wanted := clampi(int(settings.get_value("grafik", "seviye", HIGH if settings.get_value("grafik", "yuksek", strong) else LOW)), LOW, HIGH)
 	if DisplayServer.get_name() == "headless":
-		wanted = false
+		wanted = LOW
 	if OS.has_environment("BICAK_GRAFIK"):
-		wanted = OS.get_environment("BICAK_GRAFIK") == "yuksek"
-	if wanted:
-		set_high(true)
+		wanted = maxi(["dusuk", "orta", "yuksek"].find(OS.get_environment("BICAK_GRAFIK")), LOW)
+	set_level(wanted)
+	display.apply()
 
 
 func save() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var settings := ConfigFile.new()
-	settings.set_value("grafik", "yuksek", high)
+	settings.set_value("grafik", "seviye", level)
+	display.write(settings)
 	settings.set_value("grafik", "sarsinti", shake)
 	settings.save(SETTINGS_PATH)
 
 
 func set_high(on: bool) -> void:
-	if on == high:
+	set_level(HIGH if on else LOW)
+
+
+func set_level(wanted: int) -> void:
+	if wanted == level:
 		return
+	level = wanted
+	var on := level != LOW
 	high = on
 	if on and _details == null:
 		_load_details()
 	if _shaders.is_empty():
 		_read_shaders()
 	for path in _shaders:
-		_shaders[path].code = _high_codes[path] if on else _low_codes[path]
+		var code := _high_codes[path] if on else _low_codes[path]
+		if _shaders[path].code != code:
+			_shaders[path].code = code
 	if EffectCache._meshes.has("particle_puff_mesh"):
 		(EffectCache._meshes["particle_puff_mesh"] as SphereMesh).material = EffectCache.get_particle_puff_mat()
 	_tidy_outlines()
@@ -100,8 +121,9 @@ func set_high(on: bool) -> void:
 	for key: String in EffectCache._materials:
 		light_up(key, EffectCache._materials[key])
 	RenderingServer.directional_soft_shadow_filter_set_quality(
-			RenderingServer.SHADOW_QUALITY_SOFT_HIGH if on else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+			RenderingServer.SHADOW_QUALITY_SOFT_HIGH if level == HIGH else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	display.apply()
 	changed.emit()
 
 
@@ -119,7 +141,8 @@ func dress_fur(material: ShaderMaterial) -> void:
 	if not high or not material.has_meta("fur_length"):
 		return
 	var below: ShaderMaterial = material
-	for i in FUR_SHELLS:
+	var shells := FUR_SHELLS[level]
+	for i in shells:
 		var hairs := ShaderMaterial.new()
 		hairs.shader = FUR
 		for name: String in ["albedo_color", "gradient_strength", "gradient_min_y", "gradient_max_y", "gradient_bottom_tint", "gradient_top_tint"]:
@@ -127,7 +150,7 @@ func dress_fur(material: ShaderMaterial) -> void:
 			if value != null:
 				hairs.set_shader_parameter(name, value)
 		hairs.set_shader_parameter("fur_length", material.get_meta("fur_length"))
-		hairs.set_shader_parameter("shell", (i + 1.0) / FUR_SHELLS)
+		hairs.set_shader_parameter("shell", (i + 1.0) / shells)
 		below.next_pass = hairs
 		below = hairs
 
@@ -220,7 +243,7 @@ func high_environment(low: Environment, mood: Dictionary) -> Environment:
 	look.ssao_radius = 1.6
 	look.ssao_intensity = 2.6
 	look.ssao_light_affect = 0.15
-	look.ssil_enabled = true
+	look.ssil_enabled = level == HIGH
 	look.ssil_intensity = 1.3
 	look.ssil_radius = 6.0
 	look.glow_enabled = true
@@ -233,7 +256,13 @@ func high_environment(low: Environment, mood: Dictionary) -> Environment:
 	look.adjustment_enabled = true
 	look.adjustment_contrast = mood.get("contrast", 1.12)
 	look.adjustment_saturation = mood.get("saturation", 1.18)
-	if mood.has("mist"):
+	if mood.has("mist") and level == MEDIUM:
+		# Plain haze costs nothing beside the lit one.
+		look.fog_enabled = true
+		look.fog_light_color = (mood.get("mist_color", Color.WHITE) as Color).darkened(0.35)
+		look.fog_density = mood.mist * 0.6
+		look.fog_sky_affect = 0.25
+	elif mood.has("mist"):
 		look.fog_enabled = false
 		look.volumetric_fog_enabled = true
 		look.volumetric_fog_density = mood.mist
@@ -242,7 +271,7 @@ func high_environment(low: Environment, mood: Dictionary) -> Environment:
 		look.volumetric_fog_length = 90.0
 		look.volumetric_fog_ambient_inject = 0.35
 		look.volumetric_fog_sky_affect = 0.25
-	look.ssr_enabled = mood.get("mirrors", false)
+	look.ssr_enabled = mood.get("mirrors", false) and level == HIGH
 	return look
 
 

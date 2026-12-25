@@ -61,6 +61,7 @@ var strike_heavy := false
 var respawn_at := 0.0
 var protected_until := 0.0
 
+var _squash := 1.0
 var visual: Node3D
 var model: Node3D
 var tag: Label3D
@@ -141,6 +142,7 @@ func setup_visual(show_model: bool) -> void:
 	visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(visual)
 	model = (load(stats.model_path) as PackedScene).instantiate()
+	model.thrifty = true
 	visual.add_child(model)
 	tag = make_tag(player_name)
 	visual.add_child(tag)
@@ -199,10 +201,12 @@ func show_at(time: float) -> void:
 	if state.is_empty():
 		return
 	var ride := clampf(ride_left / 0.1, 0.0, 1.0)
-	visual.global_position = (state.position as Vector3).lerp(ride_at, ride)
-	visual.rotation.y = lerp_angle(state.yaw, ride_yaw, ride)
-	var squash := 0.65 if has_status(&"crouch") else 1.0
-	visual.scale.y = lerpf(visual.scale.y, squash, 0.3)
+	_squash = lerpf(_squash, 0.65 if has_status(&"crouch") else 1.0, 0.3)
+	# All at once: every single change would run through all the joints of the body.
+	var place := Transform3D(Basis(Vector3.UP, lerp_angle(state.yaw, ride_yaw, ride)).scaled_local(Vector3(1.0, _squash, 1.0)),
+			(state.position as Vector3).lerp(ride_at, ride))
+	if not place.is_equal_approx(visual.transform):
+		visual.transform = place
 	var flat: Vector3 = state.velocity
 	model.set_motion(Vector2(flat.x, flat.z).length(), state.on_floor)
 	shown_pitch = state.pitch

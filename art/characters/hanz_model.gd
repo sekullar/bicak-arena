@@ -28,6 +28,13 @@ var _guard_before := 0
 var _parry_time := 1.0
 
 
+const KNEEL_SECONDS := 0.55
+var _kneeling: PackedVector3Array
+## Moments on the own clock: last seen in the air after the dragon, and landed from it.
+var _fell_at := -1.0
+var _knelt_at := -10.0
+
+
 func _get_attack_duration(heavy: bool) -> float:
 	return BLOW_END if heavy else HIT_END
 
@@ -152,21 +159,47 @@ func _make_moves() -> void:
 			R_BLADE: Vector3(0.0, -0.80, -0.60), R_EDGE: Vector3(0.0, -0.60, 0.80), FOOT_R: Vector3(0.18, 0.0, -0.40), FOOT_L: Vector3(-0.18, 0.04, 0.42), MISC: Vector3(1.0, -0.9, 0.0)})
 	var call_ := change(s, {HIPS: Vector3(0.0, -0.06, -0.04), TORSO: Vector3(0.24, 0.0, 0.0), HEAD: Vector3(-0.05, 0.0, 0.0), R: Vector3(0.05, 0.72, -0.30), R_BLADE: Vector3(0.0, 0.97, -0.22),
 			R_EDGE: Vector3(0.0, 0.22, 0.97), R_ELBOW: Vector3(1.0, 0.0, -0.2), L_ELBOW: Vector3(-1.0, 0.0, -0.2)})
-	var flying := {HIPS: Vector3(0.0, 0.05, 0.0), HIPS_TURN: Vector3(-0.30, -0.10, 0.0), FOOT_R: Vector3(0.14, 0.42, -0.28), FOOT_L: Vector3(-0.16, 0.12, 0.44), MISC: Vector3(1.0, -1.0, -0.4)}
+	# In the air: a leap off one leg, two cuts in one whole turn with the legs crossing over, a moment of
+	# hanging with the knees drawn up, and the level cut that throws the legs the other way.
+	var crouch := change(s, {HIPS: Vector3(0.0, -0.36, 0.04), HIPS_TURN: Vector3(-0.30, -0.25, 0.0), TORSO: Vector3(-0.42, -0.60, 0.0), HEAD: Vector3(0.55, 0.45, 0.0), R: Vector3(0.38, -0.02, -0.16),
+			R_BLADE: Vector3(0.62, -0.42, 0.66), R_EDGE: Vector3(0.3, -0.85, -0.4), FOOT_R: Vector3(0.18, 0.0, -0.34), FOOT_L: Vector3(-0.20, 0.03, 0.40), MISC: Vector3(1.0, -0.8, 0.0)})
+	var leap := change(s, {HIPS: Vector3(0.0, 0.10, -0.06), HIPS_TURN: Vector3(-0.26, 0.10, 0.0), TORSO: Vector3(0.05, -0.05, 0.10), HEAD: Vector3(0.10, 0.0, 0.0), R: Vector3(0.10, 0.34, -0.50),
+			R_BLADE: Vector3(0.10, 0.35, -0.93), R_EDGE: Vector3(-0.40, 0.88, 0.28), FOOT_R: Vector3(0.12, 0.66, -0.34), FOOT_L: Vector3(-0.14, 0.02, 0.50), MISC: Vector3(1.0, -1.2, -0.2)})
+	var risen := _spun(change(leap, {HIPS_TURN: Vector3(-0.10, 0.0, 0.10), TORSO: Vector3(0.16, 0.70, 0.12), R: Vector3(-0.24, 0.60, -0.26), R_BLADE: Vector3(-0.66, 0.72, 0.20), R_EDGE: Vector3(-0.55, -0.30, 0.78),
+			FOOT_R: Vector3(0.12, 0.52, -0.30), FOOT_L: Vector3(-0.14, 0.18, 0.40)}), 1.3, 0.0)
+	var crossing := _spun(change(leap, {HIPS_TURN: Vector3(-0.12, 0.0, -0.10), TORSO: Vector3(-0.08, 0.20, 0.0), R: Vector3(0.06, 0.24, -0.52), R_BLADE: Vector3(-0.20, 0.02, -0.98), R_EDGE: Vector3(0.98, 0.0, -0.20),
+			FOOT_R: Vector3(0.14, 0.26, 0.10), FOOT_L: Vector3(-0.14, 0.34, -0.06)}), 3.1, 0.0)
+	var opened := _spun(change(leap, {HIPS_TURN: Vector3(-0.16, 0.0, -0.08), TORSO: Vector3(-0.06, -0.62, 0.0), R: Vector3(0.42, 0.24, -0.26), R_BLADE: Vector3(0.94, 0.06, 0.32), R_EDGE: Vector3(-0.32, 0.0, 0.94),
+			FOOT_R: Vector3(0.18, 0.20, 0.46), FOOT_L: Vector3(-0.16, 0.56, -0.32), MISC: Vector3(1.0, -0.2, -1.2)}), 4.8, 0.0)
+	var hanging := change(s, {HIPS: Vector3(0.0, 0.12, 0.02), HIPS_TURN: Vector3(-0.36, -0.40, 0.0), TORSO: Vector3(0.10, -0.85, 0.0), HEAD: Vector3(0.20, 0.80, 0.0), R: Vector3(0.38, 0.44, -0.10),
+			R_BLADE: Vector3(0.52, 0.52, 0.68), R_EDGE: Vector3(0.79, 0.0, -0.61), FOOT_R: Vector3(0.16, 0.62, -0.20), FOOT_L: Vector3(-0.16, 0.56, 0.20), MISC: Vector3(1.0, -1.0, -0.8)})
+	var cutting := change(hanging, {HIPS_TURN: Vector3(-0.20, 0.10, 0.10), TORSO: Vector3(-0.22, 0.10, 0.0), HEAD: Vector3(0.20, 0.0, 0.0), R: Vector3(0.08, 0.24, -0.52), R_BLADE: Vector3(0.15, 0.02, -0.98), R_EDGE: Vector3(-0.98, 0.0, -0.15),
+			FOOT_R: Vector3(0.24, 0.34, 0.24), FOOT_L: Vector3(-0.20, 0.44, -0.10)})
+	var swept := change(cutting, {HIPS_TURN: Vector3(-0.14, 0.45, 0.16), TORSO: Vector3(-0.26, 0.92, 0.0), HEAD: Vector3(0.20, -0.70, 0.0), R: Vector3(-0.30, 0.14, -0.32), R_BLADE: Vector3(-0.95, -0.06, 0.20), R_EDGE: Vector3(0.20, 0.0, 0.95),
+			FOOT_R: Vector3(0.34, 0.28, 0.46), FOOT_L: Vector3(-0.18, 0.50, -0.40), MISC: Vector3(1.0, -0.2, -1.2)})
 	_moves[&"dragon"] = [
 		[0.0, null, SMOOTH],
 		[0.16, change(call_, {R: Vector3(0.05, 0.62, -0.32), R_BLADE: Vector3(0.0, 0.4, 0.9), R_EDGE: Vector3(0.0, 0.9, -0.4)}), SMOOTH],
 		[0.24, stab, FAST],
 		[HanzWeapon.DRAGON_WINDUP - 0.04, stab, SMOOTH],
 		[HanzWeapon.DRAGON_WINDUP + 0.10, call_, SETTLE],
-		[jump - 0.10, call_, SMOOTH],
-		[jump, change(s, {HIPS: Vector3(0.0, -0.28, 0.0), R: Vector3(0.30, 0.26, -0.22), R_BLADE: Vector3(0.70, 0.50, 0.50), R_EDGE: Vector3(0.57, 0.0, -0.82)}), SMOOTH],
-		[strike - 0.12, change(change(s, flying), {TORSO: Vector3(0.05, -0.85, 0.0), R: Vector3(0.36, 0.36, -0.16), R_BLADE: Vector3(0.70, 0.46, 0.55), R_EDGE: Vector3(0.57, 0.0, -0.82)}), SETTLE],
-		[strike, change(change(s, flying), {TORSO: Vector3(-0.15, 0.10, 0.0), R: Vector3(0.08, 0.24, -0.50), R_BLADE: Vector3(0.15, 0.05, -0.98), R_EDGE: Vector3(-0.98, 0.0, -0.15)}), FAST],
-		[strike + 0.07, change(change(s, flying), {TORSO: Vector3(-0.20, 0.90, 0.0), R: Vector3(-0.28, 0.16, -0.34), R_BLADE: Vector3(-0.96, 0.0, 0.10), R_EDGE: Vector3(0.10, 0.0, 0.96)}), EVEN],
-		[strike + 0.20, change(change(s, flying), {TORSO: Vector3(-0.18, 0.95, 0.0), R: Vector3(-0.30, 0.14, -0.30), R_BLADE: Vector3(-0.90, 0.0, 0.35), R_EDGE: Vector3(0.35, 0.0, 0.90)}), SETTLE],
+		[jump - 0.16, call_, SMOOTH],
+		[jump, crouch, SMOOTH],
+		[jump + 0.08, leap, FAST],
+		[jump + 0.16, risen, EVEN],
+		[jump + 0.26, crossing, EVEN],
+		[jump + 0.35, opened, EVEN],
+		[jump + 0.44, _spun(hanging, TAU, 0.0), SETTLE],
+		[jump + 0.4401, hanging, EVEN],
+		[strike - 0.06, change(hanging, {TORSO: Vector3(0.12, -0.98, 0.0), HIPS: Vector3(0.0, 0.14, 0.03)}), SMOOTH],
+		[strike, cutting, FAST],
+		[strike + 0.07, swept, EVEN],
+		[strike + 0.22, change(swept, {TORSO: Vector3(-0.24, 1.0, 0.0), FOOT_R: Vector3(0.26, 0.16, 0.40), FOOT_L: Vector3(-0.18, 0.22, -0.26)}), SETTLE],
 		[strike + 0.35, null, SMOOTH],
 	]
+	# Lands on one knee, the sword held out to the side.
+	_kneeling = change(s, {HIPS: Vector3(0.0, -0.44, 0.02), HIPS_TURN: Vector3(-0.22, 0.25, 0.0), TORSO: Vector3(-0.30, -0.45, 0.0), HEAD: Vector3(0.42, 0.20, 0.0), R: Vector3(0.44, 0.08, -0.22),
+			R_BLADE: Vector3(0.90, -0.24, 0.10), R_EDGE: Vector3(0.0, -0.9, -0.4), L: Vector3(-0.22, -0.20, -0.36), FOOT_L: Vector3(-0.18, 0.0, -0.34), FOOT_R: Vector3(0.17, 0.05, 0.42), MISC: Vector3(0.0, 0.0, -1.1)})
 	# Guards in which the blade always stays in front of the body.
 	var low := {HIPS: Vector3(0.0, -0.14, 0.0), FOOT_R: Vector3(0.19, 0.0, -0.28), FOOT_L: Vector3(-0.22, 0.0, 0.28)}
 	_guards = [
@@ -175,6 +208,23 @@ func _make_moves() -> void:
 		change(change(s, low), {TORSO: Vector3(0.06, -0.10, 0.0), R: Vector3(0.30, 0.46, -0.40), R_BLADE: Vector3(-0.98, 0.10, -0.16), R_EDGE: Vector3(0.0, 0.7, -0.7)}),
 		change(change(s, low), {TORSO: Vector3(-0.10, -0.50, 0.0), R: Vector3(0.26, 0.34, -0.42), R_BLADE: Vector3(-0.30, -0.93, -0.20), R_EDGE: Vector3(0.0, -0.2, -1.0)}),
 	]
+
+
+## Comes down on one knee after the dragon.
+func _land(pose: PackedVector3Array) -> PackedVector3Array:
+	if _gesture == &"dragon" and _gesture_time > HanzWeapon.DRAGON_WINDUP + HanzWeapon.DRAGON_LEAP + HanzWeapon.DRAGON_CLIMB + 0.1:
+		_fell_at = _idle_time
+	if _fell_at >= 0.0 and (_attack_active or _idle_time > _fell_at + 1.5 or _gesture != &"" and _gesture != &"dragon"):
+		_fell_at = -1.0
+	if _fell_at >= 0.0 and _on_floor:
+		_fell_at = -1.0
+		_knelt_at = _idle_time
+	var down := _idle_time - _knelt_at
+	if down > KNEEL_SECONDS or _attack_active or _gesture != &"" and _gesture != &"dragon":
+		return pose
+	# Whoever runs on at once does not kneel.
+	var weight := smoothstep(0.0, 0.07, down) * (1.0 - smoothstep(KNEEL_SECONDS * 0.45, KNEEL_SECONDS, down)) * (1.0 - clampf(_speed / 5.0, 0.0, 1.0))
+	return blend(pose, _kneeling, weight)
 
 
 ## The pose turned by `angle` on tiptoe.
@@ -204,7 +254,7 @@ func _adjust(pose: PackedVector3Array, live: PackedVector3Array) -> PackedVector
 	_parry_time += get_process_delta_time()
 	_since_cut += get_process_delta_time()
 	if _gesture != &"guard":
-		return pose
+		return _land(pose)
 	# From one guard to the next with a jolt where the blades met.
 	var moved := 1.0 - pow(1.0 - clampf(_parry_time / 0.10, 0.0, 1.0), 3.0)
 	var held := blend(_guards[_guard_before], _guards[_guard], moved)
@@ -212,7 +262,7 @@ func _adjust(pose: PackedVector3Array, live: PackedVector3Array) -> PackedVector
 	held[R] += Vector3(sin(_idle_time * 1.9) * 0.012, sin(_idle_time * 2.6) * 0.010, 0.10 * jolt)
 	held[HIPS] += Vector3(0.0, sin(_idle_time * 2.6) * 0.008 - 0.05 * jolt, 0.07 * jolt)
 	held[TORSO].x += 0.16 * jolt
-	return blend(live, held, smoothstep(0.0, 0.14, _gesture_time) * (1.0 - smoothstep(_gesture_length - 0.16, _gesture_length, _gesture_time)))
+	return _land(blend(live, held, smoothstep(0.0, 0.14, _gesture_time) * (1.0 - smoothstep(_gesture_length - 0.16, _gesture_length, _gesture_time))))
 
 #endregion
 

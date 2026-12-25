@@ -1,20 +1,18 @@
 class_name GraphicsButton
 extends Button
-## Switches the graphics quality and always shows the current one.
+## Opens the settings of the picture and always shows the current quality.
 
 
 func _ready() -> void:
 	add_theme_font_size_override("font_size", 14)
-	tooltip_text = "Yüksek: gerçekçi ışık, kaplama ve bol efekt. Düşük: çizgi film, zayıf bilgisayarlar için."
-	pressed.connect(func() -> void:
-		Graphics.set_high(not Graphics.high)
-		Graphics.save())
+	tooltip_text = "Kalite, çözünürlük, VSync ve FPS göstergesi"
+	pressed.connect(DisplayPanel.open.bind(self))
 	Graphics.changed.connect(_show)
 	_show()
 
 
 func _show() -> void:
-	text = "GRAFİK: YÜKSEK" if Graphics.high else "GRAFİK: DÜŞÜK"
+	text = "GRAFİK: %s" % ["DÜŞÜK", "ORTA", "YÜKSEK"][Graphics.level]
 	var fill := UiStyle.GOLD if Graphics.high else UiStyle.CARD_BG
 	var ink := UiStyle.INK if Graphics.high else UiStyle.TEXT_WHITE
 	for state: String in ["normal", "hover", "pressed", "disabled"]:

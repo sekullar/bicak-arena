@@ -241,8 +241,13 @@ func set_time_left(seconds: float) -> void:
 	var total_sec := int(ceilf(clamped))
 	var mins := total_sec / 60
 	var secs := total_sec % 60
-	_timer_label.text = "%02d:%02d" % [mins, secs]
 	var urgent := clamped <= 15.0 and clamped > 0.0
+	var text := "%02d:%02d" % [mins, secs]
+	# Every change of the colour would lay out the whole panel again.
+	if _timer_label.text == text and _timer_label.get_meta("urgent", not urgent) == urgent:
+		return
+	_timer_label.text = text
+	_timer_label.set_meta("urgent", urgent)
 	_timer_label.add_theme_color_override("font_color", UiStyle.DANGER if urgent else UiStyle.TEXT_WHITE)
 
 

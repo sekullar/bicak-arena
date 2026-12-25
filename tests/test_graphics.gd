@@ -54,6 +54,8 @@ func _ready() -> void:
 		var material := EffectCache._materials[key] as ShaderMaterial
 		if Graphics.VAPORS.has(key):
 			_check(material.shader == toon, "%s is solid again" % key)
+	_test_display()
+	await _test_menu(main)
 	# The aim must never move, however hard the picture shakes.
 	Graphics.set_high(true)
 	var local: LocalPlayer = main.get_node("LocalPlayer")
@@ -71,8 +73,55 @@ func _ready() -> void:
 	Graphics.shake = 1.0
 	main._leave("", false)
 	await _wait(0.3)
+	_check(main.get_node("Menus/MainMenu").process_mode == Node.PROCESS_MODE_INHERIT, "the menu wakes up again")
 	print("RESULT: %d failure(s)" % _failures)
 	get_tree().quit(_failures)
+
+
+func _test_display() -> void:
+	Graphics.set_level(Graphics.MEDIUM)
+	_check(Graphics.high and Graphics.level == Graphics.MEDIUM, "medium wears the high look")
+	Graphics.set_level(Graphics.LOW)
+	_check(not Graphics.high, "low does not")
+	var display := DisplaySettings.new()
+	display._scale_now = 1.0
+	_check(is_equal_approx(display.next_scale(40.0, 20.0), 0.9), "a busy card gets a smaller picture")
+	_check(is_equal_approx(display.next_scale(60.0, 11.0), 1.0), "a content one keeps it")
+	display._scale_now = 0.5
+	_check(is_equal_approx(display.next_scale(20.0, 40.0), 0.5), "never below half")
+	_check(is_equal_approx(display.next_scale(60.0, 3.0), 0.6), "an idle one gets a larger picture")
+	# Without a clock: try, and go back for good when it brought nothing.
+	display._scale_now = 1.0
+	display._scale_now = display.next_scale(30.0, 0.0)
+	_check(is_equal_approx(display._scale_now, 0.9), "without a clock it tries")
+	display._scale_now = display.next_scale(30.0, 0.0)
+	_check(is_equal_approx(display._scale_now, 1.0) and is_equal_approx(display.next_scale(30.0, 0.0), 1.0), "and gives up when it was no use")
+	_check(DisplaySettings.is_locked(30.1, 6.0, 5.0) and not DisplaySettings.is_locked(30.0, 28.0, 5.0)
+			and not DisplaySettings.is_locked(60.0, 6.0, 5.0), "a locked screen is told from a slow game")
+	display.scale_wanted = 0.7
+	display.vsync = false
+	display.limit = 120
+	var settings := ConfigFile.new()
+	display.write(settings)
+	var again := DisplaySettings.new()
+	again.read(settings)
+	_check(is_equal_approx(again.scale_wanted, 0.7) and not again.vsync and again.limit == 120, "settings survive")
+	display.free()
+	again.free()
+
+
+func _test_menu(main: Node) -> void:
+	var menu: Control = main.find_children("*", "MainMenu", true, false)[0] if not main.find_children("*", "MainMenu", true, false).is_empty() else main.get_node("Menus/MainMenu")
+	_check(menu.process_mode == Node.PROCESS_MODE_DISABLED, "the hidden menu rests during a match")
+	DisplayPanel.open(menu)
+	await _wait(0.1)
+	_check(is_instance_valid(DisplayPanel._open), "the picture settings open")
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	Input.parse_input_event(cancel)
+	await _wait(0.1)
+	_check(not is_instance_valid(DisplayPanel._open), "and Esc closes them")
 
 
 func _outlines(from: Node) -> int:

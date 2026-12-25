@@ -114,7 +114,7 @@ func _test_every_kill(me: Fighter, victim: Fighter) -> void:
 	await _wait(0.3)
 	var music_bus := AudioServer.get_bus_index(Music.BUS)
 	var music: Music = _main.get_node("Music")
-	_check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(music.volume) - Music.DUCK_DB) < 0.1, "music steps back", AudioServer.get_bus_volume_db(music_bus))
+	_check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(maxf(music.volume, 0.01)) - Music.DUCK_DB) < 0.1, "music steps back", AudioServer.get_bus_volume_db(music_bus))
 	var before := announcer.volume
 	var slider: HSlider = _main.get_node("Menus/Pause/Box/Announcer")
 	var bus := AudioServer.get_bus_index(Announcer.BUS)
@@ -131,7 +131,7 @@ func _test_every_kill(me: Fighter, victim: Fighter) -> void:
 	while announcer.remaining() > 0.0 and Time.get_ticks_msec() < patience:
 		await get_tree().process_frame
 	await _wait(1.0)
-	_check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(music.volume)) < 0.1, "music comes back", AudioServer.get_bus_volume_db(music_bus))
+	_check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(maxf(music.volume, 0.01))) < 0.1, "music comes back", AudioServer.get_bus_volume_db(music_bus))
 	story._on_died(me, victim)
 	_told.clear()
 	victim.alive = true

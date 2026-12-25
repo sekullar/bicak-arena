@@ -2,6 +2,8 @@ class_name CharacterModel
 extends Node3D
 ## Shared third-person cartoon character controller: motion, attacks, hit flash, death confetti, highlight.
 
+## Smaller parts throw no shadow of their own, in metres.
+const SHADOW_SIZE := 0.16
 const HIT_FLASH_DURATION := 0.15
 const DEATH_COLLAPSE_DURATION := 0.34
 const BODY_SHADER: Shader = preload("res://art/toon/toon.gdshader")
@@ -47,6 +49,9 @@ var _cloaked := false
 ## Only exists with high quality.
 var _fx: BodyFx
 var _shaded := false
+## Moves less often where nobody can tell: far away and outside of the picture.
+var thrifty := false
+var _saved := 0.0
 static var _cloak_material: ShaderMaterial
 
 
@@ -68,6 +73,9 @@ func _ensure_built() -> void:
 	_meshes = MeshMerger.merge(_meshes, get_script().resource_path)
 	for mesh_node in _meshes:
 		_original_materials.append(mesh_node.material_override)
+		# Buckles and buttons lie in the shadow of the body anyway; each one would be drawn again for it.
+		if mesh_node.mesh != null and mesh_node.mesh.get_aabb().get_longest_axis_size() * mesh_node.scale.x < SHADOW_SIZE:
+			mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	_build_confetti()
 	_apply_highlight_state()
@@ -77,6 +85,12 @@ func _ensure_built() -> void:
 func _process(delta: float) -> void:
 	if not _built:
 		return
+	if thrifty:
+		_saved += delta
+		if _saved < _pause_between():
+			return
+		delta = _saved
+		_saved = 0.0
 
 	_idle_time += delta
 	_struggle = move_toward(_struggle, 1.0 if _struggling else 0.0, delta * 6.0)
@@ -127,6 +141,20 @@ func _process(delta: float) -> void:
 	_apply_pose(delta)
 	if _fx != null:
 		_fx.advance(delta)
+
+
+## Seconds between two movements of the body.
+func _pause_between() -> float:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or _dead or not _built:
+		return 0.0
+	var at := global_position + Vector3.UP
+	var far := camera.global_position.distance_to(at)
+	if far > 3.5 and not (camera.is_position_in_frustum(at) or camera.is_position_in_frustum(at + camera.global_basis.x * 1.5)
+			or camera.is_position_in_frustum(at - camera.global_basis.x * 1.5)):
+		# Its shadow may still be seen.
+		return 0.03 if far < 12.0 else 0.10
+	return 0.0 if far < 18.0 else (0.022 if far < 35.0 else 0.033)
 
 
 func _follow_quality() -> void:
