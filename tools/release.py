@@ -73,8 +73,11 @@ def godot(*arguments: str) -> None:
         sys.exit("\n".join(errors) or f"Godot ended with {done.returncode}")
 
 
-def check(pack: Path) -> None:
+def check(pack: Path, version: str) -> None:
     data = pack.read_bytes()
+    at = data.find(b"application/config/version")
+    if version.encode() not in data[at:at + 64]:
+        sys.exit(f"{pack.name} is not version {version}; do not build two versions at the same time")
     for word in (b"C:/Users/", b"C:\\Users\\", b"res://tests/", b"res://tools/"):
         if word in data:
             sys.exit(f"{pack.name} contains {word!r}")
@@ -112,7 +115,7 @@ def main() -> None:
         pack.writestr("BicakArena/OKU.txt", WINDOWS.encode("utf-8-sig"))
     packs = {}
     for name, pack in (("windows", windows_pack), ("mac", mac_pack)):
-        check(pack)
+        check(pack, version)
         packs[name] = {"file": pack.name, "size": pack.stat().st_size, "sha256": hashlib.sha256(pack.read_bytes()).hexdigest()}
     engine = subprocess.run([ENGINE, "--version"], capture_output=True, text=True).stdout.split(".stable")[0]
     engine += ".0" * (2 - engine.count("."))

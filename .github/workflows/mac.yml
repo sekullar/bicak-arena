@@ -51,7 +51,7 @@ jobs:
           pkill -f surumler || true
           echo "--- the copy itself"
           "$COPY"/Contents/MacOS/* --headless --quit-after 400 | tee copy.txt
-          grep "UPDATE 1.0.1 is current" copy.txt
+          grep "UPDATE 9.0.0 is current" copy.txt
           echo "--- the old application passes on"
           "$BIN" --headless --quit-after 400
           sleep 5

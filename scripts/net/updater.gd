@@ -13,6 +13,8 @@ const MANIFEST := "surum.json"
 const CHECK_SECONDS := 8.0
 ## Copies for the Mac, one folder per version.
 const COPIES := "user://surumler"
+## The version installed last.
+const MEMORY := "user://guncelleme.txt"
 
 ## Tells whether a restart would disturb nobody.
 var may_restart := func() -> bool: return true
@@ -114,6 +116,10 @@ func _on_manifest(result: int, code: int, _headers: PackedStringArray, body: Pac
 	if not is_newer(found.version, current_version()):
 		print("UPDATE %s is current" % current_version())
 		return
+	# Installed already and still not here: the release is faulty, and trying again would never end.
+	if FileAccess.get_file_as_string(MEMORY) == found.version:
+		print("UPDATE %s was installed without effect" % found.version)
+		return
 	if found.engine != engine_version():
 		_say("Yeni sürüm %s çıktı ama bu sefer baştan indirmen lazım." % found.version, "İndirme sayfası",
 				func() -> void: OS.shell_open(PAGE))
@@ -163,6 +169,10 @@ func _on_pack(result: int, code: int, _headers: PackedStringArray, _body: Packed
 	if program == "":
 		_fail("oyunun klasörüne yazılamadı")
 		return
+	var memory := FileAccess.open(MEMORY, FileAccess.WRITE)
+	if memory != null:
+		memory.store_string(_manifest.version)
+		memory.close()
 	print("UPDATE installed ", _manifest.version)
 	_start(program)
 
@@ -234,12 +244,16 @@ static func _bundle() -> String:
 	return _program().left(at + 4) if at > 0 else ""
 
 
+static func _copies() -> PackedStringArray:
+	return DirAccess.get_directories_at(COPIES) if DirAccess.dir_exists_absolute(COPIES) else PackedStringArray()
+
+
 ## On the Mac the application the player knows hands over to the newest copy.
 func _pass_on() -> bool:
 	if platform() != "mac" or _program().begins_with(ProjectSettings.globalize_path(COPIES)):
 		return false
 	var best := ""
-	for version in DirAccess.get_directories_at(COPIES):
+	for version in _copies():
 		if FileAccess.file_exists(COPIES.path_join(version).path_join("tamam")) and is_newer(version, best if best != "" else current_version()):
 			best = version
 	if best == "":
@@ -258,7 +272,7 @@ func _clean_up() -> void:
 		DirAccess.remove_absolute(_pack_path() + ".eski")
 		DirAccess.remove_absolute(_download_path())
 		return
-	for version in DirAccess.get_directories_at(COPIES):
+	for version in _copies():
 		if is_newer(current_version(), version):
 			OS.execute("/bin/rm", ["-rf", ProjectSettings.globalize_path(COPIES).path_join(version)])
 
