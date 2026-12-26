@@ -43,6 +43,10 @@ var _left_from: Array[Transform3D] = []
 var _settle_time := 0.0
 var _settle_length := 0.0
 var _cut := 0
+## Middle of both hands during a gesture, and its speed.
+var _hands_at := Vector3.ZERO
+var _hands_speed := Vector3.ZERO
+var _hands_known := 0
 var _view_hands: Array[ViewHand] = []
 var _materials: Array[ShaderMaterial] = []
 var _meshes: Array[MeshInstance3D] = []
@@ -139,6 +143,7 @@ func _process(delta: float) -> void:
 	_settle_time += delta
 	_advance_sway(delta)
 	_apply_pose(delta)
+	_feel_gesture(delta)
 	_draw_trail()
 
 
@@ -155,6 +160,22 @@ func _feel_blow() -> void:
 	way = way.normalized() * (1.0 if _attack_heavy else 0.6)
 	_sway_at_speed += way * Vector3(0.75, 0.75, 0.5)
 	_sway_turn_speed += Vector3(way.y, -way.x, -way.x * 1.3) * 1.7
+
+
+## Shoulders and head answer when a gesture throws the arms about: whatever starts or stops pushes the body back.
+func _feel_gesture(delta: float) -> void:
+	if _gesture == &"" or _shown.size() < 2 or delta <= 0.0:
+		_hands_known = 0
+		return
+	var at := (_shown[0].origin + _shown[1].origin) * 0.5
+	var speed := ((at - _hands_at) / delta).limit_length(6.0)
+	if _hands_known > 1:
+		var push := (speed - _hands_speed).limit_length(3.0)
+		_sway_at_speed -= push * 0.09
+		_sway_turn_speed += Vector3(-push.y, push.x, push.x * 0.8) * 0.16
+	_hands_at = at
+	_hands_speed = speed
+	_hands_known += 1
 
 
 ## `velocity` is seen from the eye: right, up, back.

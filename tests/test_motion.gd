@@ -14,8 +14,46 @@ func _ready() -> void:
 	for stats: CharacterStats in Match.CHARACTERS:
 		_check(stats)
 	_check_scabbard()
+	_check_dragon()
+	_check_ring()
 	print("motion tests %s" % ("FAILED" if _failed else "passed"))
 	get_tree().quit(1 if _failed else 0)
+
+
+## The ultimate of Hanz: no hand jumps or flips on the long way through all its poses.
+func _check_dragon() -> void:
+	var weapon: ViewmodelBase = load("res://art/weapons/hanz_viewmodel.tscn").instantiate()
+	add_child(weapon)
+	weapon.set_process(false)
+	_run(weapon, 1.0)
+	_twist = 0.0
+	weapon.play_gesture(&"dragon", HanzWeapon.DRAGON_WINDUP + HanzWeapon.DRAGON_LEAP + HanzWeapon.DRAGON_CLIMB + 0.35)
+	var jump := _run(weapon, 2.0)
+	print("Hanz dragon: largest hand step %.3f, turn %.2f at %s" % [jump, _twist, _twist_at])
+	_expect(jump < 0.16 and _twist < 1.0, "Hanz dragon is smooth")
+	_expect(weapon._sending() == 0.0 and weapon._gesture == &"", "Hanz dragon ends")
+	weapon.free()
+
+
+## While Foxi's sickle turns on the finger, the ring stays there.
+func _check_ring() -> void:
+	var weapon: ViewmodelBase = load("res://art/weapons/foxi_viewmodel.tscn").instantiate()
+	add_child(weapon)
+	weapon.set_process(false)
+	_run(weapon, 1.0)
+	weapon.play_inspect()
+	var worst := 0.0
+	for i in 90:
+		weapon._process(STEP)
+		if weapon._on_ring(weapon._gesture_time) > 0.999:
+			var ring: Vector3 = weapon._sickle_root.transform * weapon.RING
+			var finger: Transform3D = weapon._right_hand.transform * (weapon._right_hand._joints[0][0] as Node3D).transform
+			# The bone lies along -Z of its joint.
+			var way := -finger.basis.z.normalized()
+			worst = maxf(worst, (ring - finger.origin).cross(way).length())
+	print("Foxi: ring %.4f m off the finger" % worst)
+	_expect(worst < 0.02, "Foxi's ring stays on the finger")
+	weapon.free()
 
 
 ## Hanz's katana never sticks out through the wall of its scabbard.
@@ -145,7 +183,7 @@ func _run(weapon: ViewmodelBase, seconds: float) -> float:
 			if not weapon._attack_active:
 				if turned > _twist:
 					_twist = turned
-					_twist_at = "%s %.2f" % [weapon._gesture, weapon._gesture_time]
+					_twist_at = "%s %.2f %s" % [weapon._gesture, weapon._gesture_time, hand.name]
 			index += 1
 		if before.size() == weapon._shown.size():
 			worst = maxf(worst, _farthest(before, weapon._shown))

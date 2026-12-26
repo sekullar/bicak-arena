@@ -160,6 +160,11 @@ func _make_moves() -> void:
 			R_BLADE: Vector3(0.0, -0.80, -0.60), R_EDGE: Vector3(0.0, -0.60, 0.80), FOOT_R: Vector3(0.18, 0.0, -0.40), FOOT_L: Vector3(-0.18, 0.04, 0.42), MISC: Vector3(1.0, -0.9, 0.0)})
 	var call_ := change(s, {HIPS: Vector3(0.0, -0.06, -0.04), TORSO: Vector3(0.24, 0.0, 0.0), HEAD: Vector3(-0.05, 0.0, 0.0), R: Vector3(0.05, 0.72, -0.30), R_BLADE: Vector3(0.0, 0.97, -0.22),
 			R_EDGE: Vector3(0.0, 0.22, 0.97), R_ELBOW: Vector3(1.0, 0.0, -0.2), L_ELBOW: Vector3(-1.0, 0.0, -0.2)})
+	# One hand sends the dragon off, the other keeps the sword back over the shoulder; then the fist tears back.
+	var sending := change(s, {HIPS: Vector3(0.0, -0.16, -0.08), HIPS_TURN: Vector3(-0.06, -0.30, 0.0), TORSO: Vector3(-0.10, -0.55, 0.0), HEAD: Vector3(0.10, 0.70, 0.0), R: Vector3(0.44, 0.42, -0.04),
+			R_BLADE: Vector3(0.35, 0.72, 0.60), R_EDGE: Vector3(-0.2, -0.6, 0.8), L: Vector3(-0.16, 0.34, -0.62), L_ELBOW: Vector3(-1.0, -0.4, 0.0),
+			FOOT_L: Vector3(-0.18, 0.0, -0.36), FOOT_R: Vector3(0.20, 0.02, 0.32), MISC: Vector3(0.0, -0.6, 0.0)})
+	var torn := change(sending, {HIPS: Vector3(0.0, -0.22, 0.02), TORSO: Vector3(-0.18, -0.30, 0.0), HEAD: Vector3(0.20, 0.45, 0.0), L: Vector3(-0.30, 0.10, -0.34)})
 	# In the air: a leap off one leg, two cuts in one whole turn with the legs crossing over, a moment of
 	# hanging with the knees drawn up, and the level cut that throws the legs the other way.
 	var crouch := change(s, {HIPS: Vector3(0.0, -0.36, 0.04), HIPS_TURN: Vector3(-0.30, -0.25, 0.0), TORSO: Vector3(-0.42, -0.60, 0.0), HEAD: Vector3(0.55, 0.45, 0.0), R: Vector3(0.38, -0.02, -0.16),
@@ -183,8 +188,10 @@ func _make_moves() -> void:
 		[0.16, change(call_, {R: Vector3(0.05, 0.62, -0.32), R_BLADE: Vector3(0.0, 0.4, 0.9), R_EDGE: Vector3(0.0, 0.9, -0.4)}), SMOOTH],
 		[0.24, stab, FAST],
 		[HanzWeapon.DRAGON_WINDUP - 0.04, stab, SMOOTH],
-		[HanzWeapon.DRAGON_WINDUP + 0.10, call_, SETTLE],
-		[jump - 0.16, call_, SMOOTH],
+		[HanzWeapon.DRAGON_WINDUP + 0.12, call_, FAST],
+		[HanzWeapon.DRAGON_WINDUP + 0.27, sending, SETTLE],
+		[jump - 0.16, change(sending, {HIPS: Vector3(0.0, -0.18, -0.11)}), EVEN],
+		[jump - 0.07, torn, SMOOTH],
 		[jump, crouch, SMOOTH],
 		[jump + 0.08, leap, FAST],
 		[jump + 0.16, risen, EVEN],

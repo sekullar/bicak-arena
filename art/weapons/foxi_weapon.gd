@@ -345,7 +345,7 @@ static func build_sickle(
 	_add_wpart(root, glow_mesh, glow_mat, "SickleVioletGlow", mesh_bucket)
 
 	# 6. Merged gold ferrules, collar trim, and pommel chain ring.
-	var gold_mesh := merge_cached("foxi_sickle_gold_v2", func() -> Array:
+	var gold_mesh := merge_cached("foxi_sickle_gold_v3", func() -> Array:
 		var ferrule := ToonSculpt.sculpted_lathe([
 			[0.022, 0.026, -0.014, 0.0, 0.84],
 			[0.026, 0.031,  0.000, 0.0, 1.08],
@@ -362,7 +362,8 @@ static func build_sickle(
 		var ring_shs := PackedFloat32Array()
 		for i in 11:
 			var a := TAU * float(i) / 10.0
-			ring_pts.append(Vector3(cos(a) * 0.022, sin(a) * 0.022, 0.0))
+			# In the plane of the blade: the sickle turns around a finger in it.
+			ring_pts.append(Vector3(0.0, sin(a) * 0.022, cos(a) * 0.022))
 			ring_rads.append(0.0058)
 			ring_shs.append(0.92 + 0.14 * sin(a))
 		var pommel_ring := ToonSculpt.curved_tube_shaded(ring_pts, ring_rads, ring_shs, 5, Vector2.ONE, false, false, 0.48)

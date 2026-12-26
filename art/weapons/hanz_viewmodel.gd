@@ -193,7 +193,14 @@ func _pose_hands(delta: float, spin: Vector2, _freedom: float) -> void:
 		along = along.lerp(over, taken).lerp(over.lerp(way, taken), taken)
 	_hold(_left_hand, 0.5 * sin(PI * clampf(holding, 0.0, 1.0)))
 	var before := _left_hand.basis.orthonormalized().get_rotation_quaternion()
-	_place_hand(_left_hand, _left_arm, at, along.normalized(), lerpf(0.021, 0.027, holding), Transform3D.IDENTITY, 0.0,
+	var sending := _sending()
+	if sending > 0.0:
+		var shut := smoothstep(0.76, 0.84, _gesture_time)
+		var open := PackedFloat32Array([0.0, 0.02, -0.04, 0.03, 0.10])
+		for i in 5:
+			open[i] = lerpf(lerpf(0.95, open[i], smoothstep(0.0, 0.7, sending)), 1.0, shut)
+		_left_hand.set_goal(open, 0.9 * (1.0 - shut))
+	_place_hand(_left_hand, _left_arm, at, along.normalized(), lerpf(0.021, 0.027, holding), _sending_hand() if sending > 0.0 else Transform3D.IDENTITY, sending,
 			Vector3(-0.40, -0.46, 0.20), Vector3(-0.9, -0.9, 0.0))
 	# Between grip and scabbard the fist turns over; a wrist only does that so fast.
 	var after := _left_hand.basis.orthonormalized().get_rotation_quaternion()
@@ -478,13 +485,78 @@ func _sword_keys() -> Array:
 				[0.58, Vector3(-0.17, -0.16, -0.42), Vector3(-0.96, 0.08, 0.20), Vector3(0.2, 0.0, 0.95), HOLD],
 				_rest_key(0.75),
 			]
+		&"dragon":
+			return _dragon_keys()
 	return []
+
+
+## The dragon: turned over and driven into the floor, twisted like a key, torn out; one hand sends the dragon
+## off while the other keeps the blade ready; two cuts on the way up, a moment of hanging, and the last cut.
+## The point always passes beside the line of the forearm, where a wrist would have to flip.
+static func _dragon_keys() -> Array:
+	var up := HanzWeapon.DRAGON_WINDUP + HanzWeapon.DRAGON_LEAP
+	var strike := up + HanzWeapon.DRAGON_CLIMB
+	return [
+		sword_key(0.0, REST_POS, REST_ROT, _held),
+		[0.05, Vector3(0.20, -0.10, -0.45), Vector3(0.22, 0.80, -0.55), Vector3(0.0, -0.6, -0.8)],
+		[0.11, Vector3(0.17, 0.02, -0.45), Vector3(0.42, 0.02, -0.90), Vector3(0.0, -1.0, 0.0)],
+		[0.17, Vector3(0.07, 0.10, -0.45), Vector3(0.04, -0.93, -0.36), Vector3(0.0, -0.4, 0.93)],
+		[0.235, Vector3(0.05, -0.19, -0.55), Vector3(0.02, -0.96, -0.28), Vector3(0.0, -0.3, 0.95), HOLD],
+		[0.30, Vector3(0.05, -0.18, -0.55), Vector3(0.05, -0.96, -0.27), Vector3(0.25, -0.3, 0.92)],
+		[0.40, Vector3(0.06, -0.21, -0.53), Vector3(-0.03, -0.96, -0.29), Vector3(0.95, -0.1, 0.30), HOLD],
+		[0.475, Vector3(0.15, -0.06, -0.60), Vector3(0.10, -0.05, -1.0), Vector3(0.35, 0.92, 0.0)],
+		[0.545, Vector3(0.24, 0.12, -0.47), Vector3(0.16, 0.96, 0.10), Vector3(0.1, 0.1, 1.0)],
+		[0.67, Vector3(0.45, -0.03, -0.39), Vector3(0.55, 0.74, 0.34), Vector3(-0.3, -0.2, 0.9)],
+		[0.82, Vector3(0.47, -0.07, -0.38), Vector3(0.52, 0.80, 0.28), Vector3(-0.3, -0.2, 0.9)],
+		# Low to the right hip, then up across.
+		[up + 0.02, Vector3(0.41, -0.30, -0.40), Vector3(0.86, -0.18, 0.44), Vector3(0.1, -0.9, -0.4)],
+		[up + 0.10, Vector3(0.18, -0.12, -0.58), Vector3(0.16, 0.06, -1.0), Vector3(-0.6, 0.8, 0.0)],
+		[up + 0.165, Vector3(-0.03, 0.05, -0.51), Vector3(-0.42, 0.88, -0.16), Vector3(-0.8, -0.3, 0.5)],
+		[up + 0.225, Vector3(-0.13, 0.03, -0.44), Vector3(-0.80, 0.56, 0.22), Vector3(0.1, -0.2, -0.95)],
+		[up + 0.262, Vector3(-0.04, -0.03, -0.52), Vector3(-0.78, -0.12, -0.62), Vector3(0.6, 0.0, -0.8)],
+		[up + 0.30, Vector3(0.14, -0.09, -0.58), Vector3(0.02, 0.08, -1.0), Vector3(1.0, 0.0, 0.0)],
+		[up + 0.365, Vector3(0.42, -0.07, -0.46), Vector3(0.92, 0.18, -0.30), Vector3(0.3, 0.1, 0.95)],
+		# Weightless: the blade floats up over the shoulder.
+		[up + 0.45, Vector3(0.40, 0.08, -0.37), Vector3(0.46, 0.78, 0.42), Vector3(-0.3, 0.2, -0.92)],
+		[strike - 0.095, Vector3(0.35, 0.13, -0.34), Vector3(0.32, 0.78, 0.54), Vector3(-0.35, 0.35, -0.87)],
+		[strike, Vector3(0.17, -0.13, -0.59), Vector3(0.06, 0.10, -1.0), Vector3(-0.72, -0.70, 0.0)],
+		[strike + 0.055, Vector3(-0.08, -0.30, -0.50), Vector3(-0.80, -0.42, -0.45), Vector3(-0.35, -0.55, 0.75)],
+		[strike + 0.12, Vector3(-0.18, -0.35, -0.42), Vector3(-0.95, -0.34, 0.18), Vector3(0.2, -0.35, 0.92)],
+		[strike + 0.20, Vector3(-0.15, -0.33, -0.42), Vector3(-0.94, -0.24, 0.10), Vector3(0.1, -0.35, 0.92)],
+		[strike + 0.275, Vector3(-0.02, -0.27, -0.43), Vector3(-0.86, 0.50, 0.06), Vector3(0.0, -0.2, 0.95)],
+		sword_key(strike + 0.35, REST_POS, REST_ROT, _held),
+	]
+
+
+## 0 to 1: the left hand is off the grip and points the dragon at its prey.
+func _sending() -> float:
+	if _gesture != &"dragon":
+		return 0.0
+	var up := HanzWeapon.DRAGON_WINDUP + HanzWeapon.DRAGON_LEAP
+	return smoothstep(0.50, 0.66, _gesture_time) * (1.0 - smoothstep(up - 0.10, up + 0.045, _gesture_time))
+
+
+## Open palm towards the prey, thrust out, then closed to a fist and torn back.
+func _sending_hand() -> Transform3D:
+	var time := _gesture_time
+	var out := smoothstep(0.54, 0.68, time)
+	var pull := smoothstep(0.76, 0.86, time)
+	var fingers := Vector3(0.10, 0.94, -0.36).lerp(Vector3(0.25, 0.45, -0.86), pull).normalized()
+	var back := Vector3(-0.05, 0.36, 0.93)
+	back = (back - fingers * back.dot(fingers)).normalized()
+	var at := Vector3(-0.26, -0.20, -0.42).lerp(Vector3(-0.17, -0.05, -0.66), out).lerp(Vector3(-0.24, -0.20, -0.46), pull)
+	at += Vector3(sin(_idle_time * 71.0), cos(_idle_time * 63.0), 0.0) * 0.0035 * out * (1.0 - pull)
+	return Transform3D(Basis(back.cross(-fingers), back, -fingers), at)
 
 
 func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 	var cuts := _sword_keys()
 	if not cuts.is_empty():
 		var cut := _guided(time, sword_pose(cuts, time, _held))
+		if _gesture == &"dragon":
+			# The floor does not let go easily.
+			var strain := smoothstep(0.24, 0.30, time) * (1.0 - smoothstep(0.40, 0.44, time))
+			cut[0] += Vector3(sin(time * 96.0), sin(time * 83.0 + 1.0), 0.0) * 0.005 * strain
 		return [hands[0], hands[1], cut[0], cut[1]]
 	var right: Array = []
 	match _gesture:
@@ -495,29 +567,6 @@ func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 				[0.18, held[0], held[1], HOLD],
 				[0.25, held[0], held[1], HOLD],
 				[0.5, REST_POS, REST_ROT, HOLD],
-			]
-		&"dragon":
-			var strain := Vector3(sin(_idle_time * 78.0), cos(_idle_time * 69.0), 0.0) * 0.004
-			var strike := HanzWeapon.DRAGON_WINDUP + HanzWeapon.DRAGON_LEAP + HanzWeapon.DRAGON_CLIMB
-			# Into the floor, torn up with the dragon, then drawn back for the cut in the air.
-			right = [
-				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.14, Vector3(0.20, 0.04, -0.40), Vector3(0.75, 0.0, 0.10), HOLD],
-				[0.24, Vector3(0.12, -0.30, -0.56), Vector3(-1.55, 0.05, 0.05)],
-				[0.38, Vector3(0.12, -0.32, -0.55) + strain, Vector3(-1.60, 0.05, 0.05), HOLD],
-				[0.52, Vector3(0.18, 0.06, -0.50), Vector3(0.55, 0.0, 0.12)],
-				[0.84, Vector3(0.18, 0.07, -0.49) + strain, Vector3(0.62, 0.0, 0.12), HOLD],
-				# Up from the right hip and level back again while he climbs.
-				[0.93, Vector3(0.42, -0.30, -0.40), Vector3(-0.30, -0.55, -0.85), HOLD],
-				[1.02, Vector3(0.14, -0.08, -0.56), Vector3(0.25, 0.10, -0.75)],
-				[1.09, Vector3(-0.16, 0.05, -0.47), Vector3(0.70, 0.80, -0.55), HOLD],
-				[1.13, Vector3(-0.18, 0.02, -0.46), Vector3(0.35, 1.00, 0.70), HOLD],
-				[1.21, Vector3(0.14, -0.10, -0.56), Vector3(0.05, 0.05, 1.25)],
-				[1.28, Vector3(0.42, -0.12, -0.44), Vector3(0.05, -0.90, 1.20), HOLD],
-				[strike - 0.10, Vector3(0.47, -0.10, -0.39), Vector3(0.20, -0.90, -1.20), HOLD],
-				[strike, Vector3(0.18, -0.12, -0.56), Vector3(-0.08, 0.05, 0.05)],
-				[strike + 0.08, Vector3(-0.06, -0.18, -0.45), Vector3(-0.10, 1.0, 1.25), HOLD],
-				[strike + 0.35, REST_POS, REST_ROT, HOLD],
 			]
 		_:
 			return hands
@@ -557,16 +606,33 @@ func _gesture_camera(time: float) -> Vector3:
 		&"twin_cut":
 			return Vector3(-3.5, 0.0, 0.0) * sin(PI * clampf((time - 0.10) / 0.22, 0.0, 1.0)) + Vector3(0.0, 3.0, 3.0) * sin(PI * clampf((time - 0.40) / 0.30, 0.0, 1.0))
 		&"dragon":
-			return Vector3(-4.0, 0.0, 0.0) * sin(PI * clampf((time - 0.10) / 0.34, 0.0, 1.0)) + Vector3(4.5, 0.0, 0.0) * sin(PI * clampf((time - 0.40) / 0.45, 0.0, 1.0)) \
-					+ Vector3(1.5, 1.5, 2.0) * sin(PI * clampf((time - 0.94) / 0.18, 0.0, 1.0)) + Vector3(0.0, -2.0, -1.5) * sin(PI * clampf((time - 1.13) / 0.18, 0.0, 1.0)) \
-					+ Vector3(0.0, 4.0, 4.0) * sin(PI * clampf((time - 1.43) / 0.36, 0.0, 1.0))
+			var up := HanzWeapon.DRAGON_WINDUP + HanzWeapon.DRAGON_LEAP
+			var strike := up + HanzWeapon.DRAGON_CLIMB
+			# The whole body goes down with the blade and is torn up again.
+			return sample_keys([
+				[0.0, Vector3.ZERO, Vector3.ZERO, HOLD],
+				[0.15, Vector3(2.6, 0.0, 0.6), Vector3.ZERO],
+				[0.245, Vector3(-9.5, 0.0, -0.8), Vector3.ZERO],
+				[0.29, Vector3(-7.6, 0.0, 0.4), Vector3.ZERO],
+				[0.40, Vector3(-8.8, -0.6, 1.8), Vector3.ZERO, HOLD],
+				[0.53, Vector3(5.4, 0.6, -1.8), Vector3.ZERO],
+				[0.66, Vector3(1.2, 1.6, -2.4), Vector3.ZERO],
+				[0.82, Vector3(1.8, 1.9, -2.8), Vector3.ZERO],
+				[up + 0.02, Vector3(-3.0, -1.6, -1.8), Vector3.ZERO],
+				[up + 0.14, Vector3(2.4, 2.2, 3.0), Vector3.ZERO],
+				[up + 0.33, Vector3(0.4, -2.6, -3.4), Vector3.ZERO],
+				[strike - 0.08, Vector3(3.0, -1.4, -3.8), Vector3.ZERO],
+				[strike + 0.06, Vector3(-4.2, 3.4, 5.4), Vector3.ZERO],
+				[strike + 0.18, Vector3(-0.8, 1.0, 1.4), Vector3.ZERO],
+				[strike + 0.35, Vector3.ZERO, Vector3.ZERO, HOLD],
+			], time)[0]
 	return Vector3.ZERO
 
 
 ## The blade leaves light behind during the cuts of an ability.
 func _draw_gesture_trail() -> void:
 	_ability_trail.clear_surfaces()
-	var cuts: Array = {&"iai": [[0.06, 0.20]], &"twin_cut": [[0.10, 0.20], [0.39, 0.52]], &"dragon": [[0.15, 0.25], [0.39, 0.52], [0.94, 1.08], [1.14, 1.27], [1.40, 1.58]],
+	var cuts: Array = {&"iai": [[0.06, 0.20]], &"twin_cut": [[0.10, 0.20], [0.39, 0.52]], &"dragon": [[0.17, 0.235], [0.41, 0.55], [0.93, 1.09], [1.14, 1.28], [1.44, 1.59]],
 			&"inspect": [[3.50, 3.80]]}.get(_gesture, [])
 	for cut: Array in cuts:
 		var gone: float = (_gesture_time - cut[1]) / TRAIL_LINGER

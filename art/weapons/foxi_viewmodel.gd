@@ -173,40 +173,124 @@ func _get_equip_duration() -> float:
 
 
 func _get_inspect_duration() -> float:
-	return 3.3
+	return 4.3
 
 
-## Sickle twirls on the finger, shows its edge, flies up and lands in the hand.
+## Moments of the inspection: the ring slips onto the finger, the grip is back in the fist, the finger lies on the
+## edge, flicks it, the sickle is thrown and caught.
+const RING_ON := 0.36
+const RING_OFF := 1.42
+const TOUCH := 2.02
+const FLICK := 2.52
+const THROW := 2.98
+const CATCH := 3.60
+const RING_TURNS := 3.0
+## Middle of the pommel ring and centre of mass, in the space of the sickle.
+const RING := Vector3(0.0, -0.188, 0.0)
+const BALANCE := Vector3(0.0, 0.13, -0.07)
+## Index finger while it carries the ring, in the space of the hand: its root and its direction.
+const FINGER_ROOT := Vector3(-0.032, 0.0005, -0.037)
+const FINGER_WAY := Vector3(-0.156, -0.119, -0.981)
+const PALM := Vector3(0.0, -0.016, -0.052)
+
+
+## 0 to 1: the sickle hangs on the index finger instead of lying in the fist.
+func _on_ring(time: float) -> float:
+	return smoothstep(RING_ON - 0.12, RING_ON + 0.03, time) * (1.0 - smoothstep(RING_OFF - 0.06, RING_OFF + 0.08, time))
+
+
+## Angle of the sickle around the finger. It gets going, falls faster than it climbs, and ends upright.
+func _ring_angle(time: float) -> float:
+	var u := clampf((time - RING_ON + 0.06) / (RING_OFF - RING_ON + 0.08), 0.0, 1.0)
+	var turned := TAU * RING_TURNS * lerpf(u, smoothstep(0.0, 1.0, u), 0.75)
+	return turned - 0.42 * sin(turned) * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.88, 1.0, u))
+
+
+## Rings on the finger, is caught, shows its edge to the other hand, flies up and drops into the palm.
 func _inspect_hands(time: float) -> Array[Vector3]:
 	var right := sample_keys([
 		[0.0, RIGHT_REST_POS, RIGHT_REST_ROT, HOLD],
-		[0.30, Vector3(0.22, -0.20, -0.48), Vector3(0.20, 0.55, 0.30), HOLD],
-		[1.05, Vector3(0.20, -0.18, -0.47), Vector3(0.25, 0.75, 0.45), HOLD],
-		[1.50, Vector3(0.17, -0.20, -0.46), Vector3(0.45, 0.95, 1.05), HOLD],
-		[1.72, Vector3(0.20, -0.32, -0.50), Vector3(0.00, 0.40, 0.10), HOLD],
-		[1.84, Vector3(0.20, -0.20, -0.52), Vector3(0.35, 0.40, 0.10), HOLD],
-		[2.42, Vector3(0.21, -0.22, -0.50), Vector3(0.30, 0.40, 0.10), HOLD],
-		[2.56, Vector3(0.24, -0.35, -0.48), Vector3(-0.10, 0.30, 0.15), HOLD],
-		[3.3, RIGHT_REST_POS, RIGHT_REST_ROT, HOLD],
+		# Dips before it rises.
+		[0.12, Vector3(0.325, -0.315, -0.43), Vector3(-0.02, 0.22, 0.16)],
+		[0.36, Vector3(0.235, -0.185, -0.47), Vector3(0.52, 0.42, 0.10)],
+		[0.62, Vector3(0.225, -0.175, -0.48), Vector3(0.30, 0.52, 0.12)],
+		[1.20, Vector3(0.235, -0.180, -0.48), Vector3(0.34, 0.50, 0.16)],
+		[1.42, Vector3(0.230, -0.165, -0.48), Vector3(0.40, 0.40, 0.14)],
+		# The caught weight pulls the fist down, the arm gives and takes it up again.
+		[1.54, Vector3(0.245, -0.255, -0.46), Vector3(-0.08, 0.36, 0.20)],
+		[1.74, Vector3(0.215, -0.215, -0.47), Vector3(0.20, 0.85, 0.16)],
+		[2.00, Vector3(0.185, -0.235, -0.48), Vector3(0.10, 1.26, 0.10)],
+		[2.50, Vector3(0.175, -0.225, -0.47), Vector3(0.16, 1.32, 0.16)],
+		# Turns back and sinks deep before the throw.
+		[2.84, Vector3(0.235, -0.345, -0.44), Vector3(-0.28, 0.42, 0.10)],
+		[THROW, Vector3(0.215, -0.190, -0.53), Vector3(0.42, 0.34, 0.06)],
+		[3.12, Vector3(0.220, -0.150, -0.54), Vector3(0.62, 0.30, 0.02)],
+		[3.44, Vector3(0.230, -0.175, -0.52), Vector3(0.40, 0.32, 0.06)],
+		[CATCH, Vector3(0.235, -0.225, -0.50), Vector3(0.24, 0.32, 0.10)],
+		[3.72, Vector3(0.265, -0.365, -0.45), Vector3(-0.26, 0.28, 0.20)],
+		[3.96, Vector3(0.315, -0.265, -0.45), Vector3(0.20, 0.25, 0.17)],
+		[4.3, RIGHT_REST_POS, RIGHT_REST_ROT, HOLD],
 	], time)
+	# The wrist drives the ring: a small circle, a quarter turn ahead of the blade.
+	var ring := _on_ring(time)
+	if ring > 0.0:
+		var ahead := _ring_angle(time) + 1.1
+		right[0] += Vector3(-sin(ahead) * 0.020, cos(ahead) * 0.024, 0.0) * ring
+		right[1] += Vector3(cos(ahead) * 0.13, sin(ahead) * 0.10, 0.0) * ring
 	var left := sample_keys([
 		[0.0, LEFT_REST_POS, LEFT_REST_ROT, HOLD],
-		[0.50, Vector3(-0.30, -0.26, -0.50), Vector3(0.35, -0.35, -0.35), HOLD],
-		[1.60, Vector3(-0.26, -0.24, -0.50), Vector3(0.45, -0.40, -0.45), HOLD],
-		[2.10, Vector3(-0.32, -0.34, -0.46), Vector3(0.10, -0.20, -0.10), HOLD],
-		[3.3, LEFT_REST_POS, LEFT_REST_ROT, HOLD],
+		# Gives chain, and stays out of the way of the blade.
+		[0.40, Vector3(-0.43, -0.37, -0.42), Vector3(0.05, -0.18, -0.30)],
+		[1.10, Vector3(-0.44, -0.35, -0.42), Vector3(0.12, -0.22, -0.36)],
+		[1.56, Vector3(-0.35, -0.33, -0.44), Vector3(0.05, -0.24, -0.24)],
+		[1.84, Vector3(-0.30, -0.20, -0.44), Vector3(0.42, -0.34, -0.30)],
+		[2.72, Vector3(-0.35, -0.24, -0.43), Vector3(0.30, -0.30, -0.34)],
+		[3.10, Vector3(-0.33, -0.27, -0.47), Vector3(0.30, -0.30, -0.26)],
+		[3.72, Vector3(-0.35, -0.33, -0.45), Vector3(0.06, -0.26, -0.24)],
+		[4.3, LEFT_REST_POS, LEFT_REST_ROT, HOLD],
 	], time)
 	return [left[0], left[1], right[0], right[1]]
 
 
 func _inspect_sickle(time: float, hand: Transform3D) -> Transform3D:
 	var held := _held_sickle(hand)
-	var turns := 3.0 * (1.0 - pow(1.0 - clampf((time - 0.25) / 0.85, 0.0, 1.0), 1.8)) \
-			+ 1.0 * (1.0 - pow(1.0 - clampf((time - 2.60) / 0.45, 0.0, 1.0), 2.0))
-	var flight := clampf((time - 1.82) / 0.64, 0.0, 1.0)
-	held.basis = held.basis * Basis(Vector3.RIGHT, -TAU * (turns + 2.0 * flight))
-	held.origin += Vector3(-0.05, 0.30, -0.35) * _toss(flight, 0.0, 1.0)
+	if time > FLICK:
+		# Hums from the flick.
+		held.basis = held.basis * Basis(Vector3.UP, 0.085 * sin((time - FLICK) * 88.0) * exp(-(time - FLICK) * 9.0))
+	var ring := _on_ring(time)
+	if ring > 0.0:
+		var palm := hand * Transform3D(Basis.IDENTITY, PALM)
+		var finger := (palm.basis * FINGER_WAY).normalized()
+		var up := (Vector3.UP - finger * finger.y).normalized()
+		var out := up.rotated(finger, -_ring_angle(time))
+		var hung := Transform3D(Basis(-finger, out, (-finger).cross(out)), Vector3.ZERO)
+		hung.origin = palm * (FINGER_ROOT + FINGER_WAY * 0.052) - hung.basis * RING
+		held = held.interpolate_with(hung, ring)
+	if time > THROW and time < CATCH:
+		# In the air it turns around its centre of mass, and nothing holds it.
+		var leaves := _held_sickle(_right_at(THROW))
+		var lands := _held_sickle(_right_at(CATCH))
+		var u := (time - THROW) / (CATCH - THROW)
+		var turn := leaves.basis.orthonormalized().slerp(lands.basis.orthonormalized(), u) * Basis(Vector3.RIGHT, -TAU * 2.0 * u)
+		var middle := (leaves * BALANCE).lerp(lands * BALANCE, u) + Vector3(-0.03, 0.42, -0.24) * 4.0 * u * (1.0 - u)
+		held = Transform3D(turn, middle - turn * BALANCE)
 	return held
+
+
+func _right_at(time: float) -> Transform3D:
+	var hands := _inspect_hands(time)
+	return Transform3D(Basis.from_euler(hands[3]), hands[2])
+
+
+## Fingertip of the left hand on the edge: from the root of the blade out to its point.
+func _touch_edge(sickle: Transform3D) -> Transform3D:
+	var time := _gesture_time
+	var along := smoothstep(TOUCH - 0.06, FLICK, time)
+	var way: Array[Vector3] = [Vector3(0.0, 0.176, -0.05), Vector3(0.0, 0.218, -0.17), Vector3(0.0, 0.176, -0.30)]
+	var edge := way[0].lerp(way[1], along).lerp(way[1].lerp(way[2], along), along)
+	var turn := Basis.from_euler(Vector3(0.62, -0.62 + 0.30 * along, -0.50))
+	# The index finger, slightly bent.
+	return Transform3D(turn, sickle * edge - turn * Vector3(0.032, -0.030, -0.118))
 
 
 ## Switches hands, sleeves, sickle, weight, and chain to a mostly transparent violet shimmer.
@@ -575,12 +659,18 @@ func _gesture_camera(time: float) -> Vector3:
 		&"inspect":
 			keys = [
 				[0.0, Vector3.ZERO, Vector3.ZERO, HOLD],
-				[0.60, Vector3(-0.6, -1.0, -1.8), Vector3.ZERO, HOLD],
-				[1.50, Vector3(-0.8, -1.0, 1.6), Vector3.ZERO, HOLD],
-				[1.74, Vector3(-1.8, 0.0, 0.0), Vector3.ZERO, HOLD],
-				[2.14, Vector3(2.0, 0.0, 0.0), Vector3.ZERO, HOLD],
-				[2.56, Vector3(-1.8, 0.0, 0.8), Vector3.ZERO, HOLD],
-				[3.1, Vector3.ZERO, Vector3.ZERO, HOLD],
+				[0.12, Vector3(-0.7, 0.0, 0.3), Vector3.ZERO],
+				[0.55, Vector3(0.5, -0.8, -1.5), Vector3.ZERO],
+				[1.35, Vector3(0.3, -0.7, -1.0), Vector3.ZERO],
+				[1.54, Vector3(-1.9, -0.4, 0.7), Vector3.ZERO],
+				[2.05, Vector3(-0.6, 0.9, 1.6), Vector3.ZERO],
+				[2.52, Vector3(-0.8, 0.7, 1.9), Vector3.ZERO],
+				[2.84, Vector3(-2.0, 0.0, 0.2), Vector3.ZERO],
+				# The eyes follow it up and down again.
+				[3.22, Vector3(2.8, 0.2, -0.3), Vector3.ZERO],
+				[3.60, Vector3(-0.4, 0.0, 0.0), Vector3.ZERO],
+				[3.72, Vector3(-2.3, 0.0, 0.9), Vector3.ZERO],
+				[4.3, Vector3.ZERO, Vector3.ZERO, HOLD],
 			]
 		&"decoy":
 			keys = [
@@ -847,6 +937,25 @@ func _pose_hands(delta: float) -> void:
 	var freedom := 0.0 if flying else smoothstep(0.05, 0.16, away)
 	_hold(_right_hand, clampf(turned * 1.3 - 0.2 + away * 6.0, 0.0, 0.9) if flying else 0.0)
 	_hold(_left_hand)
+	var left_free := _left_root.transform * Transform3D(Basis.IDENTITY, PALM)
+	if _gesture == &"inspect":
+		var ring := _on_ring(_gesture_time)
+		if ring > 0.0:
+			# Only the index finger carries it, the others keep clear.
+			freedom = ring
+			_right_hand.set_goal(PackedFloat32Array([lerpf(0.9, 0.25, ring), lerpf(0.98, 0.10, ring), lerpf(0.98, 0.72, ring), lerpf(0.98, 0.86, ring), 0.98]), 0.4 * ring)
+		elif _gesture_time > THROW and _gesture_time < CATCH + 0.02:
+			var ready := smoothstep(CATCH - 0.16, CATCH, _gesture_time)
+			freedom = smoothstep(THROW, THROW + 0.15, _gesture_time) * (1.0 - smoothstep(CATCH - 0.10, CATCH, _gesture_time))
+			_right_hand.set_goal(PackedFloat32Array([0.05 + 0.45 * ready, 0.02 + 0.38 * ready, 0.06 + 0.40 * ready, 0.12 + 0.42 * ready, 0.18 + 0.45 * ready]), 0.8)
+		var touching := smoothstep(1.78, TOUCH - 0.04, _gesture_time) * (1.0 - smoothstep(FLICK, FLICK + 0.20, _gesture_time))
+		if touching > 0.0:
+			left_free = left_free.interpolate_with(_touch_edge(_sickle_root.transform), touching)
+			# Chain and weight go with the hand.
+			_left_root.transform = left_free * Transform3D(Basis.IDENTITY, -PALM)
+			# Bends for the flick, then snaps straight.
+			var cocked := smoothstep(FLICK - 0.14, FLICK - 0.03, _gesture_time) if _gesture_time < FLICK else 0.0
+			_left_hand.set_goal(PackedFloat32Array([0.45 + 0.4 * cocked, 0.16 + 0.55 * cocked - (0.25 if _gesture_time >= FLICK else 0.0), 0.62, 0.74, 0.82]), 0.2)
 	if _gesture == &"decoy":
 		# Fox sign: index and little finger up, the others on the thumb; then open palms.
 		var push := smoothstep(0.19, 0.31, _gesture_time)
@@ -857,8 +966,8 @@ func _pose_hands(delta: float) -> void:
 			hand.set_goal(goal, push)
 	elif _gesture == &"vanish":
 		_left_hand.open_to(0.35, 0.3)
-	var palm := Transform3D(Basis.IDENTITY, Vector3(0.0, -0.016, -0.052))
-	_place_hand(_left_hand, _left_arm, Vector3.ZERO, Vector3.UP, 0.02, _left_root.transform * palm, 1.0,
+	var palm := Transform3D(Basis.IDENTITY, PALM)
+	_place_hand(_left_hand, _left_arm, Vector3.ZERO, Vector3.UP, 0.02, left_free, 1.0,
 			Vector3(-0.46, -0.42, 0.24), Vector3(-0.75, -1.0, 0.0))
 	_place_hand(_right_hand, _right_arm, held * Vector3(0.0, -0.01, 0.0), held.basis.y, 0.0225, right * palm, freedom,
 			Vector3(0.46, -0.42, 0.24), Vector3(0.75, -1.0, 0.0))
