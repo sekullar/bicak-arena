@@ -8,6 +8,9 @@ const PRACTICE_BOTS := 3
 const RETRY_SECONDS := 25.0
 const RETRY_PAUSE := 1.0
 const LINE_REPORT_SECONDS := 10.0
+## The blow that ends a match is seen slowly before the results cover it: seconds on the wall clock, and the speed.
+const FINALE_SECONDS := 1.6
+const FINALE_SPEED := 0.28
 
 var _player_name := ""
 var _character := 0
@@ -24,6 +27,10 @@ var _address := ""
 var _retry_left := 0.0
 var _retry_pause := 0.0
 var _line_report := 0.0
+var _finale_left := 0.0
+## Time of the last kill on the clock of the match.
+var _killed_at := -10.0
+var _was_over := false
 
 @onready var _match: Match = $Match
 @onready var _local: LocalPlayer = $LocalPlayer
@@ -135,22 +142,36 @@ func _process(delta: float) -> void:
 				else "%d öldürme kazanır" % _match.kills_to_win, roundi(_match.time_left / 60.0)])
 	else:
 		_lobby.update_started(delta)
-	if _match.over:
+	if _match.over and not _was_over and _match.clock() - _killed_at < 0.4:
+		_finale_left = FINALE_SECONDS
+	_was_over = _match.over
+	_run_finale(delta)
+	if _match.over and _finale_left <= 0.0:
 		_hud.hide_respawn()
 		_hud.show_match_end(_match.winner_name, maxf(_match.time_left, 0.0))
 		if not _hud.podium.visible:
 			_hud.podium.open(_match.ranking())
 			$Hints.hide()
-		# The host counts the break down itself, clients follow locally.
-		if not multiplayer.is_server():
-			_match.time_left -= delta
-	else:
+	elif not _match.over:
 		_hud.podium.close()
 		$Hints.visible = not _pause.visible
 		_hud.hide_match_end()
 		if not me.alive:
 			_respawn_left = maxf(_respawn_left - delta, 0.0)
 			_hud.show_respawn(_respawn_left)
+
+
+## Only the picture of this player: the rules stand still by then.
+func _run_finale(delta: float) -> void:
+	# The host counts the break down itself, clients follow locally.
+	if _match.over and not multiplayer.is_server():
+		_match.time_left -= delta
+	if _finale_left <= 0.0:
+		return
+	_finale_left -= delta / Engine.time_scale
+	if not _match.over:
+		_finale_left = 0.0
+	Engine.time_scale = FINALE_SPEED if _finale_left > 0.0 else 1.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -311,6 +332,10 @@ func _on_registered() -> void:
 func _leave(message: String, is_error: bool) -> void:
 	_connecting_left = 0.0
 	_retry_left = 0.0
+	_finale_left = 0.0
+	_was_over = false
+	_killed_at = -10.0
+	Engine.time_scale = 1.0
 	_local.detach()
 	_lobby.clear()
 	_match.stop()
@@ -426,6 +451,8 @@ func _on_shield_changed(fighter: Fighter) -> void:
 
 
 func _on_fighter_died(victim: Fighter, attacker: Fighter) -> void:
+	if attacker != null:
+		_killed_at = _match.clock()
 	_hud.add_kill(attacker.player_name if attacker != null else "Boşluk", victim.player_name)
 	if victim == _match.local_fighter():
 		_respawn_left = Match.RESPAWN_SECONDS

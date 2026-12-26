@@ -103,8 +103,14 @@ func _test_end() -> void:
 	_check(not _match.over, "eight are not enough", me.kills)
 	_kill(bot, me)
 	_check(_match.over and _match.winner_name == "Ben", "the ninth wins", _match.winner_name)
+	var podium: Control = _main.get_node("Hud").podium
+	await _wait(5)
+	_check(Engine.time_scale < 0.5 and not podium.visible, "the last blow is seen slowly", Engine.time_scale)
+	await _wait(110)
+	_check(Engine.time_scale == 1.0 and podium.visible, "then the podium comes")
 	_match.time_left = 0.0
 	await _wait(5)
+	_check(not podium.visible, "and goes")
 	_check(not _match.over and me.kills == 0 and me.character == _match.race_order[0], "next race starts at the beginning")
 
 
