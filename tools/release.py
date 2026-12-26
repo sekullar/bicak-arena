@@ -33,7 +33,9 @@ X ulti, F silahı incele, B karakter değiştir, Tab skor, H yeteneklerin, Esc m
 Antrenmanda ve F1 geliştirici modunda: F2 serbest kamera; antrenmanda ayrıca
 F3 botları dondurur, F4 botları siler ya da geri getirir.
 Karakter laflarının sesi Esc menüsünden kısılır ya da kapatılır.
-Oyun takılırsa menüdeki "Görüntü"den kaliteyi ya da çözünürlüğü düşür.
+Oyun takılırsa Ayarlar > Görüntü'den kaliteyi ya da çözünürlüğü düşür.
+Hâlâ takılırsa aynı sayfadaki "Performans raporunu kopyala"ya bas ve oyunu
+geliştirene gönder. Raporda oyuncu adı ve IP yoktur.
 F10, FPS'i ve oyunu neyin yavaşlattığını gösterir. MacBook'ta oyun 30 FPS'te
 kalıyorsa Düşük Güç Modu'nu kapat ya da aynı yerden VSync'i kapat.
 Sarsıntı Esc menüsünden kısılır.
