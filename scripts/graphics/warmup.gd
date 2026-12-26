@@ -18,12 +18,12 @@ func _ready() -> void:
 		return
 	for stats: CharacterStats in Match.CHARACTERS:
 		_left.append(stats.viewmodel_path)
-		ResourceLoader.load_threaded_request(stats.viewmodel_path)
+		BackgroundLoads.request(stats.viewmodel_path)
 
 
 func _process(delta: float) -> void:
 	_wait -= delta
-	if _wait > 0.0:
+	if _wait > 0.0 or BackgroundLoads.closed:
 		return
 	_wait = PAUSE
 	for child in get_children():
@@ -31,7 +31,7 @@ func _process(delta: float) -> void:
 	if _left.is_empty():
 		set_process(false)
 		return
-	if ResourceLoader.load_threaded_get_status(_left[0]) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	if BackgroundLoads.is_loading(_left[0]):
 		return
 	var hands: Node3D = (load(_left.pop_front()) as PackedScene).instantiate()
 	hands.process_mode = Node.PROCESS_MODE_DISABLED

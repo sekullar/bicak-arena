@@ -287,8 +287,8 @@ func _follow_skin() -> void:
 		if ResourceLoader.has_cached(file):
 			continue
 		if not _sculpture_wanted:
-			ResourceLoader.load_threaded_request(file)
-		waiting = waiting or ResourceLoader.load_threaded_get_status(file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS
+			BackgroundLoads.request(file)
+		waiting = waiting or BackgroundLoads.is_loading(file)
 	_sculpture_wanted = true
 	if not waiting:
 		_wear_skin(key)

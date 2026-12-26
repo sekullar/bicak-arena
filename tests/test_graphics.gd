@@ -56,6 +56,7 @@ func _ready() -> void:
 			_check(material.shader == toon, "%s is solid again" % key)
 	_test_display()
 	_test_report(game)
+	await _test_leaving()
 	await _test_menu(main)
 	# The aim must never move, however hard the picture shakes.
 	Graphics.set_high(true)
@@ -109,6 +110,23 @@ func _test_display() -> void:
 	_check(is_equal_approx(again.scale_wanted, 0.7) and not again.vsync and again.limit == 120, "settings survive")
 	display.free()
 	again.free()
+
+
+## Closing during a load locks the engine up, so the game waits for it.
+func _test_leaving() -> void:
+	var file: String = Match.CHARACTERS[8].viewmodel_path
+	BackgroundLoads.request(file)
+	_check(BackgroundLoads._open.has(file) and not get_tree().auto_accept_quit, "the game knows what loads")
+	for i in 600:
+		if not BackgroundLoads.any_loading():
+			break
+		await _wait(0.02)
+	BackgroundLoads.collect()
+	_check(BackgroundLoads._open.is_empty() and not BackgroundLoads.any_loading(), "and hands it back")
+	BackgroundLoads.closed = true
+	BackgroundLoads.request(file)
+	_check(BackgroundLoads._open.is_empty(), "nothing new begins while closing")
+	BackgroundLoads.closed = false
 
 
 func _test_report(game: Match) -> void:

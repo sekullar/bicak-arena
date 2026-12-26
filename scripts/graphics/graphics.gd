@@ -63,6 +63,10 @@ var _details: Texture2DArray
 ## Every material with a drawn outline; high quality takes the outline off, which halves the drawing.
 var _outlined: Array[WeakRef] = []
 var _tidy_at := 512
+var _leaving := false
+
+## Longest wait for files that still load when the player closes the game.
+const LEAVE_SECONDS := 10.0
 
 
 func _ready() -> void:
@@ -83,6 +87,28 @@ func _ready() -> void:
 		wanted = maxi(["dusuk", "orta", "yuksek"].find(OS.get_environment("BICAK_GRAFIK")), LOW)
 	set_level(wanted)
 	display.apply()
+	get_tree().auto_accept_quit = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		leave_game()
+
+
+## Closes the game as soon as nothing loads any more, see BackgroundLoads.
+func leave_game() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	var until := Time.get_ticks_msec() + int(LEAVE_SECONDS * 1000.0)
+	BackgroundLoads.closed = true
+	# Nothing may start anything new.
+	get_tree().paused = true
+	while BackgroundLoads.any_loading() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	if not BackgroundLoads.any_loading():
+		BackgroundLoads.collect()
+	get_tree().quit()
 
 
 func save() -> void:

@@ -45,7 +45,7 @@ func _ready() -> void:
 	_menu.host_requested.connect(_on_host_requested)
 	_menu.join_requested.connect(_on_join_requested)
 	_menu.practice_requested.connect(_on_practice_requested)
-	_menu.quit_requested.connect(get_tree().quit)
+	_menu.quit_requested.connect(Graphics.leave_game)
 	_pause.resumed.connect(_close_pause)
 	_menu.settings_requested.connect(func() -> void:
 		_pause.set_place("AYARLAR", "")

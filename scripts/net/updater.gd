@@ -10,6 +10,8 @@ extends CanvasLayer
 const SOURCE := "https://github.com/sekullar/bicak-arena/releases/latest/download/"
 const PAGE := "https://github.com/sekullar/bicak-arena/releases/latest"
 const MANIFEST := "surum.json"
+const CALM_FRAMES := 20
+const MOST_TRIES := 3
 const CHECK_SECONDS := 8.0
 ## Copies for the Mac, one folder per version.
 const COPIES := "user://surumler"
@@ -19,6 +21,7 @@ const MEMORY := "user://guncelleme.txt"
 ## Tells whether a restart would disturb nobody.
 var may_restart := func() -> bool: return true
 var _manifest := {}
+var _tries := 0
 var _request: HTTPRequest
 var _panel: PanelContainer
 var _label: Label
@@ -96,9 +99,18 @@ func _ready() -> void:
 	_request = HTTPRequest.new()
 	_request.timeout = CHECK_SECONDS
 	add_child(_request)
+	_ask()
+
+
+## The time runs on while the start makes the picture stand still, so a slow computer would never get its answer:
+## ask when the start is over, and more than once.
+func _ask() -> void:
+	for i in CALM_FRAMES:
+		await get_tree().process_frame
+	_tries += 1
 	_request.request_completed.connect(_on_manifest, CONNECT_ONE_SHOT)
 	if _request.request(source() + MANIFEST) != OK:
-		_request.queue_free()
+		_request.request_completed.disconnect(_on_manifest)
 
 
 func _process(_delta: float) -> void:
@@ -113,6 +125,9 @@ func _process(_delta: float) -> void:
 func _on_manifest(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		print("UPDATE no answer (%d, %d)" % [result, code])
+		if _tries < MOST_TRIES:
+			await get_tree().create_timer(3.0).timeout
+			_ask()
 		return
 	var found: Variant = JSON.parse_string(body.get_string_from_utf8())
 	var wrong := check_manifest(found)
@@ -292,7 +307,7 @@ func _start(program: String) -> void:
 		OS.execute("/usr/bin/open", PackedStringArray(["-n", program, "--args"]) + arguments)
 	else:
 		OS.create_process(program, arguments)
-	get_tree().quit()
+	Graphics.leave_game()
 
 #endregion
 
