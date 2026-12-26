@@ -27,6 +27,7 @@ func _get_confetti_colors() -> PackedColorArray:
 
 func _make_moves() -> void:
 	# Low and sideways like a cat, one blade ahead, the other drawn back.
+	_heft = 58.0
 	var s := change(rest(), {
 		HIPS: Vector3(0.0, -0.16, 0.0), HIPS_TURN: Vector3(-0.14, -0.42, 0.0), TORSO: Vector3(-0.24, 0.30, 0.0), HEAD: Vector3(0.24, 0.10, 0.0),
 		L: Vector3(-0.20, 0.16, -0.42), L_BLADE: Vector3(0.42, 0.56, -0.71), L_EDGE: Vector3(0.0, -0.8, -0.6),

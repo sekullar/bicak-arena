@@ -311,7 +311,11 @@ func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 func _gesture_camera(time: float) -> Vector3:
 	match _gesture:
 		&"inspect":
-			return super(time)
+			return sample_keys([[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.70, Vector3(-0.8, -0.8, -0.8), Vector3.ZERO],
+				[1.60, Vector3(-1.2, 0.8, 1.0), Vector3.ZERO], [2.42, Vector3(0.3, 0.0, -0.5), Vector3.ZERO],
+				[2.56, Vector3(-0.4, 0.0, 0.4), Vector3.ZERO], [2.70, Vector3(0.3, 0.0, -0.4), Vector3.ZERO],
+				[3.06, Vector3(1.8, 0.0, 0.0), Vector3.ZERO, HOLD], [3.24, Vector3(-3.4, 0.0, 0.0), Vector3.ZERO, HOLD],
+				[3.8, Vector3.ZERO, Vector3.ZERO, HOLD]], time)[0]
 		&"claws":
 			return Vector3(-1.5, 0.0, 5.0) * sin(clampf(time / 0.45, 0.0, 1.0) * PI)
 		&"pounce":

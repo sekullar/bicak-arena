@@ -933,6 +933,7 @@ func _apply_human_pose(delta: float) -> void:
 
 ## Creeps like a carrion crow: low, hunched, both daggers folded in front, the head always ahead of the body.
 func _make_moves() -> void:
+	_heft = 56.0
 	_pace = 2.0
 	_palm = Vector3(0.0, -0.01, -0.038)
 	_whole.append_array([&"phase", &"flurry", &"soul_crow"])

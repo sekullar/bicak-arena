@@ -11,6 +11,8 @@ enum { SMOOTH, FAST, EVEN, SETTLE, FLOW }
 
 ## Time in which a new movement takes over from the previous one.
 const TAKE_OVER := 0.05
+## How soon a weapon stops swinging in the hand; 1 would not swing past at all.
+const DAMPING := 0.62
 
 # Lengths of the limbs, see `_measure_limbs`.
 var _upper := 0.27
@@ -49,6 +51,17 @@ var _pace := 2.3
 var _life := 1.0
 ## How far the hips are ahead of the hands, in seconds.
 var _lead := 0.022
+## How fast a held weapon follows its hand, in radians per second: a knife almost at once, an axe late. It swings a
+## little past every stop.
+var _heft := 55.0
+## The weapons as they hang in the hands (left, right), below the body root, and how fast they turn.
+var _hang: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _hang_speed: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _hanging := false
+## The shoulders at rest, and how far they go along when a hand reaches out.
+var _shoulders: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _shrug := 0.07
+var _delta := 0.0
 var _stance: PackedVector3Array
 var _run: PackedVector3Array
 var _air: PackedVector3Array
@@ -163,14 +176,15 @@ static func _flow(keys: Array, i: int, t: float, live: PackedVector3Array) -> Pa
 
 
 ## The hips go ahead, chest, hands and blades follow each other: nothing moves as one block.
-static func sample_body(keys: Array, time: float, live: PackedVector3Array, lead: float) -> PackedVector3Array:
+## `heavy` is how late the weapons are afterwards, see `_weigh`; they set off as much earlier.
+static func sample_body(keys: Array, time: float, live: PackedVector3Array, lead: float, heavy := 0.0) -> PackedVector3Array:
 	var end: float = keys[-1][0]
 	if time <= 0.0 or time >= end:
 		return sample(keys, time, live)
 	var pose := sample(keys, time, live)
 	var hips := sample(keys, minf(time + lead, end), live)
 	var chest := sample(keys, minf(time + lead * 0.5, end), live)
-	var late := sample(keys, maxf(time - lead * 0.35, 0.0), live)
+	var late := sample(keys, clampf(time + heavy - lead * 0.35, 0.0, end), live)
 	for part: int in [HIPS, HIPS_TURN, FOOT_L, FOOT_R]:
 		pose[part] = hips[part]
 	pose[MISC] = Vector3(pose[MISC].x, hips[MISC].y, hips[MISC].z)
@@ -191,6 +205,11 @@ func play_attack(heavy: bool) -> void:
 func play_gesture(gesture: StringName, seconds: float, hold_at := -1.0) -> void:
 	super(gesture, seconds, hold_at)
 	_take_over()
+
+
+func reset_pose() -> void:
+	_hanging = false
+	super()
 
 
 func _take_over() -> void:
@@ -216,6 +235,7 @@ func _adjust(pose: PackedVector3Array, _live: PackedVector3Array) -> PackedVecto
 
 ## Moves the whole body. Returns how strongly it swings at the moment, for whatever hangs from it.
 func _act(delta: float) -> float:
+	_delta = delta
 	if not _measured or _measured_skin != (_sculpture != null):
 		_measure_limbs()
 	if _moves.is_empty():
@@ -224,9 +244,9 @@ func _act(delta: float) -> float:
 	var pose := live
 	var busy := true
 	if _attack_active:
-		pose = sample_body(_moves[_stroke_name()], _attack_time, live, _lead)
+		pose = sample_body(_moves[_stroke_name()], _attack_time, live, _lead, 2.0 * DAMPING / _heft)
 	elif _moves.has(_gesture):
-		pose = sample_body(_moves[_gesture], _gesture_time, live, _lead)
+		pose = sample_body(_moves[_gesture], _gesture_time, live, _lead, 2.0 * DAMPING / _heft)
 		if _gesture_hold < 0.0:
 			# Some last longer or shorter than their keys.
 			var out := smoothstep(_gesture_length - 0.12, _gesture_length, _gesture_time)
@@ -322,12 +342,16 @@ func _show(pose: PackedVector3Array) -> void:
 	_torso.rotation = pose[TORSO] + Vector3(_look_pitch * 0.45 + flinch * 0.24, 0.0, 0.0)
 	_head.rotation = pose[HEAD] + Vector3(_look_pitch * 0.40 + flinch * 0.16, 0.0, 0.0)
 	_both = pose[MISC].x
+	pose = _weigh(pose)
+	_shift_shoulder(1, pose[R])
 	var hand := _reach(_right_arm, _right_forearm, pose[R], pose[R_ELBOW], _upper, _lower)
 	_turn_fist(_right_arm, _right_forearm, pose[R_BLADE], pose[R_EDGE], _armed[1])
 	var way := pose[R_BLADE].normalized()
 	if _right_weapon != null:
 		way = _hold(_right_weapon, _right_seat, _right_arm, _right_forearm, hand, pose[R_BLADE], pose[R_EDGE])
-	_reach(_left_arm, _left_forearm, pose[L].lerp(hand - way * _grip_gap, _both), pose[L_ELBOW], _upper, _lower)
+	var left := pose[L].lerp(hand - way * _gap(way), _both)
+	_shift_shoulder(0, left)
+	_reach(_left_arm, _left_forearm, left, pose[L_ELBOW], _upper, _lower)
 	var other_way := way if _both > 0.5 else pose[L_BLADE].normalized()
 	_turn_fist(_left_arm, _left_forearm, other_way, pose[L_EDGE], _armed[0] or _both > 0.5)
 	if _left_weapon != null:
@@ -338,6 +362,65 @@ func _show(pose: PackedVector3Array) -> void:
 	_held[1] = (chest * way).normalized() if _armed[1] else Vector3.ZERO
 	_stand(_left_leg, _left_shin, _left_foot, pose[FOOT_L] + _hips.basis.x * -_wider, pose[MISC].y, -0.10)
 	_stand(_right_leg, _right_shin, _right_foot, pose[FOOT_R] + _hips.basis.x * _wider, pose[MISC].z, 0.10)
+
+
+## Lets the held weapons swing by their weight instead of sticking to the hands.
+func _weigh(pose: PackedVector3Array) -> PackedVector3Array:
+	var chest := (_hips.basis * _torso.basis).orthonormalized().get_rotation_quaternion()
+	var steps := clampi(ceili(_delta * 120.0), 1, 8)
+	var step := _delta / steps
+	# After a long pause there is nothing to swing out of.
+	var fresh := not _hanging or _delta > 0.1
+	_hanging = true
+	for side in 2:
+		if not _armed[side]:
+			continue
+		var blade := L_BLADE if side == 0 else R_BLADE
+		var edge := L_EDGE if side == 0 else R_EDGE
+		var up := pose[blade].normalized()
+		var back := pose[edge] * -1.0
+		back -= up * back.dot(up)
+		if back.length() < 0.01:
+			back = up.cross(Vector3.RIGHT)
+		back = back.normalized()
+		var goal := chest * Basis(up.cross(back), up, back).orthonormalized().get_rotation_quaternion()
+		if fresh:
+			_hang[side] = goal
+			_hang_speed[side] = Vector3.ZERO
+		for i in steps:
+			var off := goal * _hang[side].inverse()
+			if off.w < 0.0:
+				off = -off
+			var pull := off.get_axis() * off.get_angle() if off.w < 0.99999 else Vector3.ZERO
+			_hang_speed[side] += (pull * _heft * _heft - _hang_speed[side] * 2.0 * DAMPING * _heft) * step
+			var turn := _hang_speed[side] * step
+			if turn.length() > 0.00001:
+				_hang[side] = (Quaternion(turn.normalized(), turn.length()) * _hang[side]).normalized()
+		var held := Basis(chest.inverse() * _hang[side])
+		pose[blade] = held.y
+		pose[edge] = -held.z
+	return pose
+
+
+## Distance between the hands on one hilt whose blade points along `way`.
+func _gap(_way: Vector3) -> float:
+	return _grip_gap
+
+
+## A shoulder goes along with a hand that reaches far.
+func _shift_shoulder(side: int, target: Vector3) -> void:
+	var arm := _left_arm if side == 0 else _right_arm
+	var way := target - _shoulders[side]
+	var over := maxf(way.length() - (_upper + _lower) * 0.80, 0.0)
+	arm.position = _shoulders[side] + way.normalized() * _shrug * (1.0 - exp(-over / _shrug))
+
+
+func _wear_skin(key: String) -> void:
+	# The sculpted body remembers where the joints were.
+	if _measured:
+		_left_arm.position = _shoulders[0]
+		_right_arm.position = _shoulders[1]
+	super(key)
 
 
 ## Finds out how long the limbs are. The sculpted body has its own legs.
@@ -361,6 +444,7 @@ func _measure_limbs() -> void:
 				_right_shin = shin
 				_right_foot = foot
 	_measured = true
+	_shoulders = [_left_arm.position, _right_arm.position]
 	_measured_skin = _sculpture != null
 	_upper = _left_forearm.position.length()
 	_lower = lower_arm()

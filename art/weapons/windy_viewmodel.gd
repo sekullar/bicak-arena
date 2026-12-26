@@ -439,9 +439,10 @@ func _gesture_camera(time: float) -> Vector3:
 	var keys: Array = []
 	match _gesture:
 		&"inspect":
-			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.6, Vector3(-1.2, -1.2, 1.6), Vector3.ZERO],
-				[1.14, Vector3(-1.8, 0.4, -0.8), Vector3.ZERO], [1.52, Vector3(3.0, 0.2, 0.4), Vector3.ZERO],
-				[1.92, Vector3(-1.9, 0.8, 0.8), Vector3.ZERO], [2.2, Vector3(0.4, 0.0, 0.0), Vector3.ZERO], [3.0, Vector3.ZERO, Vector3.ZERO, HOLD]]
+			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.55, Vector3(-0.5, -1.2, -1.4), Vector3.ZERO],
+				[1.14, Vector3(-1.8, -0.5, -0.4), Vector3.ZERO], [1.56, Vector3(3.2, 0.2, 0.4), Vector3.ZERO],
+				[1.96, Vector3(-2.2, 0.4, 0.8), Vector3.ZERO], [2.46, Vector3(0.5, 0.0, 0.0), Vector3.ZERO],
+				[2.98, Vector3(-1.5, 0.0, 0.0), Vector3.ZERO], [3.7, Vector3.ZERO, Vector3.ZERO, HOLD]]
 		&"crouch":
 			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.12, Vector3(-17.0, 0.0, 0.0), Vector3.ZERO, HOLD],
 				[0.26, Vector3(-15.0, 0.0, 0.0), Vector3.ZERO], [_gesture_length, Vector3.ZERO, Vector3.ZERO, HOLD]]

@@ -310,9 +310,11 @@ func _gesture_camera(time: float) -> Vector3:
 		&"umbra":
 			return Vector3(2.0, 0.0, 0.0) * sin(PI * clampf(time / 0.35, 0.0, 1.0)) + Vector3(-4.0, 0.0, 0.0) * sin(PI * clampf((time - 0.32) / 0.45, 0.0, 1.0))
 		&"inspect":
-			return sample_keys([[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.60, Vector3(-0.8, -1.4, -1.2), Vector3.ZERO],
-				[1.10, Vector3(1.0, 0.6, 0.8), Vector3.ZERO], [1.70, Vector3(-1.6, 1.4, 1.6), Vector3.ZERO, HOLD],
-				[1.90, Vector3(-2.4, 0.0, -0.8), Vector3.ZERO], [2.9, Vector3.ZERO, Vector3.ZERO, HOLD]], time)[0]
+			return sample_keys([[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.55, Vector3(1.3, -0.8, -0.8), Vector3.ZERO],
+				[0.86, Vector3(-1.8, -0.4, 0.4), Vector3.ZERO], [1.44, Vector3(0.4, 0.5, 1.2), Vector3.ZERO, HOLD],
+				[1.64, Vector3(-0.6, -2.4, -2.6), Vector3.ZERO], [2.14, Vector3(1.0, -0.5, -0.5), Vector3.ZERO],
+				[2.42, Vector3(-1.4, 0.0, 0.3), Vector3.ZERO], [PARTED - 0.06, Vector3(-0.9, 0.0, 0.0), Vector3.ZERO, HOLD],
+				[PARTED + 0.10, Vector3(1.7, 0.0, 0.0), Vector3.ZERO, HOLD], [4.0, Vector3.ZERO, Vector3.ZERO, HOLD]], time)[0]
 	return super(time)
 
 

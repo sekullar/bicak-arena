@@ -674,6 +674,8 @@ func _apply_pose(delta: float) -> void:
 
 ## A mountain that rarely hurries. The axe lies on his shoulder, and every blow drags him along.
 func _make_moves() -> void:
+	_heft = 23.0
+	_shrug = 0.24
 	_pace = 1.7
 	_life = 2.2
 	_lead = 0.045
@@ -696,39 +698,46 @@ func _make_moves() -> void:
 		HIPS: Vector3(0.0, 0.04, 0.0), TORSO: Vector3(-0.16, 0.0, 0.0), L: Vector3(-0.98, 0.72, -0.30), R: Vector3(0.80, 0.70, -0.44), R_BLADE: Vector3(0.40, 0.84, 0.36),
 		FOOT_L: Vector3(-0.26, 0.20, -0.20), FOOT_R: Vector3(0.26, 0.12, 0.20), MISC: Vector3(0.0, -0.4, -0.7),
 	})
-	# Shoulder first, then hips, then half a hundredweight of iron. The free arm keeps the balance.
-	var step := change(s, {HIPS: Vector3(0.0, -0.13, -0.14), FOOT_R: Vector3(0.28, 0.0, -0.32), FOOT_L: Vector3(-0.28, 0.0, 0.26), MISC: Vector3(0.0, -0.4, 0.0)})
+	# Shoulder first, then hips, then half a hundredweight of iron: the left hand comes to the shaft, both arms drag the
+	# axe off the shoulder, and it pulls the whole mountain along when it flies.
+	var both := Vector3(1.0, 0.0, 0.0)
+	var step := change(s, {HIPS: Vector3(0.0, -0.15, -0.16), FOOT_R: Vector3(0.28, 0.0, -0.34), FOOT_L: Vector3(-0.28, 0.0, 0.26), MISC: Vector3(1.0, -0.4, 0.0), L_ELBOW: Vector3(-0.9, -0.5, 0.1), R_ELBOW: Vector3(0.9, -0.5, 0.1)})
 	_moves[&"right"] = [
 		[0.0, null, SMOOTH],
-		[0.10, change(s, {HIPS: Vector3(0.0, -0.10, 0.10), HIPS_TURN: Vector3(-0.04, -0.46, 0.0), TORSO: Vector3(0.02, -0.62, -0.06), HEAD: Vector3(0.0, 0.80, 0.0), R: Vector3(1.02, 0.66, 0.12), R_BLADE: Vector3(0.72, 0.42, 0.56), R_EDGE: Vector3(0.6, 0.0, -0.8), L: Vector3(-0.50, 0.46, -0.58)}), SETTLE],
-		[QUICK_IMPACT, change(step, {HIPS_TURN: Vector3(-0.10, 0.12, 0.0), TORSO: Vector3(-0.22, 0.18, 0.0), HEAD: Vector3(0.20, -0.14, 0.0), R: Vector3(0.40, 0.52, -0.66), R_BLADE: Vector3(0.15, 0.10, -0.98), R_EDGE: Vector3(-1.0, -0.1, 0.0), L: Vector3(-1.05, 0.46, 0.06)}), FAST],
-		[0.26, change(step, {HIPS: Vector3(0.0, -0.16, -0.16), HIPS_TURN: Vector3(-0.10, 0.42, 0.0), TORSO: Vector3(-0.26, 0.76, 0.08), HEAD: Vector3(0.22, -0.60, 0.0), R: Vector3(-0.02, 0.34, -0.36), R_BLADE: Vector3(-0.92, -0.18, -0.30), R_EDGE: Vector3(-0.3, -0.1, 0.95), L: Vector3(-1.08, 0.40, 0.18)}), EVEN],
-		[0.40, change(step, {HIPS: Vector3(0.0, -0.17, -0.12), HIPS_TURN: Vector3(-0.08, 0.50, 0.0), TORSO: Vector3(-0.24, 0.90, 0.10), HEAD: Vector3(0.20, -0.70, 0.0), R: Vector3(-0.02, 0.28, -0.30), R_BLADE: Vector3(-0.90, -0.26, 0.20), R_EDGE: Vector3(0.2, -0.1, 0.95), L: Vector3(-1.04, 0.30, 0.20)}), SETTLE],
-		[0.56, change(s, {HIPS: Vector3(0.0, -0.08, -0.02), TORSO: Vector3(-0.06, 0.10, 0.0), R: Vector3(0.52, 0.56, -0.60), R_BLADE: Vector3(-0.30, 0.90, -0.20), R_EDGE: Vector3(0.0, -0.2, -1.0)}), SMOOTH],
+		[0.10, change(s, {HIPS: Vector3(0.0, -0.16, 0.10), HIPS_TURN: Vector3(-0.04, -0.52, 0.0), TORSO: Vector3(0.04, -0.66, -0.10), HEAD: Vector3(0.0, 0.86, 0.0), R: Vector3(0.44, 0.50, -0.46), R_BLADE: Vector3(0.74, 0.60, 0.42), R_EDGE: Vector3(0.6, 0.0, -0.8), MISC: both}), SETTLE],
+		[QUICK_IMPACT, change(step, {HIPS_TURN: Vector3(-0.12, 0.10, 0.0), TORSO: Vector3(-0.24, 0.12, 0.0), HEAD: Vector3(0.24, -0.10, 0.0), R: Vector3(0.16, 0.36, -0.68), R_BLADE: Vector3(0.10, 0.10, -0.98), R_EDGE: Vector3(-1.0, -0.1, 0.0)}), FAST],
+		[0.27, change(step, {HIPS: Vector3(-0.03, -0.20, -0.20), HIPS_TURN: Vector3(-0.14, 0.52, 0.04), TORSO: Vector3(-0.32, 0.78, 0.12), HEAD: Vector3(0.28, -0.60, 0.0), R: Vector3(-0.12, 0.26, -0.58), R_BLADE: Vector3(-0.90, -0.26, -0.34), R_EDGE: Vector3(-0.3, -0.1, 0.95)}), EVEN],
+		[0.36, change(step, {HIPS: Vector3(-0.05, -0.22, -0.18), HIPS_TURN: Vector3(-0.14, 0.66, 0.06), TORSO: Vector3(-0.34, 0.92, 0.14), HEAD: Vector3(0.28, -0.74, 0.0), R: Vector3(-0.16, 0.22, -0.54), R_BLADE: Vector3(-0.86, -0.40, 0.10), R_EDGE: Vector3(0.2, -0.1, 0.95)}), SETTLE],
+		[0.54, change(s, {HIPS: Vector3(0.0, -0.14, 0.02), HIPS_TURN: Vector3(-0.06, 0.10, 0.0), TORSO: Vector3(-0.02, 0.06, -0.06), HEAD: Vector3(0.10, -0.06, 0.0), R: Vector3(0.24, 0.46, -0.62), R_BLADE: Vector3(-0.10, 0.96, -0.24), R_EDGE: Vector3(0.0, -0.2, -1.0), MISC: Vector3(0.8, 0.0, 0.0)}), SMOOTH],
 		[QUICK_DURATION, null, SMOOTH],
 	]
 	# Back again, out of the momentum of the first.
-	var other := change(s, {HIPS: Vector3(0.0, -0.13, -0.12), FOOT_L: Vector3(-0.28, 0.0, -0.36), FOOT_R: Vector3(0.28, 0.0, 0.26)})
+	var other := change(s, {HIPS: Vector3(0.0, -0.15, -0.14), FOOT_L: Vector3(-0.28, 0.0, -0.36), FOOT_R: Vector3(0.28, 0.0, 0.26), MISC: both, L_ELBOW: Vector3(-0.9, -0.5, 0.1), R_ELBOW: Vector3(0.9, -0.5, 0.1)})
 	_moves[&"left"] = [
 		[0.0, null, SMOOTH],
-		[0.10, change(s, {HIPS: Vector3(0.0, -0.14, 0.04), HIPS_TURN: Vector3(-0.08, 0.36, 0.0), TORSO: Vector3(-0.16, 0.80, 0.06), HEAD: Vector3(0.10, -0.80, 0.0), R: Vector3(0.0, 0.30, -0.36), R_BLADE: Vector3(-0.86, 0.10, 0.50), R_EDGE: Vector3(-0.5, 0.0, -0.86), L: Vector3(-0.90, 0.40, 0.20)}), SETTLE],
-		[QUICK_IMPACT, change(other, {HIPS_TURN: Vector3(-0.08, -0.10, 0.0), TORSO: Vector3(-0.14, 0.0, 0.0), HEAD: Vector3(0.14, 0.04, 0.0), R: Vector3(0.38, 0.52, -0.66), R_BLADE: Vector3(0.0, 0.12, -0.98), R_EDGE: Vector3(1.0, 0.1, 0.0), L: Vector3(-0.80, 0.34, -0.36)}), FAST],
-		[0.26, change(other, {HIPS_TURN: Vector3(-0.04, -0.40, 0.0), TORSO: Vector3(0.0, -0.62, -0.06), HEAD: Vector3(0.04, 0.60, 0.0), R: Vector3(1.0, 0.72, -0.26), R_BLADE: Vector3(0.90, 0.38, -0.10), R_EDGE: Vector3(0.1, 0.0, 1.0), L: Vector3(-0.46, 0.34, -0.56)}), EVEN],
-		[0.40, change(other, {HIPS_TURN: Vector3(-0.04, -0.46, 0.0), TORSO: Vector3(0.02, -0.72, -0.08), HEAD: Vector3(0.0, 0.70, 0.0), R: Vector3(1.02, 0.78, -0.06), R_BLADE: Vector3(0.74, 0.56, 0.38), R_EDGE: Vector3(-0.4, 0.1, 0.9), L: Vector3(-0.44, 0.32, -0.56)}), SETTLE],
+		[0.10, change(s, {HIPS: Vector3(0.0, -0.20, 0.04), HIPS_TURN: Vector3(-0.10, 0.44, 0.0), TORSO: Vector3(-0.20, 0.84, 0.10), HEAD: Vector3(0.14, -0.86, 0.0), R: Vector3(-0.10, 0.24, -0.56), R_BLADE: Vector3(-0.90, -0.06, 0.34), R_EDGE: Vector3(-0.5, 0.0, -0.86), MISC: both}), SETTLE],
+		[QUICK_IMPACT, change(other, {HIPS_TURN: Vector3(-0.08, -0.10, 0.0), TORSO: Vector3(-0.14, 0.0, 0.0), HEAD: Vector3(0.14, 0.04, 0.0), R: Vector3(0.12, 0.38, -0.68), R_BLADE: Vector3(0.0, 0.14, -0.98), R_EDGE: Vector3(1.0, 0.1, 0.0)}), FAST],
+		[0.27, change(other, {HIPS_TURN: Vector3(-0.04, -0.46, 0.0), TORSO: Vector3(0.04, -0.62, -0.10), HEAD: Vector3(0.04, 0.60, 0.0), R: Vector3(0.42, 0.52, -0.52), R_BLADE: Vector3(0.88, 0.46, -0.10), R_EDGE: Vector3(0.1, 0.0, 1.0)}), EVEN],
+		[0.37, change(other, {HIPS: Vector3(0.04, -0.14, -0.08), HIPS_TURN: Vector3(-0.02, -0.58, 0.0), TORSO: Vector3(0.10, -0.76, -0.14), HEAD: Vector3(0.0, 0.76, 0.0), R: Vector3(0.48, 0.58, -0.44), R_BLADE: Vector3(0.74, 0.60, 0.36), R_EDGE: Vector3(-0.4, 0.1, 0.9)}), SETTLE],
+		[0.54, change(s, {HIPS: Vector3(0.0, -0.12, 0.02), TORSO: Vector3(-0.08, -0.16, 0.0), R: Vector3(0.50, 0.44, -0.52), R_BLADE: Vector3(0.40, 0.78, 0.48), R_EDGE: Vector3(-0.2, 0.6, -0.7), MISC: Vector3(0.6, 0.0, 0.0)}), SMOOTH],
 		[QUICK_DURATION, null, SMOOTH],
 	]
-	# Heaves the axe over his head on tiptoe, drops his whole weight behind it, has to pull it out of the ground.
-	var buried := change(s, {HIPS: Vector3(0.0, -0.24, -0.22), HIPS_TURN: Vector3(-0.30, 0.0, 0.0), TORSO: Vector3(-0.52, 0.10, 0.0), HEAD: Vector3(0.62, 0.0, 0.0), R: Vector3(0.24, 0.24, -0.56), R_BLADE: Vector3(0.0, -0.10, -1.0), R_EDGE: Vector3(0.0, -1.0, 0.1),
-			L: Vector3(-0.30, 0.20, -0.56), L_EDGE: Vector3(0.6, -0.6, 0.0), FOOT_L: Vector3(-0.30, 0.0, -0.40), FOOT_R: Vector3(0.30, 0.0, 0.26), MISC: Vector3(0.0, 0.0, -0.5)})
+	# Heaves the axe over his head on tiptoe, drops his whole weight behind it, has to pull it out of the ground: the
+	# first tug fails.
+	var buried := change(s, {HIPS: Vector3(0.0, -0.26, -0.24), HIPS_TURN: Vector3(-0.32, 0.0, 0.0), TORSO: Vector3(-0.54, 0.0, 0.0), HEAD: Vector3(0.64, 0.0, 0.0), R: Vector3(0.10, 0.16, -0.68), R_BLADE: Vector3(0.0, -0.16, -1.0), R_EDGE: Vector3(0.0, -1.0, 0.1),
+			FOOT_L: Vector3(-0.32, 0.0, -0.36), FOOT_R: Vector3(0.32, 0.0, 0.26), MISC: Vector3(1.0, 0.0, -0.5), L_ELBOW: Vector3(-0.9, -0.3, 0.2), R_ELBOW: Vector3(0.9, -0.3, 0.2)})
 	_moves[&"heavy"] = [
 		[0.0, null, SMOOTH],
-		[0.10, change(s, {HIPS: Vector3(0.0, -0.18, 0.06), TORSO: Vector3(-0.22, -0.30, 0.0), HEAD: Vector3(0.24, 0.30, 0.0), R: Vector3(0.62, 0.30, -0.44), R_BLADE: Vector3(0.30, 0.50, 0.80), L: Vector3(-0.30, 0.30, -0.58)}), SETTLE],
-		[0.31, change(s, {HIPS: Vector3(0.0, 0.03, 0.06), HIPS_TURN: Vector3(0.12, -0.12, 0.0), TORSO: Vector3(0.30, -0.12, 0.0), HEAD: Vector3(-0.16, 0.10, 0.0), R: Vector3(0.36, 1.26, -0.08), R_BLADE: Vector3(-0.10, 0.45, 0.88), R_EDGE: Vector3(0.0, 0.9, -0.45), L: Vector3(-0.30, 1.20, -0.20), L_EDGE: Vector3(1.0, 0.0, 0.0), MISC: Vector3(0.0, -0.7, -0.7)}), SMOOTH],
+		[0.11, change(s, {HIPS: Vector3(0.0, -0.24, 0.08), HIPS_TURN: Vector3(-0.10, -0.24, 0.0), TORSO: Vector3(-0.30, -0.34, 0.0), HEAD: Vector3(0.30, 0.44, 0.0), R: Vector3(0.40, 0.26, -0.56), R_BLADE: Vector3(0.70, 0.56, 0.44), MISC: both}), SETTLE],
+		[0.32, change(s, {HIPS: Vector3(0.0, 0.05, 0.08), HIPS_TURN: Vector3(0.14, -0.10, 0.0), TORSO: Vector3(0.36, -0.10, 0.0), HEAD: Vector3(-0.20, 0.08, 0.0), R: Vector3(0.26, 1.16, -0.32), R_BLADE: Vector3(0.40, 0.46, 0.80), R_EDGE: Vector3(0.0, 0.9, -0.45), MISC: Vector3(1.0, -0.7, -0.7),
+				L_ELBOW: Vector3(-1.0, 0.2, -0.4), R_ELBOW: Vector3(1.0, 0.2, -0.2)}), SMOOTH],
 		[HEAVY_IMPACT, buried, FAST],
-		[0.48, change(buried, {HIPS: Vector3(0.0, -0.20, -0.22), TORSO: Vector3(-0.44, 0.10, 0.0), R: Vector3(0.24, 0.30, -0.56)}), SETTLE],
-		[0.58, change(buried, {HIPS: Vector3(0.0, -0.26, -0.22), TORSO: Vector3(-0.56, 0.10, 0.0)}), SMOOTH],
-		[0.78, change(buried, {HIPS: Vector3(0.0, -0.18, 0.06), HIPS_TURN: Vector3(-0.10, -0.20, 0.0), TORSO: Vector3(-0.30, -0.30, 0.0), HEAD: Vector3(0.36, 0.3, 0.0), R: Vector3(0.44, 0.20, -0.52), R_BLADE: Vector3(0.10, -0.40, -0.90), L: Vector3(-0.60, 0.20, -0.40)}), FLOW],
-		[1.02, change(s, {HIPS: Vector3(0.0, -0.06, 0.04), TORSO: Vector3(0.06, -0.20, 0.0), R: Vector3(0.60, 0.72, -0.52), R_BLADE: Vector3(0.16, 0.95, -0.20), R_EDGE: Vector3(0.0, 0.2, -1.0)}), FLOW],
+		[0.48, change(buried, {HIPS: Vector3(0.0, -0.20, -0.22), TORSO: Vector3(-0.46, 0.0, 0.0), R: Vector3(0.10, 0.22, -0.66)}), SETTLE],
+		[0.56, change(buried, {HIPS: Vector3(0.0, -0.28, -0.20), TORSO: Vector3(-0.58, 0.0, 0.0)}), SMOOTH],
+		[0.66, change(buried, {HIPS: Vector3(0.0, -0.22, -0.04), HIPS_TURN: Vector3(-0.22, 0.06, 0.0), TORSO: Vector3(-0.42, 0.06, 0.04), HEAD: Vector3(0.52, 0.0, 0.0), R: Vector3(0.10, 0.20, -0.68)}), FLOW],
+		[0.72, change(buried, {HIPS: Vector3(0.0, -0.27, -0.12), TORSO: Vector3(-0.52, 0.04, 0.02)}), FLOW],
+		[0.88, change(buried, {HIPS: Vector3(0.0, -0.16, 0.12), HIPS_TURN: Vector3(-0.04, -0.20, 0.0), TORSO: Vector3(-0.08, -0.24, 0.0), HEAD: Vector3(0.20, 0.3, 0.0), R: Vector3(0.24, 0.40, -0.62), R_BLADE: Vector3(0.20, 0.44, -0.88)}), FLOW],
+		[1.06, change(s, {HIPS: Vector3(0.0, -0.08, 0.06), TORSO: Vector3(0.10, -0.22, 0.0), R: Vector3(0.40, 0.64, -0.52), R_BLADE: Vector3(0.34, 0.92, 0.10), R_EDGE: Vector3(0.0, 0.3, -1.0), MISC: Vector3(0.7, 0.0, 0.0)}), FLOW],
 		[HEAVY_DURATION, null, FLOW],
 	]
 	# Breathes in until the chest is full, then roars with the whole body and beats the axe through the air.
@@ -768,6 +777,11 @@ func _make_moves() -> void:
 		_moves[&"charge"].append([0.10 + 0.085 * (i + 1), change(charge, {HIPS: Vector3(0.0, -0.18, -0.06), HIPS_TURN: Vector3(-0.36, 0.14 * left, 0.06 * left), TORSO: Vector3(-0.58, -0.16 * left, 0.0),
 				FOOT_L: Vector3(-0.24, 0.0 if left > 0.0 else 0.20, -0.36 * left), FOOT_R: Vector3(0.24, 0.20 if left > 0.0 else 0.0, 0.36 * left), MISC: Vector3(0.0, 0.0 if left > 0.0 else -1.0, -1.0 if left > 0.0 else 0.0)}), SMOOTH])
 	_moves[&"charge"].append([0.65, null, SMOOTH])
+
+
+## The left hand slides along the shaft: far down while the axe is lifted, up to the other one as it falls.
+func _gap(way: Vector3) -> float:
+	return lerpf(0.20, 0.42, smoothstep(-0.8, 0.1, way.z))
 
 
 func weapon_nodes() -> Array[Node3D]:

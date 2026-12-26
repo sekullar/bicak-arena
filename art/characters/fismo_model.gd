@@ -727,6 +727,7 @@ func _apply_pose(delta: float) -> void:
 
 ## Proud: chest out, chin up, the scythe across the body like a banner. He swings it from the hips.
 func _make_moves() -> void:
+	_heft = 30.0
 	_pace = 2.6
 	_life = 1.4
 	_lead = 0.034

@@ -267,6 +267,7 @@ func _apply_human_pose(delta: float) -> void:
 
 ## A cat in rubber boots: knees soft, weight on the front paw, the plug held back like a fencer's point.
 func _make_moves() -> void:
+	_heft = 50.0
 	_pace = 3.6
 	_life = 1.4
 	_armed[0] = false

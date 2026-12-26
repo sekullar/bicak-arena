@@ -755,6 +755,7 @@ func _fling() -> Vector2:
 
 ## Sly and never square to anyone: chain hand ahead, sickle hidden behind the hip.
 func _make_moves() -> void:
+	_heft = 46.0
 	_pace = 3.0
 	_life = 1.2
 	_armed[0] = false

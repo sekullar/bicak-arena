@@ -54,6 +54,7 @@ func parry() -> void:
 #region Movement
 
 func _make_moves() -> void:
+	_heft = 42.0
 	var s := change(rest(), {
 		HIPS: Vector3(0.0, -0.075, 0.0), HIPS_TURN: Vector3(-0.05, 0.34, 0.0), TORSO: Vector3(-0.06, -0.26, 0.0), HEAD: Vector3(0.04, -0.06, 0.0),
 		R: Vector3(0.05, 0.10, -0.37), R_BLADE: Vector3(-0.10, 0.52, -0.85), R_EDGE: Vector3(0.0, -0.85, -0.52),

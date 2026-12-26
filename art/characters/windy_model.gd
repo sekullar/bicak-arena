@@ -664,6 +664,7 @@ func _apply_pose(delta: float) -> void:
 
 ## Never stands still: light on her toes, one foot ahead, the knives low and wide.
 func _make_moves() -> void:
+	_heft = 62.0
 	_pace = 4.6
 	_life = 1.5
 	_right_weapon = _right_blade
