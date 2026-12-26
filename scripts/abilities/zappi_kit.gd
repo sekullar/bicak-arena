@@ -422,10 +422,9 @@ func _rumble(at: Vector3, strength: float) -> void:
 func _request_bolt(at: Vector3, yaw: float, pitch: float) -> void:
 	var fighter := _sender()
 	if fighter == null or fighter.character != 6 or not fighter.alive or not fighter.has_status(&"bolt") \
-			or not (at.is_finite() and is_finite(yaw) and is_finite(pitch)):
+			or not (Match.is_sane(at) and is_finite(yaw) and is_finite(pitch)):
 		return
-	if at.distance_to(fighter.global_position) > Match.MAX_CLAIM_DISTANCE:
-		at = fighter.global_position
+	at = match_.claimed_place(fighter, at)
 	_release_bolt(fighter, at, yaw, pitch)
 
 

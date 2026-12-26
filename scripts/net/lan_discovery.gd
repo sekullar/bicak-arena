@@ -143,7 +143,7 @@ func _listen() -> void:
 		elif _found.size() < MAX_GAMES:
 			_found[session] = {
 				"address": address,
-				"name": (info.name as String).strip_escapes().left(16),
+				"name": Match.clean_name(info.name),
 				"map": clampi(int(info.map), 0, MapList.MAPS.size() - 1),
 				"players": int(info.players),
 				"mode": int(info.mode) if _is_number(info, "mode") else 0,

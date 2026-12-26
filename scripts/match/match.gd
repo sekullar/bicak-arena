@@ -48,7 +48,9 @@ const SEND_EVERY_TICKS := 2
 const VIEW_DELAY := 0.1
 const MAX_REWIND := 0.4
 ## Allowed gap between where the attacker claims to be and the last known spot.
-const MAX_CLAIM_DISTANCE := 5.0
+const MAX_CLAIM_DISTANCE := 2.5
+## Nobody and nothing is farther from the middle of a map.
+const EDGE_OF_THE_WORLD := 1000.0
 const EYE_HEIGHT := 1.6
 const SNAPSHOT_STRIDE := 10
 
@@ -107,6 +109,8 @@ func _ready() -> void:
 	referee.name = "Referee"
 	referee.match_ = self
 	add_child(referee)
+	# Guests have nothing to say to each other.
+	(multiplayer as SceneMultiplayer).server_relay = false
 
 
 #region Session
@@ -218,7 +222,7 @@ func _reset_session() -> void:
 
 func _admit(id: int, player_name: String, character: int, score := Vector2i.ZERO) -> Fighter:
 	var spawn := _pick_spawn()
-	var clean := player_name.strip_edges().strip_escapes().left(MAX_NAME_LENGTH)
+	var clean := clean_name(player_name)
 	if clean.is_empty():
 		clean = "Oyuncu"
 	clean = _unique_name(clean)
@@ -227,6 +231,17 @@ func _admit(id: int, player_name: String, character: int, score := Vector2i.ZERO
 	var fighter := fighters[id]
 	fighter.protected_until = _clock + SPAWN_PROTECTION
 	return fighter
+
+
+## Without letters that cannot be seen or that turn the text around.
+static func clean_name(wanted: String) -> String:
+	var result := ""
+	for letter in wanted.left(MAX_NAME_LENGTH * 4):
+		var code := letter.unicode_at(0)
+		if code >= 0x20 and not (code >= 0x7f and code < 0xa0) and not (code >= 0x300 and code < 0x370) and code not in [0xad, 0x61c, 0x115f, 0x1160, 0x3164, 0xfeff, 0xffa0] \
+				and not (code >= 0x200b and code < 0x2010) and not (code >= 0x2028 and code < 0x202f) and not (code >= 0x2060 and code < 0x2070):
+			result += letter
+	return result.strip_edges().left(MAX_NAME_LENGTH)
 
 
 func _unique_name(wanted: String) -> String:
@@ -253,20 +268,21 @@ func _register(protocol: int, player_name: String, character: int, token: int) -
 	if not multiplayer.is_server() or not active or fighters.has(id):
 		return
 	if protocol != PROTOCOL:
-		_reject.rpc_id(id, "Oyun sürümleri farklı. İkiniz de aynı sürümü kullanın.")
+		referee.turn_away(id, "Oyun sürümleri farklı. İkiniz de aynı sürümü kullanın.")
 		return
 	if referee.is_banned(id):
 		referee.turn_away(id, "Oyunu kuran seni yasakladı.")
 		return
 	# The same friend is back before the old line was given up.
 	for other: Fighter in fighters.values():
-		if other.get_meta("token", 0) == token:
+		# The host and the bots have no token; nobody may pass for them.
+		if token != 0 and other.get_meta("token", 0) == token:
 			_lost_scores[token] = Vector2i(other.kills, other.deaths)
 			_remove_fighter.rpc(other.id)
 			if other.id in multiplayer.get_peers():
 				multiplayer.multiplayer_peer.disconnect_peer(other.id)
 	if fighters.size() >= MAX_PLAYERS:
-		_reject.rpc_id(id, "Oyun dolu.")
+		referee.turn_away(id, "Oyun dolu.")
 		return
 	_load_map.rpc_id(id, arena.map_index)
 	# Before the own fighter, whose arrival starts the game on the other side.
@@ -382,15 +398,15 @@ func _send_own_state() -> void:
 @rpc("any_peer", "unreliable_ordered")
 func _submit_state(life: int, at: Vector3, speed: Vector3, yaw: float, pitch: float,
 		on_floor: bool) -> void:
-	var fighter := _sender()
+	var fighter := sender()
 	if fighter == null or not fighter.alive or fighter.life != life:
 		return
-	if not (at.is_finite() and speed.is_finite() and is_finite(yaw) and is_finite(pitch)):
+	if not (is_sane(at) and is_sane(speed) and is_finite(yaw) and is_finite(pitch)):
 		return
 	if at.length() > Arena.HALF_SIZE * 3.0 or not referee.allows_place(fighter, at):
 		return
 	fighter.global_position = at
-	fighter.velocity = speed.limit_length(200.0)
+	fighter.velocity = speed.limit_length(90.0)
 	fighter.look_yaw = yaw
 	fighter.look_pitch = pitch
 	fighter.set_meta("on_floor", on_floor)
@@ -460,27 +476,25 @@ func request_character(character: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_character(character: int) -> void:
-	var fighter := _sender()
+	var fighter := sender()
 	if fighter != null and mode != Mode.RACE and character >= 0 and character < CHARACTERS.size():
 		fighter.next_character = character
 
 
 @rpc("any_peer", "call_local", "reliable")
 func _start_attack(heavy: bool) -> void:
-	var fighter := _sender()
+	var fighter := sender()
 	if fighter != null:
 		_begin_attack(fighter, heavy)
 
 
 @rpc("any_peer", "call_local", "reliable")
 func _strike(at: Vector3, yaw: float, pitch: float, view_time: float) -> void:
-	var fighter := _sender()
-	if fighter == null or not (at.is_finite() and is_finite(yaw) and is_finite(pitch)
+	var fighter := sender()
+	if fighter == null or not (is_sane(at) and is_finite(yaw) and is_finite(pitch)
 			and is_finite(view_time)):
 		return
-	if at.distance_to(fighter.global_position) > MAX_CLAIM_DISTANCE:
-		at = fighter.global_position
-	_resolve_strike(fighter, at, yaw, pitch, view_time)
+	_resolve_strike(fighter, claimed_place(fighter, at), yaw, pitch, view_time)
 
 
 func _begin_attack(fighter: Fighter, heavy: bool) -> void:
@@ -907,8 +921,22 @@ func _scores_reset() -> void:
 
 
 ## The fighter owned by whoever sent the current RPC, on the host only.
-func _sender() -> Fighter:
+func sender() -> Fighter:
 	if not active or not multiplayer.is_server():
 		return null
 	var id := multiplayer.get_remote_sender_id()
-	return fighters.get(1 if id == 0 else id)
+	var fighter: Fighter = fighters.get(1 if id == 0 else id)
+	return fighter if fighter != null and (id == 0 or referee.hears(fighter)) else null
+
+
+## Numbers beyond any map would only break the arithmetic of everyone.
+static func is_sane(vector: Vector3) -> bool:
+	return vector.is_finite() and vector.abs()[vector.abs().max_axis_index()] < EDGE_OF_THE_WORLD
+
+
+## Host: where `fighter` says it is while it does something, or its last known place when that cannot be.
+func claimed_place(fighter: Fighter, at: Vector3) -> Vector3:
+	if at.distance_to(fighter.global_position) > MAX_CLAIM_DISTANCE \
+			or Melee.is_blocked(get_world_3d().direct_space_state, fighter.global_position + Vector3.UP * 0.9, at):
+		return fighter.global_position
+	return at

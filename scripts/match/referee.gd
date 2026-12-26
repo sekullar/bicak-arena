@@ -23,6 +23,15 @@ const PACE := 26.0
 ## Late packets from before a jump by the host are no offence.
 const STALE_SECONDS := 0.6
 const BRAY_PAUSE := 1.6
+## Without ground below: longer than any jump or fall.
+const AIR_SECONDS := 6.0
+const GROUND_REACH := 3.5
+const LOOK_DOWN_EVERY := 0.25
+## Messages of one player in a second. An honest game sends about 35, more only after a gap in the line.
+const MOST_MESSAGES := 200
+const FLOOD := 500
+## A line without a player is cut after this time, it would take the place of a friend.
+const HELLO_SECONDS := 8.0
 ## Time for the reason to arrive before the line is cut.
 const GOODBYE := 0.5
 
@@ -41,17 +50,65 @@ var _sentences: Dictionary[String, float] = {}
 
 
 func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_line)
 	match_.session_reset.connect(func() -> void:
 		_records.clear()
 		_sentences.clear())
 
 
-func _physics_process(_delta: float) -> void:
+func _on_line(id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	get_tree().create_timer(HELLO_SECONDS).timeout.connect(func() -> void:
+		if match_.active and multiplayer.is_server() and id in multiplayer.get_peers() and not match_.fighters.has(id):
+			multiplayer.multiplayer_peer.disconnect_peer(id))
+
+
+## Host: false for messages beyond what a game sends.
+func hears(fighter: Fighter) -> bool:
+	var record := _record(fighter)
+	var second := floori(_now())
+	if record.second != second:
+		record.second = second
+		record.heard = 0
+	record.heard += 1
+	if record.heard >= FLOOD and record.heard % 100 == 0:
+		report(fighter)
+	return record.heard <= MOST_MESSAGES
+
+
+## Host: counts the time without ground below. Standing on an edge is ground.
+func _watch_height(fighter: Fighter, delta: float) -> void:
+	var record := _record(fighter)
+	record.looked += delta
+	if record.looked < LOOK_DOWN_EVERY:
+		return
+	var free: bool = not fighter.alive or fighter.is_unstoppable() or fighter.is_disabled() or fighter.has_status(&"crow") \
+			or fighter.has_status(&"caught") or fighter.has_status(&"phase") or (lenient.is_valid() and lenient.call())
+	record.air = 0.0 if free or _has_ground(fighter.global_position) else record.air + record.looked
+	record.looked = 0.0
+	if record.air > AIR_SECONDS:
+		record.air = AIR_SECONDS - 1.0
+		report(fighter)
+
+
+func _has_ground(feet: Vector3) -> bool:
+	var space := match_.get_world_3d().direct_space_state
+	for side: Vector2 in [Vector2.ZERO, Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 0.45), Vector2(0, -0.45), Vector2(0.32, 0.32), Vector2(-0.32, 0.32), Vector2(0.32, -0.32), Vector2(-0.32, -0.32)]:
+		var from := feet + Vector3(side.x, 0.5, side.y)
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (GROUND_REACH + 0.5), Melee.WORLD_MASK)).is_empty():
+			return true
+	return false
+
+
+func _physics_process(delta: float) -> void:
 	if not match_.active or not multiplayer.is_server():
 		return
 	for fighter: Fighter in match_.fighters.values():
 		if fighter.donkey and _now() > _sentences.get(_key(fighter), INF):
 			set_donkey(fighter, false)
+		if not match_.simulates(fighter):
+			_watch_height(fighter, delta)
 
 
 static func _now() -> float:
@@ -61,7 +118,8 @@ static func _now() -> float:
 func _record(fighter: Fighter) -> Dictionary:
 	if not _records.has(fighter.id):
 		_records[fighter.id] = {"strikes": [], "blocked": 0, "hold": 0.0, "warned": -INF, "leeway": LEEWAY,
-				"moved": match_.clock(), "stale": -1.0}
+				"moved": match_.clock(), "stale": -1.0,
+				"second": 0, "heard": 0, "looked": 0.0, "air": 0.0}
 	return _records[fighter.id]
 
 
@@ -219,6 +277,9 @@ func ban(fighter: Fighter) -> void:
 	var address := address_of(fighter)
 	if not address.is_empty():
 		bans[address] = fighter.player_name
+	for other: Fighter in match_.fighters.values():
+		if other != fighter and not address.is_empty() and address_of(other) == address:
+			_expel(other, "Oyunu kuran seni yasakladı.")
 	_expel(fighter, "Oyunu kuran seni yasakladı.")
 
 

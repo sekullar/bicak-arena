@@ -285,10 +285,9 @@ func trace_hook(me: Fighter, at: Vector3, yaw: float, pitch: float) -> Dictionar
 func _request_hook(at: Vector3, yaw: float, pitch: float) -> void:
 	var fighter := _sender()
 	if fighter == null or fighter.character != 2 or not fighter.alive or fighter.is_disabled() \
-			or not (at.is_finite() and is_finite(yaw) and is_finite(pitch)):
+			or not (Match.is_sane(at) and is_finite(yaw) and is_finite(pitch)):
 		return
-	if at.distance_to(fighter.global_position) > Match.MAX_CLAIM_DISTANCE:
-		at = fighter.global_position
+	at = match_.claimed_place(fighter, at)
 	# One throw for each hook that was accepted.
 	if match_.simulates(fighter) or fighter.has_status(&"aim"):
 		_throw_hook(fighter, at, yaw, pitch)

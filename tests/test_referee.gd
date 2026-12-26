@@ -19,6 +19,9 @@ func _ready() -> void:
 	await _test_every_ability_once()
 	await _test_caught()
 	await _test_place()
+	await _test_reach()
+	await _test_flying()
+	_test_words()
 	await _test_donkey()
 	await _test_own_donkey()
 	await _test_page()
@@ -174,6 +177,38 @@ func _test_place() -> void:
 		_referee.allows_place(cheat, jump)
 		await _wait(1.0 / 30.0)
 	_check(_referee.blocked(cheat) > 0, "and insisting is counted", _referee.blocked(cheat))
+
+
+## A blade reaches from where its owner is, not from where a tampered game says.
+func _test_reach() -> void:
+	var cheat := await _visitor(4)
+	var at := cheat.global_position
+	_check(_match.claimed_place(cheat, at + Vector3(1.5, 0, 0)) == at + Vector3(1.5, 0, 0), "a small gap is the line")
+	_check(_match.claimed_place(cheat, at + Vector3(4, 0, 0)) == at, "a long one is not")
+	var wall := _abilities._ray(at + Vector3.UP * 0.9, at + Vector3(0, 0.9, -200))
+	_check(not wall.is_empty(), "there is a wall")
+	cheat.teleport(wall.position - Vector3(0, 0.9, -0.6))
+	await _wait(0.1)
+	_check(_match.claimed_place(cheat, cheat.global_position + Vector3(0, 0, -2.0)) == cheat.global_position, "nor is anything through a wall")
+	_check(not Match.is_sane(Vector3(1e30, 0, 0)) and not Match.is_sane(Vector3(0, -2000, 0)) and not Match.is_sane(Vector3(NAN, 0, 0)) and Match.is_sane(Vector3(-50, 3, 9)), "absurd numbers are refused")
+
+
+func _test_flying() -> void:
+	var cheat := await _visitor(0)
+	# On the very edge of a floor for a long time.
+	await _wait(8.0)
+	_check(_referee.blocked(cheat) == 0, "standing is allowed")
+	cheat.teleport(Vector3(0, 14, 0))
+	await _wait(4.0)
+	_check(_referee.blocked(cheat) == 0, "a long flight as well")
+	await _wait(5.0)
+	_check(_referee.blocked(cheat) >= 1, "hanging in the air is not", _referee.blocked(cheat))
+
+
+func _test_words() -> void:
+	_check(Match.clean_name("  A\u200bl\u202ei\n ") == "Ali", "invisible letters are dropped", Match.clean_name("  A\u200bl\u202ei\n "))
+	_check(Match.clean_name("Şükrü Çığ") == "Şükrü Çığ", "real ones stay")
+	_check(Match.clean_name("x".repeat(100000)).length() == Match.MAX_NAME_LENGTH, "long names are cut")
 
 
 func _test_donkey() -> void:

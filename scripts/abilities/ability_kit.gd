@@ -79,10 +79,7 @@ func _through_eyes(fighter: Fighter) -> bool:
 
 
 func _sender() -> Fighter:
-	if not match_.active or not multiplayer.is_server():
-		return null
-	var id := multiplayer.get_remote_sender_id()
-	return match_.fighters.get(1 if id == 0 else id)
+	return match_.sender()
 
 
 func _others(than: Fighter) -> Array[Fighter]:

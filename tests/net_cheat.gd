@@ -45,7 +45,8 @@ func _host() -> void:
 		patience -= 1
 		await _wait(0.1)
 	_check(_guest_fighter() != null, "until the host forgives")
-	await _wait(2.0)
+	_check(_match.local_fighter() == me, "nobody takes the place of the host")
+	await _wait(14.0)
 
 
 func _guest() -> void:
@@ -66,6 +67,7 @@ func _guest() -> void:
 	_check(me.donkey, "is a donkey here too")
 	_check(not _match.fighters[1].donkey, "cannot curse the host")
 	_check(_main.get_node("LocalPlayer")._viewmodel.scene_file_path == LocalPlayer.DONKEY_VIEW, "with ears")
+	_check(multiplayer.get_peers() == PackedInt32Array([1]), "only the host is on the line", multiplayer.get_peers())
 	while reasons.is_empty():
 		await _wait(0.05)
 	_check(reasons[0].contains("attı"), "learns why", reasons[0])
@@ -81,8 +83,30 @@ func _guest() -> void:
 		await _wait(0.05)
 	_check(reasons[2].contains("yasakladı"), "does not get in", reasons[2])
 	await _wait(5.0)
-	await _join()
-	_check(true, "gets in again")
+	# As nobody: the host has no token either.
+	multiplayer.connected_to_server.disconnect(_main._on_connected)
+	var line := ENetMultiplayerPeer.new()
+	line.create_client("127.0.0.1", _main.PORT)
+	multiplayer.multiplayer_peer = line
+	_match._token = 0
+	await _wait(1.0)
+	_match.join("Hileci", 2)
+	while _match.local_fighter() == null or _guest_fighter() == null:
+		await _wait(0.05)
+	_check(_match.fighters.has(1), "gets in again, the host is still there")
+	await _wait(1.0)
+	line.close()
+	await _wait(0.5)
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_main._leave("", false)
+	await _wait(0.5)
+	line = ENetMultiplayerPeer.new()
+	line.create_client("127.0.0.1", _main.PORT)
+	multiplayer.multiplayer_peer = line
+	await _wait(1.0)
+	_check(line.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED, "a silent line")
+	await _wait(Referee.HELLO_SECONDS)
+	_check(line.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED, "is cut")
 	await _wait(1.0)
 
 

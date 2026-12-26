@@ -540,14 +540,10 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request(action: int, at: Vector3, yaw: float, pitch: float, target: Vector3) -> void:
-	if not match_.active or not multiplayer.is_server():
+	var fighter := match_.sender()
+	if fighter == null or not (Match.is_sane(at) and Match.is_sane(target) and is_finite(yaw) and is_finite(pitch)):
 		return
-	var id := multiplayer.get_remote_sender_id()
-	var fighter: Fighter = match_.fighters.get(1 if id == 0 else id)
-	if fighter == null or not (at.is_finite() and target.is_finite() and is_finite(yaw) and is_finite(pitch)):
-		return
-	if at.distance_to(fighter.global_position) > Match.MAX_CLAIM_DISTANCE:
-		at = fighter.global_position
+	at = match_.claimed_place(fighter, at)
 	_accept(fighter, action, at, yaw, pitch, target)
 
 
@@ -596,6 +592,8 @@ func _accept(fighter: Fighter, action: int, at: Vector3, yaw: float, pitch: floa
 		kit.accept(fighter, action, at, yaw, pitch)
 		return
 	var flat := Melee.aim_direction(yaw, 0.0)
+	if action == Action.WALL_BOOST:
+		target = target.normalized()
 	match action:
 		Action.TORNADO, Action.BIG_TORNADO:
 			# Travel until just before the first wall.
@@ -822,10 +820,10 @@ func _swing_slam(id: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_dash(direction: Vector3, power: float) -> void:
-	if not match_.active or not multiplayer.is_server() or not direction.is_finite() or not is_finite(power):
+	var fighter := match_.sender()
+	if not Match.is_sane(direction) or direction.is_zero_approx() or not is_finite(power):
 		return
-	var id := multiplayer.get_remote_sender_id()
-	var fighter: Fighter = match_.fighters.get(1 if id == 0 else id)
+	direction = direction.normalized()
 	if fighter != null and fighter.alive and fighter.character == 0:
 		_dash(fighter, direction, clampf(power, 0.0, 1.0))
 
@@ -925,7 +923,8 @@ func _break_ground(at: Vector3) -> void:
 func _throw_rock(fighter: Fighter, origin: Vector3, target: Vector3) -> void:
 	for boulder in _boulders:
 		if boulder.owner_id == fighter.id and not boulder.flying:
-			if origin.distance_to(fighter.global_position) > Match.MAX_CLAIM_DISTANCE + 3.0:
+			if origin.distance_to(fighter.global_position) > Match.MAX_CLAIM_DISTANCE + 3.0 \
+					or not _ray(fighter.global_position + Vector3.UP, origin).is_empty():
 				origin = boulder.global_position
 			_throw.rpc(boulder.id, origin, target)
 			return
@@ -933,10 +932,9 @@ func _throw_rock(fighter: Fighter, origin: Vector3, target: Vector3) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_throw(origin: Vector3, target: Vector3) -> void:
-	if not match_.active or not multiplayer.is_server() or not (origin.is_finite() and target.is_finite()):
+	var fighter := match_.sender()
+	if not (Match.is_sane(origin) and Match.is_sane(target)):
 		return
-	var id := multiplayer.get_remote_sender_id()
-	var fighter: Fighter = match_.fighters.get(1 if id == 0 else id)
 	if fighter != null and fighter.alive and not fighter.is_disabled():
 		_throw_rock(fighter, origin, target)
 
