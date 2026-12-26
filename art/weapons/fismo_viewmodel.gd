@@ -40,27 +40,94 @@ func _get_heft() -> float:
 
 
 func _get_inspect_duration() -> float:
-	return 3.4
+	return 4.0
 
 
-## Windmills the scythe in front, then runs a palm along the edge.
-func _inspect_pose(time: float) -> Array[Vector3]:
-	return act_keys([
-		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.30, Vector3(0.24, -0.34, -0.62), Vector3(0.00, 0.00, 0.10), HOLD],
-		[0.85, Vector3(0.16, -0.24, -0.66), Vector3(0.00, 0.00, 0.10)],
-		[1.35, Vector3(0.24, -0.28, -0.62), Vector3(0.00, 0.00, 0.00), HOLD],
-		[1.60, Vector3(0.32, -0.24, -0.58), Vector3(0.06, 0.18, 1.18), HOLD],
-		[2.45, Vector3(0.32, -0.21, -0.57), Vector3(0.08, 0.20, 1.28), HOLD],
-		[2.70, Vector3(0.40, -0.30, -0.50), Vector3(0.10, -0.30, -0.95), HOLD],
-		[3.4, REST_POS, REST_ROT, HOLD],
-	], time, 0.05)
+## Moments of the inspection: the shaft wheels in the fork of the hand, is caught, the free palm lies on the blade
+## and runs along it to the point.
+const WHEEL := Vector2(0.44, 1.36)
+const LAID := Vector2(1.86, 2.74)
+
+
+## The right hand of the inspection. While the scythe wheels the palm looks away, so that the shaft turns in front
+## of the hand and clears the arm.
+func _inspect_hand(time: float) -> Transform3D:
+	return HandAct.hand([
+		[0.0, Vector3(0.38, -0.36, -0.42), Vector3(0.0, 6.0, 80.0), HOLD],
+		[0.22, Vector3(0.38, -0.46, -0.44), Vector3(-10.0, -28.0, 70.0), HOLD],
+		[WHEEL.x, Vector3(0.31, -0.17, -0.54), Vector3(44.0, 0.0, 30.0)],
+		[0.68, Vector3(0.26, -0.12, -0.57), Vector3(60.0, 14.0, 6.0)],
+		[0.94, Vector3(0.24, -0.16, -0.58), Vector3(52.0, -12.0, 2.0)],
+		[1.20, Vector3(0.29, -0.13, -0.56), Vector3(56.0, 8.0, 16.0)],
+		[WHEEL.y, Vector3(0.32, -0.19, -0.53), Vector3(22.0, 0.0, 58.0)],
+		# The long shaft pulls the arm down after it.
+		[1.50, Vector3(0.36, -0.34, -0.48), Vector3(-18.0, -20.0, 70.0)],
+		[1.82, Vector3(0.44, -0.34, -0.58), Vector3(-4.0, 0.0, 14.0), HOLD],
+		[2.30, Vector3(0.43, -0.32, -0.59), Vector3(0.0, 4.0, 20.0)],
+		[LAID.y, Vector3(0.44, -0.34, -0.57), Vector3(-6.0, 0.0, 8.0), HOLD],
+		[2.98, Vector3(0.36, -0.40, -0.46), Vector3(-20.0, -20.0, 40.0)],
+		[3.22, Vector3(0.42, -0.18, -0.50), Vector3(14.0, 6.0, 96.0)],
+		[3.44, Vector3(0.40, -0.40, -0.45), Vector3(-14.0, -12.0, 76.0)],
+		[4.0, Vector3(0.38, -0.36, -0.42), Vector3(0.0, 6.0, 80.0), HOLD],
+	], time, 1.0, HAND_SCALE, _right_arm, Vector3(0.48, -0.43, 0.24), Vector3(0.95, -0.55, 0.0), 0.028)
+
+
+## 0 to 1: how loose the shaft lies between thumb and index finger.
+func _wheeling(time: float) -> float:
+	return smoothstep(WHEEL.x - 0.10, WHEEL.x + 0.03, time) * (1.0 - smoothstep(WHEEL.y - 0.10, WHEEL.y, time))
+
+
+func _inspect_carry(time: float) -> Transform3D:
+	var grip := Vector3(0.0, RIGHT_GRIP, 0.0)
+	var fist := HandAct.in_fist(1.0, HAND_SCALE, SHAFT_RADIUS, grip, 0.42)
+	var loose := _wheeling(time)
+	if loose <= 0.0:
+		return fist
+	# Two rounds; the heavy blade falls faster than it climbs.
+	var turned := HandAct.value([[WHEEL.x - 0.08, 0.0, HOLD], [0.62, 1.6], [0.88, 6.8], [1.14, 10.4], [WHEEL.y - 0.02, TAU * 2.0]], time)
+	return fist.interpolate_with(Transform3D(Basis.IDENTITY, Vector3(0.0, -0.018, -0.004)) * HandAct.in_fork(1.0, HAND_SCALE, grip, turned), loose)
+
+
+## Turn of the blade around the shaft: for the palm it stands up behind the shaft and shows its side.
+func _inspect_yaw(time: float) -> float:
+	return HandAct.value([[0.0, SCYTHE_TURN, HOLD], [1.40, SCYTHE_TURN, HOLD], [1.84, -54.0, HOLD], [2.76, -54.0, HOLD], [3.24, SCYTHE_TURN, HOLD]], time)
+
+
+## The free left hand: balances the wheel, lies down on the blade, runs along it, flicks the embers off.
+func _inspect_left(time: float, scythe: Transform3D) -> Transform3D:
+	var pose := HandAct.hand([
+		[0.0, Vector3(0.10, -0.46, -0.44), Vector3(0.0, 0.0, 60.0), HOLD],
+		[0.40, Vector3(0.46, -0.44, -0.34), Vector3(-14.0, 0.0, 40.0)],
+		[0.90, Vector3(0.44, -0.34, -0.40), Vector3(16.0, 0.0, 20.0)],
+		[1.44, Vector3(0.46, -0.44, -0.34), Vector3(-10.0, 0.0, 50.0)],
+		[LAID.x, Vector3(0.34, -0.22, -0.40), Vector3(20.0, 0.0, 30.0)],
+		[LAID.y, Vector3(0.42, -0.10, -0.44), Vector3(10.0, 0.0, 30.0)],
+		[2.92, Vector3(0.50, -0.02, -0.40), Vector3(50.0, 0.0, 70.0)],
+		[3.10, Vector3(0.44, -0.28, -0.42), Vector3(-10.0, 0.0, 50.0)],
+		[3.40, Vector3(0.22, -0.42, -0.44), Vector3(6.0, 0.0, 70.0)],
+		[4.0, Vector3(0.10, -0.46, -0.44), Vector3(0.0, 0.0, 60.0), HOLD],
+	], time, -1.0, HAND_SCALE, _left_arm, Vector3(-0.48, -0.45, 0.24), Vector3(-0.85, -0.75, 0.10))
+	var near := smoothstep(LAID.x - 0.22, LAID.x, time) * (1.0 - smoothstep(LAID.y - 0.06, LAID.y + 0.10, time))
+	if near <= 0.0:
+		return pose
+	var way := lerpf(0.10, 0.48, smoothstep(LAID.x + 0.04, LAID.y - 0.02, time))
+	var blade := FismoWeapon._blade_profile_point(way)
+	var at := scythe * Vector3(float(blade[4]), lerpf(float(blade[0]), float(blade[2]), 0.5), lerpf(float(blade[1]), float(blade[3]), 0.5))
+	var out := scythe.basis.x.normalized()
+	var laid := HandAct.laid_on(HAND_SCALE, at, out, Vector3(0.45, 0.70, -0.60), 0.006 + 0.05 * (1.0 - near))
+	return pose.interpolate_with(laid, near)
+
+
+func cancel_gesture() -> void:
+	super()
+	# The hands may be turned over by then.
+	_settle_length = 0.26
 
 
 func _regrips(side: float) -> Array:
 	match _gesture:
 		&"inspect":
-			return [1.36, 2.72] if side > 0.0 else []
+			return []
 		&"slam", &"erupt":
 			return [0.02, 0.50]
 	return []
@@ -408,12 +475,16 @@ func _gesture_camera(time: float) -> Vector3:
 		&"inspect":
 			return sample_keys([
 				[0.0, Vector3.ZERO, Vector3.ZERO, HOLD],
-				[0.45, Vector3(0.6, 0.0, 2.6), Vector3.ZERO, HOLD],
-				[1.20, Vector3(-0.8, 0.0, -2.4), Vector3.ZERO, HOLD],
-				[1.75, Vector3(-1.4, -1.0, 0.0), Vector3.ZERO, HOLD],
-				[2.40, Vector3(-1.2, 1.4, 1.0), Vector3.ZERO, HOLD],
-				[2.75, Vector3(0.8, -1.0, -1.8), Vector3.ZERO, HOLD],
-				[3.2, Vector3.ZERO, Vector3.ZERO, HOLD],
+				[0.24, Vector3(-1.6, 0.0, -0.8), Vector3.ZERO, HOLD],
+				[0.60, Vector3(1.2, -0.4, 1.8), Vector3.ZERO],
+				[1.20, Vector3(0.6, 0.0, -1.6), Vector3.ZERO],
+				[1.52, Vector3(-2.8, 0.4, 0.8), Vector3.ZERO, HOLD],
+				[1.95, Vector3(-0.6, 0.8, 0.6), Vector3.ZERO],
+				[2.70, Vector3(-0.2, 2.0, 1.4), Vector3.ZERO, HOLD],
+				[3.02, Vector3(-1.8, 0.0, -0.6), Vector3.ZERO],
+				[3.24, Vector3(1.4, -0.8, -1.2), Vector3.ZERO],
+				[3.48, Vector3(-1.4, 0.0, 0.3), Vector3.ZERO],
+				[3.9, Vector3.ZERO, Vector3.ZERO, HOLD],
 			], time)[0]
 		&"erupt":
 			var keys := [
@@ -509,31 +580,7 @@ func _apply_pose(delta: float) -> void:
 		var gt := _gesture_time
 		match _gesture:
 			&"inspect":
-				var shown := _inspect_pose(gt)
-				pos = pos.lerp(shown[0], w)
-				rot = rot.lerp(shown[1], w)
-				var off := _part(gt, 0.20, 0.36) * (1.0 - _part(gt, 2.75, 3.05))
-				if off > 0.0:
-					# Free hand: aside during the windmill, then along the edge.
-					left_override = true
-					left_weight = off
-					left_open = off
-					var stroke := _part(gt, 1.70, 2.40)
-					var bp := FismoWeapon._blade_profile_point(lerpf(0.08, 0.94, stroke))
-					var on_blade := Vector3(-0.04, lerpf(float(bp[0]), float(bp[2]), 0.72), lerpf(float(bp[1]), float(bp[3]), 0.72))
-					var blade := Transform3D(Basis.from_euler(rot), pos) \
-							* Transform3D(Basis(Vector3.UP, scythe_yaw).scaled(Vector3.ONE * SCYTHE_SCALE), Vector3.ZERO)
-					var near := _part(gt, 1.40, 1.70) * (1.0 - _part(gt, 2.42, 2.62))
-					left_target_pos = Vector3(-0.40, -0.34, -0.46).lerp(blade * on_blade, near)
-					left_target_rot = Vector3(0.30, -0.30, -0.20).lerp(Vector3(0.65, -0.62, -0.35), near)
-					# The idle hand sways with the wheel, and flicks the embers off after the edge.
-					var idle := 1.0 - near
-					left_target_pos += Vector3(sin(gt * 4.4) * 0.030, cos(gt * 5.1) * 0.025, 0.0) * idle
-					left_target_rot += Vector3(sin(gt * 5.1) * 0.12, 0.0, cos(gt * 4.4) * 0.18) * idle
-					var flick := _toss(gt, 2.44, 2.80)
-					left_target_pos += Vector3(-0.08, 0.10, 0.02) * flick
-					left_target_rot += Vector3(0.45, 0.30, 0.50) * flick
-					left_elbow = Vector3(-0.85, -0.75, 0.10)
+				pass
 			&"erupt":
 				# Pound shaft butt straight down (0..0.22s), then burst both arms wide outward!
 				var slam_keys := [
@@ -655,22 +702,15 @@ func _apply_pose(delta: float) -> void:
 	_scythe.scale = Vector3(1.0 - 0.05 * stretch, 1.0 + 0.14 * stretch, 1.0 + 0.10 * stretch) * SCYTHE_SCALE
 
 	if _gesture == &"inspect":
-		# Two and a half fast turns around the right hand, easing out.
-		var u := clampf((_gesture_time - 0.28) / 1.10, 0.0, 1.0)
-		var mill := Basis(Vector3.BACK, -TAU * 3.0 * (u * u * (3.0 - 2.0 * u)))
-		var grip := Vector3(0.0, right_grip, 0.0)
-		_scythe.position = grip - mill * grip
-		_scythe.basis = mill * _scythe.basis
-
+		_pose_inspection(delta)
+		return
 	var holder := _weapon_assembly.transform
 	var w_blend := _gesture_weight(0.07, 0.16)
 	var reach := 0.0
 	if left_override:
 		reach = w_blend if left_weight < 0.0 else left_weight
-	# While the shaft whirls it runs through a loose right hand.
-	var whirl := _toss(_gesture_time, 0.30, 1.35) if _gesture == &"inspect" else 0.0
 	_hold(_left_hand, left_open)
-	_hold(_right_hand, maxf(right_open, whirl * 0.45))
+	_hold(_right_hand, right_open)
 	_place_hand(_left_hand, _left_arm, holder * Vector3(0.0, LEFT_GRIP, 0.0), holder.basis.y, SHAFT_RADIUS,
 			Transform3D(Basis.from_euler(left_target_rot), left_target_pos), reach, left_shoulder, left_elbow)
 	_place_hand(_right_hand, _right_arm, holder * Vector3(0.0, right_grip, 0.0), holder.basis.y, SHAFT_RADIUS,
@@ -678,3 +718,34 @@ func _apply_pose(delta: float) -> void:
 			right_shoulder, right_elbow)
 	_left_hand.advance(delta, _idle_time)
 	_right_hand.advance(delta, _idle_time)
+
+
+func _pose_inspection(delta: float) -> void:
+	var time := _gesture_time
+	var weight := smoothstep(0.0, 0.18, time) * (1.0 - smoothstep(3.60, 4.0, time))
+	var usual_scythe := _weapon_assembly.transform
+	var at := usual_scythe * Vector3(0.0, RIGHT_GRIP, 0.0)
+	var shoulder := Vector3(0.48, -0.43, 0.24)
+	var hint := Vector3(0.95, -0.55, 0.0)
+	var elbow := (at + shoulder) * 0.5 + hint.normalized() * 0.22
+	var usual := _right_hand.grip_pose(at, usual_scythe.basis.y, elbow - at, SHAFT_RADIUS)
+	var loose := _wheeling(time)
+	var held := _lead_hand(_right_hand, _right_arm, usual, usual_scythe, _inspect_hand(time), _inspect_carry(time), weight,
+			1.0 - loose, Vector3(0.0, RIGHT_GRIP, 0.0), SHAFT_RADIUS, shoulder, hint)
+	var bend := PackedFloat32Array([0.93, 0.92, 0.98, 1.0, 1.03])
+	var eased := PackedFloat32Array([0.20, -0.05, -0.05, 0.0, 0.05])
+	for i in 5:
+		bend[i] = lerpf(bend[i], eased[i], loose)
+	_right_hand.set_goal(bend, loose * 0.4)
+	_weapon_assembly.transform = held
+	_shown[0] = held
+	_scythe.rotation = Vector3(0.0, deg_to_rad(_inspect_yaw(time)), 0.0)
+	_scythe.scale = Vector3.ONE * SCYTHE_SCALE
+	var off := smoothstep(0.12, 0.30, time) * (1.0 - smoothstep(3.42, 3.70, time))
+	_hold(_left_hand, minf(off * 3.0, 1.0))
+	if time > 1.6 and time < 2.9:
+		_left_hand.set_goal(PackedFloat32Array([0.05, 0.02, 0.0, 0.02, 0.06]), 0.5)
+	_place_hand(_left_hand, _left_arm, held * Vector3(0.0, LEFT_GRIP, 0.0), held.basis.y, SHAFT_RADIUS,
+			_inspect_left(time, held * _scythe.transform), off, Vector3(-0.48, -0.45, 0.24) + Vector3(0.0, -0.18, 0.0) * _part(time, 1.5, LAID.x) * (1.0 - _part(time, LAID.y, 3.1)), Vector3(-0.85, -0.75, 0.10))
+	_right_hand.advance(delta, 0.0)
+	_left_hand.advance(delta, 0.0)

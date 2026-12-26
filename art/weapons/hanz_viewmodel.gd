@@ -9,6 +9,8 @@ const BLOW := 0.30
 const BLOW_END := 1.15
 ## A pause of this length starts again with the first cut.
 const CHAIN_SECONDS := 1.1
+## Where the right hand holds the grip.
+const RIGHT_HOLD := -0.004
 ## Radians per second.
 const WRIST_SPEED := 32.0
 
@@ -175,9 +177,18 @@ func _pose_hands(delta: float, spin: Vector2, _freedom: float) -> void:
 	_parry_time += delta
 	_since_cut += delta
 	var grip := _right_root.transform * _right_dagger.transform
+	var alone := _alone(_gesture_time) if _gesture == &"inspect" else 0.0
 	_hold(_right_hand, smoothstep(0.1, 0.9, absf(wrapf(spin.y, -PI, PI))))
-	_place_hand(_right_hand, _right_arm, grip * Vector3(0.0, 0.025, 0.0), grip.basis.y, 0.021, Transform3D.IDENTITY, 0.0,
-			Vector3(0.48, -0.44, 0.26), Vector3(0.78, -1.0, 0.0))
+	if alone > 0.0:
+		var hold := Vector3(0.0, RIGHT_HOLD, 0.0)
+		var elbow := (grip * hold + _shoulder(1.0)) * 0.5 + _elbow_hint(1.0).normalized() * 0.22
+		grip = _lead_hand(_right_hand, _right_arm, _right_hand.grip_pose(grip * hold, grip.basis.y.normalized(), elbow - grip * hold, 0.021), grip,
+				_one_handed(1.0, _gesture_time), HandAct.in_fist(1.0, 1.0, 0.021, hold), alone, 1.0, hold, 0.021, _shoulder(1.0), _elbow_hint(1.0))
+		_right_root.transform = grip * _right_dagger.transform.affine_inverse()
+		_shown[1] = _right_root.transform
+	else:
+		_place_hand(_right_hand, _right_arm, grip * Vector3(0.0, RIGHT_HOLD, 0.0), grip.basis.y, 0.021, Transform3D.IDENTITY, 0.0,
+				_shoulder(1.0), _elbow_hint(1.0))
 	_right_hand.advance(delta, _idle_time)
 	# The left hand holds the scabbard or helps on the grip.
 	# An interrupted movement does not tear it away.
@@ -188,7 +199,7 @@ func _pose_hands(delta: float, spin: Vector2, _freedom: float) -> void:
 	_scabbard.visible = holding > 0.01
 	if _scabbard.visible:
 		_scabbard.transform = _scabbard_place(holding)
-		var mouth := _scabbard.transform * Vector3(0.0, 0.20, 0.02)
+		var mouth := _scabbard.transform * Vector3(0.0, 0.20, 0.0)
 		var way := -_scabbard.basis.y.normalized()
 		var taken := smoothstep(0.0, 0.75, holding)
 		at = at.lerp(mouth, taken) + Vector3(-0.03, -0.05, 0.05) * sin(PI * taken)
@@ -198,13 +209,19 @@ func _pose_hands(delta: float, spin: Vector2, _freedom: float) -> void:
 	_hold(_left_hand, 0.5 * sin(PI * clampf(holding, 0.0, 1.0)))
 	var before := _left_hand.basis.orthonormalized().get_rotation_quaternion()
 	var sending := _sending()
-	if sending > 0.0:
+	var free := _sending_hand() if sending > 0.0 else Transform3D.IDENTITY
+	if alone > 0.0 or _gesture == &"inspect" and _gesture_time < 2.0:
+		# Lets go of the grip and goes straight to the scabbard afterwards.
+		sending = smoothstep(0.08, 0.26, _gesture_time) * (1.0 - smoothstep(1.74, 2.0, _gesture_time))
+		free = _one_handed(-1.0, _gesture_time)
+		_hold(_left_hand, minf(sending * 2.0, 0.8))
+	elif sending > 0.0:
 		var shut := smoothstep(0.76, 0.84, _gesture_time)
 		var open := PackedFloat32Array([0.0, 0.02, -0.04, 0.03, 0.10])
 		for i in 5:
 			open[i] = lerpf(lerpf(0.95, open[i], smoothstep(0.0, 0.7, sending)), 1.0, shut)
 		_left_hand.set_goal(open, 0.9 * (1.0 - shut))
-	_place_hand(_left_hand, _left_arm, at, along.normalized(), lerpf(0.021, 0.027, holding), _sending_hand() if sending > 0.0 else Transform3D.IDENTITY, sending,
+	_place_hand(_left_hand, _left_arm, at, along.normalized(), lerpf(0.021, 0.045, holding), free, sending,
 			Vector3(-0.40, -0.46, 0.20), Vector3(-0.9, -0.9, 0.0))
 	# Between grip and scabbard the fist turns over; a wrist only does that so fast.
 	var after := _left_hand.basis.orthonormalized().get_rotation_quaternion()
@@ -224,7 +241,7 @@ func _scabbard_hold() -> float:
 		&"iai":
 			return smoothstep(0.0, 0.05, time) * (1.0 - smoothstep(0.20, 0.42, time))
 		&"inspect":
-			return smoothstep(1.75, 2.15, time) * (1.0 - smoothstep(3.75, 4.25, time))
+			return smoothstep(1.62, 2.0, time) * (1.0 - smoothstep(3.75, 4.25, time))
 	if _attack_active and _attack_heavy:
 		return smoothstep(0.02, 0.12, _attack_time) * (1.0 - smoothstep(0.42, 0.80, _attack_time))
 	return 0.0
@@ -426,9 +443,8 @@ func _get_inspect_duration() -> float:
 func _inspect_hands(time: float) -> Array[Vector3]:
 	var right := sword_pose([
 		_rest_key(0.0),
-		[0.50, Vector3(0.28, -0.24, -0.47), Vector3(-0.74, 0.66, -0.22), Vector3(-0.55, -0.70, -0.3), HOLD],
-		[1.15, Vector3(0.27, -0.22, -0.48), Vector3(-0.78, 0.60, -0.24), Vector3(-0.35, -0.55, 0.75), HOLD],
-		[1.50, Vector3(0.38, -0.12, -0.43), Vector3(0.22, 0.95, 0.12), Vector3(0.1, 0.0, -1.0), HOLD],
+		# Until here the right hand leads the blade by itself, see `_one_handed`.
+		_rest_key(1.48),
 		[1.66, Vector3(0.42, -0.31, -0.47), Vector3(0.58, -0.20, -0.80), Vector3(0.0, -1.0, 0.1), HOLD],
 		[1.86, Vector3(0.42, -0.31, -0.47), Vector3(0.56, -0.16, -0.82), Vector3(0.0, -1.0, 0.1), HOLD],
 		_drawn_key(2.32, SHOWN, 0.55) + [HOLD],
@@ -442,6 +458,36 @@ func _inspect_hands(time: float) -> Array[Vector3]:
 	], time, _held)
 	right = _guided(time, right)
 	return [REST_POS * Vector3(-1.0, 1.0, 1.0), REST_ROT * Vector3(1.0, -1.0, -1.0), right[0], right[1]]
+
+
+## 0 to 1: the right hand carries the blade alone.
+func _alone(time: float) -> float:
+	return smoothstep(0.08, 0.30, time) * (1.0 - smoothstep(1.50, 1.68, time))
+
+
+## One slow turn of the wrist: the blade falls over to the right, wheels across the picture until its flat catches
+## the light on the left, and comes up before the face.
+func _one_handed(side: float, time: float) -> Transform3D:
+	if side < 0.0:
+		return _act(side, [
+			[0.0, Vector3(0.10, -0.46, -0.42), Vector3(0.0, 0.0, 60.0), HOLD],
+			[0.36, Vector3(0.40, -0.48, -0.32), Vector3(-14.0, 0.0, 50.0), HOLD],
+			[1.00, Vector3(0.42, -0.44, -0.34), Vector3(6.0, 0.0, 40.0)],
+			[1.70, Vector3(0.36, -0.46, -0.36), Vector3(-6.0, 0.0, 60.0), HOLD],
+			[4.7, Vector3(0.10, -0.46, -0.42), Vector3(0.0, 0.0, 60.0), HOLD],
+		], time)
+	return _act(side, [
+		[0.0, Vector3(0.36, -0.36, -0.40), Vector3(0.0, 0.0, 76.0), HOLD],
+		[0.30, Vector3(0.36, -0.38, -0.46), Vector3(-8.0, -24.0, 128.0)],
+		[0.50, Vector3(0.39, -0.27, -0.52), Vector3(6.0, -26.0, 164.0), HOLD],
+		[0.76, Vector3(0.30, -0.15, -0.56), Vector3(10.0, -18.0, 88.0)],
+		[0.94, Vector3(0.18, -0.16, -0.54), Vector3(2.0, -16.0, 14.0)],
+		[1.06, Vector3(0.15, -0.20, -0.51), Vector3(-10.0, -12.0, -8.0), HOLD],
+		[1.24, Vector3(0.14, -0.19, -0.51), Vector3(-16.0, -6.0, 6.0), HOLD],
+		[1.46, Vector3(0.32, -0.15, -0.51), Vector3(14.0, -4.0, 80.0)],
+		[1.62, Vector3(0.40, -0.26, -0.49), Vector3(-4.0, -30.0, 90.0)],
+		[4.7, Vector3(0.36, -0.36, -0.40), Vector3(0.0, 0.0, 76.0), HOLD],
+	], time, 0.03)
 
 
 func _inspect_spin(_time: float) -> Vector2:

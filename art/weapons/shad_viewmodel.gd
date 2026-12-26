@@ -5,8 +5,139 @@ var _glow: ShaderMaterial
 var _burning := false
 
 
-func _leads() -> bool:
+func _grip() -> Vector3:
+	return Vector3(0.0, -0.046, 0.0)
+
+
+func _twirls() -> bool:
 	return false
+
+
+#region Inspection
+
+const TOSSED := Vector2(0.36, 0.74)
+const TURNED_BACK := Vector2(1.96, 2.34)
+const CROSSED := 2.72
+const PARTED := 3.10
+
+
+func _get_inspect_duration() -> float:
+	return 4.0
+
+
+## Flicks the right blade over, catches it backwards and hides behind it, tears it aside, flicks it back and
+## drags both edges along each other.
+func _inspect_hand(side: float, time: float) -> Transform3D:
+	var pose: Transform3D
+	if side < 0.0:
+		pose = _act(side, [
+			[0.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+			[0.40, Vector3(0.56, -0.80, -0.24), Vector3(-20.0, -20.0, 60.0), HOLD],
+			[2.20, Vector3(0.56, -0.80, -0.24), Vector3(-20.0, -20.0, 60.0), HOLD],
+			[2.52, Vector3(0.24, -0.32, -0.50), Vector3(8.0, -26.0, 82.0)],
+			[CROSSED, Vector3(0.15, -0.25, -0.54), Vector3(0.0, -16.0, 58.0), HOLD],
+			[PARTED - 0.06, Vector3(0.21, -0.31, -0.48), Vector3(-6.0, -14.0, 50.0)],
+			[PARTED + 0.10, Vector3(0.52, -0.18, -0.46), Vector3(34.0, -14.0, 78.0)],
+			[3.34, Vector3(0.50, -0.22, -0.44), Vector3(28.0, -10.0, 78.0), HOLD],
+			[4.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+		], time)
+	else:
+		pose = _act(side, [
+			[0.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+			[0.20, Vector3(0.34, -0.39, -0.42), Vector3(-32.0, -22.0, 62.0), HOLD],
+			[TOSSED.x, Vector3(0.28, -0.24, -0.52), Vector3(28.0, 14.0, 88.0)],
+			[0.50, Vector3(0.27, -0.18, -0.55), Vector3(40.0, 4.0, 104.0)],
+			[TOSSED.y, Vector3(0.25, -0.20, -0.53), Vector3(10.0, -6.0, 104.0)],
+			[0.86, Vector3(0.21, -0.31, -0.48), Vector3(-30.0, -10.0, 78.0)],
+			# The edge in front of the eyes, the back of the hand ahead.
+			[1.12, Vector3(0.11, -0.03, -0.50), Vector3(-8.0, 6.0, 104.0)],
+			[1.28, Vector3(0.09, -0.02, -0.50), Vector3(-14.0, 14.0, 88.0)],
+			[1.46, Vector3(0.02, -0.03, -0.46), Vector3(-34.0, 18.0, 80.0), HOLD],
+			[1.57, Vector3(0.40, -0.08, -0.54), Vector3(30.0, 6.0, 66.0)],
+			[1.70, Vector3(0.52, -0.08, -0.42), Vector3(50.0, 10.0, 62.0), HOLD],
+			[1.86, Vector3(0.36, -0.34, -0.44), Vector3(-30.0, -10.0, 88.0)],
+			[TURNED_BACK.x, Vector3(0.29, -0.24, -0.51), Vector3(20.0, 6.0, 100.0)],
+			[2.12, Vector3(0.28, -0.17, -0.54), Vector3(38.0, 2.0, 110.0)],
+			[TURNED_BACK.y, Vector3(0.28, -0.22, -0.51), Vector3(6.0, -4.0, 98.0)],
+			[2.44, Vector3(0.27, -0.30, -0.48), Vector3(-22.0, -8.0, 80.0)],
+			[CROSSED, Vector3(0.14, -0.21, -0.58), Vector3(4.0, -16.0, 60.0), HOLD],
+			[PARTED - 0.06, Vector3(0.20, -0.28, -0.52), Vector3(-4.0, -14.0, 52.0)],
+			[PARTED + 0.08, Vector3(0.54, -0.14, -0.48), Vector3(40.0, -12.0, 74.0)],
+			[3.32, Vector3(0.51, -0.19, -0.45), Vector3(32.0, -10.0, 76.0), HOLD],
+			[4.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+		], time)
+	# Steel on steel.
+	var grind := smoothstep(CROSSED, CROSSED + 0.08, time) * (1.0 - smoothstep(PARTED - 0.05, PARTED, time))
+	pose.origin += Vector3(sin(time * 83.0 + side), cos(time * 71.0), 0.0) * 0.004 * grind
+	return pose
+
+
+func _inspect_dagger(side: float, time: float, hand: Transform3D) -> Transform3D:
+	var fist := HandAct.in_fist(side, 1.0, GRIP_RADIUS, _grip())
+	if side < 0.0:
+		return hand * fist
+	var reverse := HandAct.in_fist(side, 1.0, GRIP_RADIUS, _grip(), 0.25, true)
+	var middle := Vector3(0.0, 0.16, 0.0)
+	if time > TOSSED.x and time < TOSSED.y:
+		return HandAct.thrown(_inspect_hand(side, TOSSED.x) * fist, _inspect_hand(side, TOSSED.y) * reverse, middle,
+				(time - TOSSED.x) / (TOSSED.y - TOSSED.x), Vector3(0.0, 0.17, -0.07), -1.0)
+	if time > TURNED_BACK.x and time < TURNED_BACK.y:
+		return HandAct.thrown(_inspect_hand(side, TURNED_BACK.x) * reverse, _inspect_hand(side, TURNED_BACK.y) * fist, middle,
+				(time - TURNED_BACK.x) / (TURNED_BACK.y - TURNED_BACK.x), Vector3(0.0, 0.19, -0.07), -1.0)
+	return hand * (reverse if time >= TOSSED.y and time <= TURNED_BACK.x else fist)
+
+
+func _inspect_fingers(side: float, time: float) -> PackedFloat32Array:
+	if side < 0.0:
+		return PackedFloat32Array(FIST)
+	return HandAct.fingers([
+		[0.0, FIST], [TOSSED.x - 0.04, FIST], [TOSSED.x + 0.03, SPREAD], [TOSSED.y - 0.07, OPEN], [TOSSED.y + 0.01, FIST],
+		[TURNED_BACK.x - 0.04, FIST], [TURNED_BACK.x + 0.03, SPREAD], [TURNED_BACK.y - 0.07, OPEN], [TURNED_BACK.y + 0.01, FIST], [4.0, FIST]], time)
+
+
+func _inspect_shut(side: float, time: float) -> float:
+	if side < 0.0:
+		return 1.0
+	var out := 0.0
+	for flight: Vector2 in [TOSSED, TURNED_BACK]:
+		out = maxf(out, smoothstep(flight.x - 0.02, flight.x + 0.01, time) * (1.0 - smoothstep(flight.y - 0.02, flight.y + 0.02, time)))
+	return 1.0 - out
+
+#endregion
+
+
+## Hooks: up out of the hip, from outside around the guard, and down over it with the wrist snapping last.
+func _cut_hand(side: float, time: float) -> Transform3D:
+	var rest: Array = [QUICK_DURATION, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD]
+	var from: Array = [0.0, Vector3(0.40, -0.34, -0.34), Vector3(14.0, 0.0, 70.0), HOLD]
+	var keys: Array
+	match _cut / 2 % 3:
+		0:
+			keys = [from,
+				[0.032, Vector3(0.48, -0.42, -0.26), Vector3(-20.0, -24.0, 120.0)],
+				[QUICK_IMPACT, Vector3(0.22, -0.20, -0.60), Vector3(4.0, -6.0, 136.0)],
+				[0.115, Vector3(-0.10, 0.02, -0.52), Vector3(-26.0, 22.0, 150.0)],
+				[0.17, Vector3(-0.17, 0.05, -0.44), Vector3(-36.0, 28.0, 152.0), HOLD],
+				[0.27, Vector3(-0.08, -0.10, -0.44), Vector3(-24.0, 14.0, 130.0)], rest]
+		1:
+			keys = [from,
+				[0.032, Vector3(0.58, -0.14, -0.28), Vector3(46.0, 0.0, 96.0)],
+				[QUICK_IMPACT, Vector3(0.24, -0.15, -0.60), Vector3(0.0, -6.0, 106.0)],
+				[0.115, Vector3(-0.14, -0.24, -0.50), Vector3(-46.0, 4.0, 112.0)],
+				[0.17, Vector3(-0.20, -0.28, -0.42), Vector3(-54.0, 8.0, 112.0), HOLD],
+				[0.27, Vector3(-0.12, -0.31, -0.42), Vector3(-40.0, 0.0, 100.0)], rest]
+		_:
+			keys = [from,
+				[0.032, Vector3(0.10, 0.02, -0.34), Vector3(-6.0, 28.0, 48.0)],
+				[QUICK_IMPACT, Vector3(0.22, -0.12, -0.62), Vector3(8.0, -4.0, 52.0)],
+				[0.115, Vector3(0.46, -0.32, -0.50), Vector3(30.0, -30.0, 66.0)],
+				[0.17, Vector3(0.52, -0.38, -0.42), Vector3(34.0, -36.0, 72.0), HOLD],
+				[0.27, Vector3(0.48, -0.38, -0.40), Vector3(26.0, -20.0, 72.0)], rest]
+	if _connected:
+		# The hook catches and is ripped back.
+		keys = keys.slice(0, 3) + [[0.105, (keys[2][1] as Vector3) + Vector3(-0.02, -0.01, -0.03), (keys[2][2] as Vector3) + Vector3(-10.0, 0.0, 6.0), HOLD],
+			[0.20, Vector3(0.40, -0.24, -0.26), Vector3(20.0, 16.0, 96.0), HOLD], rest]
+	return _act(side, keys, time, 0.012)
 
 
 func set_crow(_on: bool) -> void:
@@ -100,48 +231,9 @@ func _blade_edges_for_hand(hand_xf: Transform3D) -> PackedVector3Array:
 	return PackedVector3Array([blade * Vector3(0.0, ShadWeapon.TIP, -0.06), blade * Vector3(0.0, 0.18, 0.0)])
 
 
-func _get_inspect_duration() -> float:
-	return 3.6
-
-
-## Holds one blade before the hood, drags the other along its whole edge, and lets both whirl away.
-func _inspect_hands(time: float) -> Array[Vector3]:
-	return act_pair([
-		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.12, Vector3(0.37, -0.34, -0.42), Vector3(0.08, 0.20, 0.15), HOLD],
-		[0.48, Vector3(0.12, -0.24, -0.46), Vector3(0.62, 0.20, 0.60)],
-		[0.85, Vector3(0.10, -0.23, -0.45), Vector3(0.66, 0.10, 0.86)],
-		[1.20, Vector3(0.10, -0.22, -0.46), Vector3(0.62, 0.06, 0.80)],
-		[1.70, Vector3(0.13, -0.24, -0.45), Vector3(0.60, 0.08, 0.92), HOLD],
-		[1.86, Vector3(0.50, -0.20, -0.42), Vector3(0.36, -0.55, -0.72)],
-		[2.15, Vector3(0.44, -0.27, -0.43), Vector3(0.20, -0.25, -0.35)],
-		[2.75, Vector3(0.39, -0.24, -0.45), Vector3(0.28, 0.05, 0.05)],
-		[3.02, Vector3(0.34, -0.31, -0.44), Vector3(0.14, 0.26, 0.26)],
-		[3.6, REST_POS, REST_ROT, HOLD],
-	], [
-		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.42, Vector3(0.40, -0.33, -0.42), Vector3(0.12, 0.10, 0.10)],
-		[0.72, Vector3(0.36, -0.30, -0.42), Vector3(0.15, 0.20, 0.20), HOLD],
-		[1.00, Vector3(0.06, -0.12, -0.50), Vector3(0.52, 0.10, 0.92)],
-		[1.35, Vector3(0.13, -0.20, -0.48), Vector3(0.55, 0.08, 0.92)],
-		[1.72, Vector3(0.22, -0.30, -0.45), Vector3(0.60, 0.05, 0.96), HOLD],
-		[1.94, Vector3(0.50, -0.24, -0.42), Vector3(0.30, -0.50, -0.68)],
-		[2.26, Vector3(0.43, -0.26, -0.43), Vector3(0.22, -0.25, -0.32)],
-		[2.88, Vector3(0.38, -0.25, -0.45), Vector3(0.28, 0.05, 0.05)],
-		[3.14, Vector3(0.34, -0.31, -0.44), Vector3(0.14, 0.26, 0.26)],
-		[3.6, REST_POS, REST_ROT, HOLD],
-	], time)
-
-
-func _inspect_spin(time: float) -> Vector2:
-	var right := 1.0 - pow(1.0 - clampf((time - 1.88) / 0.95, 0.0, 1.0), 2.0)
-	var left := 1.0 - pow(1.0 - clampf((time - 1.98) / 0.95, 0.0, 1.0), 2.0)
-	return Vector2(left, right) * TAU * 3.0
-
-
 func _regrips(side: float) -> Array:
 	if _gesture == &"inspect":
-		return [1.05, 2.98] if side > 0.0 else [0.55, 3.10]
+		return []
 	return super(side)
 
 

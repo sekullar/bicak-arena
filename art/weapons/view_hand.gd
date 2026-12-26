@@ -22,6 +22,9 @@ var from_freedom := 0.0
 ## The weapon in the space of this hand, now and when the last motion began.
 var carried := Transform3D.IDENTITY
 var from_carried := Transform3D.IDENTITY
+## Where the hand and its weapon turned to in the last frame of a change, see `towards`.
+var _turned_to: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _turning: Array[bool] = [false, false]
 var freedom := 0.0
 var _joints: Array = []
 var _thumb: Array[Node3D] = []
@@ -287,3 +290,21 @@ func grip_pose(at: Vector3, along: Vector3, to_elbow: Vector3, radius: float) ->
 
 func wrist() -> Vector3:
 	return transform * WRIST
+
+
+## A new change begins: `towards` may choose its way again.
+func start_turning() -> void:
+	_turning = [false, false]
+
+
+## Between two poses while the second one moves. The way round is chosen once: a goal that comes past the opposite
+## side would otherwise flip the wrist in one frame. `which`: 0 the hand, 1 its weapon.
+func towards(which: int, from: Transform3D, to: Transform3D, weight: float) -> Transform3D:
+	var start := from.basis.get_rotation_quaternion()
+	var goal := to.basis.get_rotation_quaternion()
+	if goal.dot(_turned_to[which] if _turning[which] else start) < 0.0:
+		goal = -goal
+	_turned_to[which] = goal
+	_turning[which] = true
+	var size := from.basis.get_scale().lerp(to.basis.get_scale(), weight)
+	return Transform3D(Basis(start.slerpni(goal, weight)).scaled_local(size), from.origin.lerp(to.origin, weight))

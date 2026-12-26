@@ -11,11 +11,16 @@ var _twist_at := ""
 
 
 func _ready() -> void:
+	# After `--`: names of characters, to check only those.
+	var wanted := OS.get_cmdline_user_args()
 	for stats: CharacterStats in Match.CHARACTERS:
-		_check(stats)
-	_check_scabbard()
-	_check_dragon()
-	_check_ring()
+		if wanted.is_empty() or wanted.has(stats.display_name.to_lower()):
+			_check(stats)
+	if wanted.is_empty() or wanted.has("hanz"):
+		_check_scabbard()
+		_check_dragon()
+	if wanted.is_empty() or wanted.has("foxi"):
+		_check_ring()
 	print("motion tests %s" % ("FAILED" if _failed else "passed"))
 	get_tree().quit(1 if _failed else 0)
 

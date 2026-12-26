@@ -161,83 +161,115 @@ func _balance_pose(side: float, time: float) -> Array[Vector3]:
 	return pose
 
 
-## Looks at one edge, tosses that knife high, passes the other one across underneath, catches both and lets them
-## spin flat above the palms.
-func _inspect_hand(side: float) -> Array[Vector3]:
-	var rest := [Vector3(0.34, -0.27, -0.45), Vector3(0.14, 0.34, 0.28)]
-	var pose: Array[Vector3]
-	if side > 0.0:
-		pose = act_keys([
-			[0.0, rest[0], rest[1], HOLD],
-			[0.12, Vector3(0.38, -0.33, -0.41), Vector3(0.02, 0.10, 0.02), HOLD],
-			[0.46, Vector3(0.15, -0.17, -0.45), Vector3(0.52, 0.42, 1.00)],
-			[0.72, Vector3(0.14, -0.16, -0.44), Vector3(0.58, 0.62, 0.55)],
-			[0.98, Vector3(0.17, -0.17, -0.44), Vector3(0.60, 0.55, -0.35), HOLD],
-			[1.16, Vector3(0.24, -0.33, -0.46), Vector3(0.02, 0.08, 0.02), HOLD],
-			[1.28, Vector3(0.23, -0.13, -0.48), Vector3(0.52, 0.06, 0.05)],
-			[1.42, Vector3(0.22, -0.18, -0.47), Vector3(0.30, 0.14, 0.12)],
-			[1.62, Vector3(0.19, -0.19, -0.48), Vector3(0.16, 0.26, 0.30)],
-			[1.74, Vector3(0.28, -0.24, -0.44), Vector3(0.10, -0.06, -0.10)],
-			[2.02, Vector3(0.25, -0.19, -0.47), Vector3(0.30, 0.16, 0.12)],
-			[2.75, Vector3(0.23, -0.17, -0.47), Vector3(0.34, 0.20, 0.14)],
-			[3.02, Vector3(0.27, -0.26, -0.45), Vector3(0.10, 0.28, 0.30), HOLD],
-			[3.7, rest[0], rest[1], HOLD],
-		], _gesture_time)
-	else:
-		pose = act_keys([
-			[0.0, rest[0], rest[1], HOLD],
-			[0.40, Vector3(0.38, -0.32, -0.42), Vector3(0.10, 0.22, 0.12)],
-			[0.95, Vector3(0.37, -0.31, -0.42), Vector3(0.12, 0.26, 0.16), HOLD],
-			[1.32, Vector3(0.40, -0.31, -0.42), Vector3(0.10, -0.12, -0.20), HOLD],
-			[1.44, Vector3(0.24, -0.21, -0.49), Vector3(0.24, 0.40, 0.40)],
-			[1.60, Vector3(0.21, -0.16, -0.49), Vector3(0.42, 0.10, 0.05)],
-			[1.82, Vector3(0.21, -0.15, -0.49), Vector3(0.44, 0.06, 0.05)],
-			[1.94, Vector3(0.23, -0.31, -0.46), Vector3(0.02, 0.10, 0.10)],
-			[2.16, Vector3(0.25, -0.19, -0.47), Vector3(0.32, 0.16, 0.12)],
-			[2.85, Vector3(0.24, -0.18, -0.47), Vector3(0.34, 0.20, 0.14)],
-			[3.12, Vector3(0.28, -0.27, -0.45), Vector3(0.10, 0.28, 0.30), HOLD],
-			[3.7, rest[0], rest[1], HOLD],
-		], _gesture_time)
-	pose[0].x *= side
-	pose[1].y *= side
-	pose[1].z *= side
-	return pose
-
-
+## The knives point along -Z; `HandAct` wants the blade along +Y and its edge to -Z.
+const FORWARD := Basis(Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, -1.0), Vector3(-1.0, 0.0, 0.0))
+const GRIP := Vector3(0.0, -0.096, 0.0)
+const GRIP_RADIUS := 0.0175
+const RING := Vector3(0.0, -0.164, 0.0)
+const FIST: Array = [0.93, 0.92, 0.98, 1.0, 1.03]
+const OPEN: Array = [0.12, 0.10, 0.16, 0.24, 0.34]
+const SPREAD: Array = [0.0, 0.05, 0.04, 0.08, 0.14]
 ## Flight of the knife that leaves the right hand and of the one that leaves the left hand.
-const TOSS := Vector2(1.27, 1.86)
-const PASS := Vector2(1.42, 1.66)
+const TOSS := Vector2(1.27, 1.88)
+const PASS := Vector2(1.44, 1.68)
+## When the rings run around the fingers: first the right one alone, then both.
+const SOLO := Vector2(0.24, 0.94)
+const DUET := Vector2(2.08, 2.92)
 
 
-## Each knife ends in the other palm; they look alike, so both are back home when the second one is caught.
-func _juggle_knives() -> void:
-	var time := _gesture_time
-	var weight := _gesture_weight(0.3, 0.3)
-	var right := _right_root.transform * _right_blade.transform
-	var left := _left_root.transform * _left_blade.transform
-	for side: float in [-1.0, 1.0]:
-		var blade := _left_blade if side < 0.0 else _right_blade
-		var root := _left_root if side < 0.0 else _right_root
-		var from := left if side < 0.0 else right
-		var to := right if side < 0.0 else left
-		var span := PASS if side < 0.0 else TOSS
-		var way := clampf((time - span.x) / (span.y - span.x), 0.0, 1.0)
-		if way > 0.0 and time < TOSS.y:
-			var flight := from.interpolate_with(to, way)
-			var arc := _toss(way, 0.0, 1.0)
-			if side > 0.0:
-				flight.origin += Vector3(0.0, 0.44, 0.02) * arc
-				flight.basis = flight.basis * Basis(Vector3.RIGHT, -TAU * 2.0 * way)
-			else:
-				# Low and flat, turning like a disc.
-				flight.origin += Vector3(0.0, 0.05, -0.06) * arc
-				flight.basis = flight.basis * Basis(Vector3.UP, TAU * way)
-			blade.transform = root.transform.affine_inverse() * flight
-		else:
-			# A flat spin above the palm, slowing down.
-			var spin := 1.0 - pow(1.0 - clampf((time - (2.02 if side > 0.0 else 2.16)) / 0.85, 0.0, 1.0), 2.2)
-			blade.transform = blade.transform * Transform3D(Basis(Vector3.UP, side * TAU * 3.0 * spin),
-					Vector3(0.0, 0.05 * weight * _toss(spin, 0.0, 1.0), 0.0))
+func _shoulder(side: float) -> Vector3:
+	return Vector3(0.44 * side, -0.40, 0.24)
+
+
+func _elbow_hint(side: float) -> Vector3:
+	return Vector3(0.7 * side, -1.0, 0.0)
+
+
+func _act(side: float, keys: Array, time: float, drag := 0.022) -> Transform3D:
+	return HandAct.hand(keys, time, side, 1.0, _right_arm if side > 0.0 else _left_arm, _shoulder(side), _elbow_hint(side), drag)
+
+
+## Whirls one knife on its ring, throws it high, passes the other one across underneath, catches both and whirls
+## them like two rotors.
+func _inspect_hand(side: float, time: float) -> Transform3D:
+	if side < 0.0:
+		return _act(side, [
+			[0.0, Vector3(0.36, -0.33, -0.36), Vector3(0.0, -24.0, 60.0), HOLD],
+			[0.40, Vector3(0.46, -0.48, -0.30), Vector3(-12.0, -20.0, 46.0), HOLD],
+			[0.96, Vector3(0.44, -0.46, -0.32), Vector3(-8.0, -20.0, 50.0), HOLD],
+			[1.28, Vector3(0.32, -0.35, -0.46), Vector3(-30.0, -20.0, 80.0), HOLD],
+			[PASS.x, Vector3(0.22, -0.24, -0.54), Vector3(18.0, 6.0, 90.0)],
+			[1.58, Vector3(0.22, -0.17, -0.55), Vector3(36.0, 2.0, 140.0)],
+			[1.76, Vector3(0.24, -0.18, -0.54), Vector3(26.0, 0.0, 146.0)],
+			[TOSS.y, Vector3(0.24, -0.23, -0.52), Vector3(8.0, -6.0, 112.0)],
+			[1.98, Vector3(0.28, -0.34, -0.46), Vector3(-30.0, -14.0, 84.0)],
+			[2.20, Vector3(0.27, -0.22, -0.52), Vector3(16.0, -8.0, 90.0)],
+			[2.42, Vector3(0.26, -0.20, -0.55), Vector3(-6.0, -32.0, 94.0)],
+			[2.66, Vector3(0.29, -0.23, -0.54), Vector3(12.0, -26.0, 100.0)],
+			[2.90, Vector3(0.33, -0.23, -0.51), Vector3(-2.0, -22.0, 94.0)],
+			[3.06, Vector3(0.36, -0.32, -0.44), Vector3(-20.0, -20.0, 74.0)],
+			[3.28, Vector3(0.38, -0.31, -0.38), Vector3(8.0, -20.0, 62.0)],
+			[3.7, Vector3(0.36, -0.33, -0.36), Vector3(0.0, -24.0, 60.0), HOLD],
+		], time)
+	return _act(side, [
+		[0.0, Vector3(0.36, -0.33, -0.36), Vector3(0.0, -24.0, 60.0), HOLD],
+		[0.14, Vector3(0.36, -0.37, -0.40), Vector3(-26.0, -26.0, 56.0), HOLD],
+		[0.30, Vector3(0.28, -0.23, -0.51), Vector3(18.0, 0.0, 86.0)],
+		[0.48, Vector3(0.24, -0.19, -0.55), Vector3(4.0, -30.0, 94.0)],
+		[0.68, Vector3(0.21, -0.22, -0.56), Vector3(-12.0, -34.0, 106.0)],
+		[0.88, Vector3(0.24, -0.20, -0.55), Vector3(14.0, -20.0, 108.0)],
+		[SOLO.y, Vector3(0.25, -0.22, -0.53), Vector3(6.0, -12.0, 104.0)],
+		[1.12, Vector3(0.25, -0.36, -0.46), Vector3(-34.0, -18.0, 106.0), HOLD],
+		[TOSS.x, Vector3(0.23, -0.18, -0.53), Vector3(28.0, 6.0, 126.0)],
+		[1.38, Vector3(0.22, -0.13, -0.55), Vector3(40.0, 2.0, 144.0)],
+		[1.56, Vector3(0.20, -0.20, -0.53), Vector3(16.0, 0.0, 134.0)],
+		[PASS.y, Vector3(0.20, -0.22, -0.53), Vector3(4.0, -4.0, 112.0)],
+		[1.78, Vector3(0.29, -0.29, -0.48), Vector3(-26.0, -12.0, 82.0)],
+		[2.04, Vector3(0.28, -0.24, -0.51), Vector3(16.0, -4.0, 88.0)],
+		[2.28, Vector3(0.26, -0.20, -0.55), Vector3(-6.0, -32.0, 94.0)],
+		[2.54, Vector3(0.28, -0.23, -0.54), Vector3(12.0, -26.0, 100.0)],
+		[2.80, Vector3(0.32, -0.22, -0.52), Vector3(-2.0, -22.0, 94.0)],
+		[2.94, Vector3(0.35, -0.31, -0.45), Vector3(-20.0, -20.0, 74.0)],
+		[3.16, Vector3(0.38, -0.31, -0.38), Vector3(8.0, -20.0, 62.0)],
+		[3.7, Vector3(0.36, -0.33, -0.36), Vector3(0.0, -24.0, 60.0), HOLD],
+	], time)
+
+
+func _fist(side: float) -> Transform3D:
+	return HandAct.in_fist(side, 1.0, GRIP_RADIUS, GRIP)
+
+
+## 0 to 1: how much the knife of a hand hangs on its ring.
+func _ringed(side: float, time: float) -> float:
+	var later := 0.10 if side < 0.0 else 0.0
+	var both := smoothstep(DUET.x + later, DUET.x + later + 0.10, time) * (1.0 - smoothstep(DUET.y + later - 0.07, DUET.y + later + 0.01, time))
+	if side < 0.0:
+		return both
+	return maxf(both, smoothstep(SOLO.x, SOLO.x + 0.10, time) * (1.0 - smoothstep(SOLO.y - 0.07, SOLO.y + 0.01, time)))
+
+
+## The knife in the space of the hand that has one.
+func _inspect_carry(side: float, time: float) -> Transform3D:
+	var ringed := _ringed(side, time)
+	if ringed <= 0.0:
+		return _fist(side)
+	var span := SOLO if time < 1.2 else DUET + Vector2.ONE * (0.10 if side < 0.0 else 0.0)
+	var turned := TAU * 3.0 * HandAct.value([[span.x + 0.03, 0.0, HOLD], [span.y, 1.0, HOLD]], time)
+	return _fist(side).interpolate_with(HandAct.on_ring(side, 1.0, RING, turned), ringed)
+
+
+## A knife during the inspection. Each ends in the other hand; they look alike, so both are back home when the
+## second one is caught.
+func _inspect_knife(side: float, time: float) -> Transform3D:
+	if side > 0.0 and time > TOSS.x and time < TOSS.y:
+		return HandAct.thrown(_inspect_hand(1.0, TOSS.x) * _fist(1.0), _inspect_hand(-1.0, TOSS.y) * _fist(-1.0), Vector3.ZERO,
+				(time - TOSS.x) / (TOSS.y - TOSS.x), Vector3(0.0, 0.34, -0.10), -2.0)
+	if side < 0.0 and time > PASS.x and time < TOSS.y:
+		if time > PASS.y:
+			return _inspect_hand(1.0, time) * _fist(1.0)
+		return HandAct.thrown(_inspect_hand(-1.0, PASS.x) * _fist(-1.0), _inspect_hand(1.0, PASS.y) * _fist(1.0), Vector3.ZERO,
+				(time - PASS.x) / (PASS.y - PASS.x), Vector3(0.0, 0.05, -0.08), -1.0)
+	return _inspect_hand(side, time) * _inspect_carry(side, time)
 
 
 ## Whether the palm waits for a knife at the moment.
@@ -248,8 +280,102 @@ func _empty_palm(side: float) -> float:
 	return _part(time, PASS.x - 0.03, PASS.x + 0.03) * (1.0 - _part(time, TOSS.y - 0.05, TOSS.y + 0.02))
 
 
-func _regrips(side: float) -> Array:
-	return ([0.62, 3.05] if side > 0.0 else [0.55, 3.15]) if _gesture == &"inspect" else []
+## Quick, loose cuts out of the elbow and the wrist: across, back over the shoulder, and up from below.
+func _cut_hand(side: float, time: float) -> Transform3D:
+	var rest: Array = [QUICK_DURATION, Vector3(0.36, -0.33, -0.36), Vector3(0.0, -24.0, 60.0), HOLD]
+	var from: Array = [0.0, Vector3(0.40, -0.28, -0.34), Vector3(20.0, -10.0, 66.0), HOLD]
+	var keys: Array
+	match _cut / 2 % 3:
+		0:
+			keys = [from,
+				[0.028, Vector3(0.54, -0.12, -0.30), Vector3(54.0, 0.0, 100.0)],
+				[QUICK_IMPACT, Vector3(0.20, -0.14, -0.60), Vector3(6.0, -10.0, 112.0)],
+				[0.105, Vector3(-0.18, -0.20, -0.53), Vector3(-38.0, -14.0, 126.0)],
+				[0.16, Vector3(-0.27, -0.24, -0.46), Vector3(-50.0, -14.0, 130.0), HOLD],
+				[0.26, Vector3(-0.20, -0.28, -0.44), Vector3(-38.0, -10.0, 112.0)], rest]
+		1:
+			keys = [from,
+				[0.028, Vector3(-0.08, -0.26, -0.42), Vector3(-44.0, 0.0, 30.0)],
+				[QUICK_IMPACT, Vector3(0.14, -0.16, -0.62), Vector3(8.0, -2.0, 34.0)],
+				[0.105, Vector3(0.46, -0.06, -0.51), Vector3(48.0, 4.0, 52.0)],
+				[0.16, Vector3(0.54, -0.03, -0.42), Vector3(58.0, 6.0, 62.0), HOLD],
+				[0.26, Vector3(0.50, -0.10, -0.40), Vector3(44.0, 0.0, 64.0)], rest]
+		_:
+			keys = [from,
+				[0.028, Vector3(0.46, -0.42, -0.28), Vector3(-10.0, -36.0, 130.0)],
+				[QUICK_IMPACT, Vector3(0.22, -0.20, -0.61), Vector3(0.0, -16.0, 140.0)],
+				[0.105, Vector3(-0.04, 0.02, -0.53), Vector3(-24.0, 16.0, 152.0)],
+				[0.16, Vector3(-0.10, 0.06, -0.45), Vector3(-32.0, 24.0, 154.0), HOLD],
+				[0.26, Vector3(-0.02, -0.08, -0.44), Vector3(-22.0, 6.0, 126.0)], rest]
+	if _connected:
+		keys = keys.slice(0, 3) + [[0.095, (keys[2][1] as Vector3) + Vector3(0.0, -0.01, -0.03), (keys[2][2] as Vector3) + Vector3(-8.0, 0.0, 6.0), HOLD],
+			[0.21, Vector3(0.42, -0.14, -0.32), Vector3(40.0, 0.0, 90.0), HOLD], rest]
+	return _act(side, keys, time, 0.012)
+
+
+const TWIRL := Vector2(0.42, 0.78)
+
+
+## Puts one hand and its knife; returns false while the hand follows the ordinary motion.
+func _pose_led(side: float, hand: ViewHand, root: Node3D, blade: Node3D, rest: Transform3D) -> bool:
+	var weight := 0.0
+	var led: Transform3D
+	var carried := _fist(side)
+	var knife := Transform3D.IDENTITY
+	var free := false
+	var ringed := 0.0
+	var fingers := PackedFloat32Array(FIST)
+	var time := _gesture_time
+	if _gesture == &"inspect":
+		led = _inspect_hand(side, time)
+		weight = smoothstep(0.0, 0.14, time) * (1.0 - smoothstep(3.36, 3.7, time))
+		carried = _inspect_carry(side, time)
+		ringed = _ringed(side, time)
+		knife = _inspect_knife(side, time)
+		free = time > (PASS.x if side < 0.0 else TOSS.x) and time < TOSS.y
+		ringed = maxf(ringed, _empty_palm(side))
+	elif _attack_active and not _attack_heavy and side == float(_attack_hand):
+		led = _cut_hand(side, _attack_time)
+		weight = 1.0 - smoothstep(QUICK_DURATION - 0.17, QUICK_DURATION, _attack_time)
+	elif _attack_active and _attack_heavy and not _connected and _attack_time > TWIRL.x:
+		# Both knives run once around their fingers on the way home.
+		time = _attack_time
+		led = _act(side, [
+			[TWIRL.x, Vector3(0.40, -0.30, -0.44), Vector3(0.0, -10.0, 80.0), HOLD],
+			[0.56, Vector3(0.36, -0.23, -0.50), Vector3(-8.0, -32.0, 94.0)],
+			[0.70, Vector3(0.35, -0.21, -0.48), Vector3(12.0, -18.0, 92.0)],
+			[TWIRL.y, Vector3(0.35, -0.30, -0.42), Vector3(-10.0, -20.0, 72.0)],
+			[HEAVY_DURATION, Vector3(0.36, -0.33, -0.36), Vector3(0.0, -24.0, 60.0), HOLD]], time)
+		weight = smoothstep(TWIRL.x, TWIRL.x + 0.10, time) * (1.0 - smoothstep(HEAVY_DURATION - 0.12, HEAVY_DURATION, time))
+		ringed = smoothstep(TWIRL.x + 0.02, TWIRL.x + 0.11, time) * (1.0 - smoothstep(TWIRL.y - 0.08, TWIRL.y, time))
+		var turned := HandAct.value([[TWIRL.x + 0.04, 0.0, HOLD], [0.58, 2.0], [TWIRL.y - 0.02, TAU]], time)
+		carried = carried.interpolate_with(HandAct.on_ring(side, 1.0, RING, turned), ringed)
+	elif not _coming_back(hand) or _gesture != &"":
+		return false
+	for i in 5:
+		fingers[i] = lerpf(FIST[i], SPREAD[i], ringed)
+	var usual_knife := _goals[0 if side < 0.0 else 1] * rest * Transform3D(FORWARD, Vector3.ZERO)
+	var at := usual_knife * GRIP
+	var elbow := (at + _shoulder(side)) * 0.5 + _elbow_hint(side).normalized() * 0.22
+	var usual := hand.grip_pose(at, usual_knife.basis.y.normalized(), elbow - at, GRIP_RADIUS)
+	var held := _lead_hand(hand, _left_arm if side < 0.0 else _right_arm, usual, usual_knife, led, carried, weight,
+			1.0 - smoothstep(0.0, 0.3, ringed), GRIP, GRIP_RADIUS, _shoulder(side), _elbow_hint(side))
+	hand.set_goal(fingers, ringed)
+	var back := Transform3D(FORWARD.inverse(), Vector3.ZERO)
+	root.transform = held * back * rest.affine_inverse()
+	_shown[0 if side < 0.0 else 1] = root.transform
+	blade.transform = root.transform.affine_inverse() * knife * back if free else rest
+	return true
+
+
+func cancel_gesture() -> void:
+	super()
+	# The hands may be turned over by then.
+	_settle_length = 0.26
+
+
+func _regrips(_side: float) -> Array:
+	return []
 
 
 ## Position and rotation of one hand during an ability.
@@ -257,8 +383,6 @@ func _gesture_hand(side: float) -> Array[Vector3]:
 	var pose: Array[Vector3] = [Vector3(0.34 * side, -0.27, -0.45), Vector3(0.14, 0.34 * side, 0.28 * side)]
 	var time := _gesture_time
 	match _gesture:
-		&"inspect":
-			pose = _inspect_hand(side)
 		&"crouch":
 			# Sprinter start: palms on the ground.
 			pose = [_held_point(0 if side < 0.0 else 1, Vector3(0.24 * side, -0.52, -0.62)),
@@ -337,6 +461,10 @@ func _blade_edges(time: float) -> Array[PackedVector3Array]:
 	for side: float in [-1.0, 1.0]:
 		if not _attack_heavy and side != float(_attack_hand):
 			continue
+		if not _attack_heavy:
+			var knife := _cut_hand(side, time) * _fist(side)
+			edges.append(PackedVector3Array([knife * Vector3(0.0, 0.44, 0.0), knife * Vector3(0.0, 0.15, 0.0)]))
+			continue
 		var pose := _hand_pose(side, time)
 		var hand := Transform3D(Basis.from_euler(pose[1]), pose[0])
 		edges.append(PackedVector3Array([hand * Vector3(0.0, 0.07, -0.53), hand * Vector3(0.0, 0.07, -0.24)]))
@@ -406,11 +534,6 @@ func _apply_pose(delta: float) -> void:
 			var pose := _hand_pose(1.0, _attack_time)
 			r_pos = pose[0]
 			r_rot = pose[1]
-		if _attack_heavy:
-			# Flip both knives once on the way back.
-			var flip := smoothstep(0.40, 0.74, _attack_time) * TAU
-			_left_blade.rotation.x += flip
-			_right_blade.rotation.x += flip
 
 	var blade_size := 1.0
 	if _gesture != &"":
@@ -429,23 +552,22 @@ func _apply_pose(delta: float) -> void:
 
 	_left_root.transform = _settle(0, l_pos, l_rot)
 	_right_root.transform = _settle(1, r_pos, r_rot)
-	if _gesture == &"inspect":
-		_juggle_knives()
 	var bare := _gesture_weight() if _gesture == &"crouch" or _gesture == &"wall" else 0.0
 	for side: float in [-1.0, 1.0]:
 		var hand := _left_hand if side < 0.0 else _right_hand
 		var root := _left_root if side < 0.0 else _right_root
 		var blade := _left_blade if side < 0.0 else _right_blade
 		var rest := held[0 if side < 0.0 else 1]
+		if _pose_led(side, hand, root, blade, rest):
+			hand.advance(delta, 0.0)
+			continue
 		var grip := root.transform * rest
 		# A knife that turns or flies has left the fingers.
 		var away := blade.position.distance_to(rest.origin) * 14.0 \
 				+ blade.basis.orthonormalized().get_rotation_quaternion().angle_to(rest.basis.get_rotation_quaternion()) * 1.4
 		var open := clampf(away - 0.15, 0.0, 1.0)
-		if _gesture == &"inspect" and _gesture_time < TOSS.y + 0.02:
-			open = _empty_palm(side)
 		_hold(hand, maxf(open, bare))
-		_place_hand(hand, _left_arm if side < 0.0 else _right_arm, grip * Vector3(0.0, 0.0, 0.080), -grip.basis.z, 0.017,
+		_place_hand(hand, _left_arm if side < 0.0 else _right_arm, grip * Vector3(0.0, 0.0, 0.096), -grip.basis.z, 0.017,
 				root.transform * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.018, -0.05)), bare,
 				Vector3(0.44 * side, -0.40, 0.24), Vector3(0.7 * side, -1.0, 0.0))
 		hand.advance(delta, _idle_time)

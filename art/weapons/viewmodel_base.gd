@@ -38,6 +38,8 @@ var _sprint := 0.0
 ## 1 while the hands have nothing else to do.
 var _calm := 1.0
 ## Poses drawn last, and the ones a new motion starts from.
+## The same without the smooth change from the motion before.
+var _goals: Array[Transform3D] = []
 var _shown: Array[Transform3D] = []
 var _left_from: Array[Transform3D] = []
 var _settle_time := 0.0
@@ -286,6 +288,7 @@ func _flow_on(seconds: float) -> void:
 		hand.from_pose = Transform3D(hand.basis.orthonormalized(), hand.position)
 		hand.from_freedom = hand.freedom
 		hand.from_carried = hand.carried
+		hand.start_turning()
 	_settle_time = 0.0
 	_settle_length = seconds
 
@@ -295,6 +298,9 @@ func _settle(index: int, at: Vector3, turn: Vector3) -> Transform3D:
 
 
 func _settle_to(index: int, pose: Transform3D) -> Transform3D:
+	while _goals.size() <= index:
+		_goals.append(Transform3D.IDENTITY)
+	_goals[index] = pose
 	if index < _left_from.size() and _settle_time < _settle_length:
 		pose = _left_from[index].interpolate_with(pose, smoothstep(0.0, _settle_length, _settle_time))
 	while _shown.size() <= index:
@@ -356,13 +362,18 @@ func _place_hand(hand: ViewHand, arm: Arm, at: Vector3, along: Vector3, radius: 
 			pose = pose.interpolate_with(free, freedom)
 	# On the weapon the hand moves with it; coming from or going to elsewhere it glides.
 	if _settle_time < _settle_length and hand in _view_hands and maxf(hand.from_freedom, freedom) > 0.01:
-		pose = hand.from_pose.interpolate_with(pose, smoothstep(0.0, _settle_length, _settle_time))
+		pose = hand.towards(0, hand.from_pose, pose, smoothstep(0.0, _settle_length, _settle_time))
 	if hand not in _view_hands:
 		_view_hands.append(hand)
 	hand.freedom = freedom
 	hand.transform = Transform3D(pose.basis.orthonormalized().scaled(Vector3.ONE * size), pose.origin)
 	hand.hold_on(at, along.normalized(), radius, freedom * 2.0)
 	arm.pose(hand.wrist(), shoulder, elbow_hint)
+
+
+## Whether a hand that led its weapon is still on its way back: until it is there the weapon goes with the hand.
+func _coming_back(hand: ViewHand) -> bool:
+	return _settle_time < _settle_length and hand in _view_hands and hand.from_freedom > 0.01
 
 
 ## Puts a hand that leads its weapon (see `HandAct`), and returns where that leaves the weapon. `usual` and
@@ -375,8 +386,8 @@ func _lead_hand(hand: ViewHand, arm: Arm, usual: Transform3D, usual_weapon: Tran
 	var held := gripped.interpolate_with(carried, weight)
 	if _settle_time < _settle_length and hand in _view_hands:
 		var flown := smoothstep(0.0, _settle_length, _settle_time)
-		pose = hand.from_pose.interpolate_with(pose, flown)
-		held = (hand.from_carried if hand.from_freedom > 0.01 else gripped).interpolate_with(held, flown)
+		pose = hand.towards(0, hand.from_pose, pose, flown)
+		held = hand.towards(1, hand.from_carried if hand.from_freedom > 0.01 else gripped, held, flown)
 	if hand not in _view_hands:
 		_view_hands.append(hand)
 	hand.freedom = maxf(weight, 0.02)

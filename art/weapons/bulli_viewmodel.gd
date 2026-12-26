@@ -38,17 +38,19 @@ func _get_heft() -> float:
 
 
 func _get_inspect_duration() -> float:
-	return 4.1
+	return 5.5
 
 
-## Moments of the inspection: the left hand lets go, the axe whirls once, slaps into the left palm, is patted
-## twice on the cheek, drops on the shoulder and is taken up again.
-const LETS_GO := 0.20
-const WHIRL := Vector2(0.62, 1.12)
-const SLAP := 1.20
-const PATS: Array[float] = [1.80, 2.08]
-const SHOULDERED := 2.72
-const TAKEN := 3.62
+## Moments of the inspection: the left hand lets go and the head sinks to the ground, he heaves it up with one arm
+## until it tips over, catches it with both, weighs it, throws it on the shoulder and takes it up again.
+const LETS_GO := 0.16
+const THUD := 0.58
+const HEAVE := Vector2(0.88, 1.72)
+const CATCH := 2.34
+const WEIGHED: Array[float] = [2.98, 3.30]
+const THROWN := 3.76
+const SHOULDERED := 4.04
+const TAKEN := 5.02
 
 
 func _shoulder(side: float) -> Vector3:
@@ -59,81 +61,81 @@ func _shoulder(side: float) -> Vector3:
 func _inspect_hand(time: float) -> Transform3D:
 	var pose := HandAct.hand([
 		[0.0, Vector3(0.30, -0.40, -0.46), Vector3(0.0, 6.0, 80.0), HOLD],
-		# Sinks under the weight and lets the head swing down past the knee.
-		[0.36, Vector3(0.40, -0.50, -0.42), Vector3(-6.0, -34.0, 74.0), HOLD],
-		# Up with it, over the wrist and round.
-		[0.66, Vector3(0.33, -0.26, -0.56), Vector3(4.0, -4.0, 62.0)],
-		[0.90, Vector3(0.30, -0.19, -0.58), Vector3(-16.0, 12.0, 40.0)],
-		[1.08, Vector3(0.33, -0.23, -0.55), Vector3(8.0, 4.0, 22.0)],
-		# Into the waiting palm; both arms give way.
-		[SLAP, Vector3(0.32, -0.31, -0.50), Vector3(-6.0, -6.0, 6.0)],
-		[1.30, Vector3(0.33, -0.39, -0.46), Vector3(-16.0, -12.0, 0.0)],
-		[1.52, Vector3(0.31, -0.31, -0.50), Vector3(-4.0, 0.0, 14.0)],
-		[PATS[0] - 0.02, Vector3(0.30, -0.29, -0.51), Vector3(0.0, 4.0, 30.0)],
-		[PATS[0] + 0.06, Vector3(0.31, -0.32, -0.50), Vector3(-5.0, -5.0, 23.0)],
-		[PATS[1] - 0.02, Vector3(0.30, -0.29, -0.51), Vector3(0.0, 4.0, 32.0)],
-		[PATS[1] + 0.07, Vector3(0.31, -0.34, -0.49), Vector3(-7.0, -8.0, 22.0)],
-		# A short dip, then the whole arm heaves it onto the shoulder.
-		[2.38, Vector3(0.28, -0.42, -0.50), Vector3(-12.0, -26.0, 42.0), HOLD],
-		[2.58, Vector3(0.32, -0.12, -0.50), Vector3(6.0, 12.0, 84.0)],
-		[SHOULDERED, Vector3(0.35, -0.20, -0.36), Vector3(10.0, 24.0, 92.0)],
-		[2.80, Vector3(0.36, -0.25, -0.35), Vector3(8.0, 18.0, 90.0)],
-		[2.94, Vector3(0.35, -0.22, -0.36), Vector3(10.0, 22.0, 92.0)],
-		[3.14, Vector3(0.35, -0.22, -0.36), Vector3(12.0, 23.0, 94.0)],
+		# The head goes down like a stone and tears the arm with it.
+		[0.34, Vector3(0.33, -0.42, -0.50), Vector3(0.0, -8.0, 80.0)],
+		[THUD, Vector3(0.35, -0.54, -0.56), Vector3(-8.0, -38.0, 72.0)],
+		[0.67, Vector3(0.35, -0.51, -0.54), Vector3(-4.0, -31.0, 72.0)],
+		[HEAVE.x, Vector3(0.37, -0.54, -0.50), Vector3(-10.0, -37.0, 74.0), HOLD],
+		# Slowly up, first the shoulder, then the elbow, the wrist last.
+		[1.32, Vector3(0.38, -0.40, -0.56), Vector3(-6.0, -30.0, 78.0)],
+		[HEAVE.y, Vector3(0.35, -0.27, -0.54), Vector3(2.0, 6.0, 84.0), HOLD],
+		# Stands there for a breath and tips over.
+		[1.92, Vector3(0.36, -0.26, -0.54), Vector3(0.0, 10.0, 88.0)],
+		[2.10, Vector3(0.35, -0.26, -0.54), Vector3(4.0, 4.0, 66.0)],
+		[CATCH, Vector3(0.35, -0.35, -0.51), Vector3(-8.0, -8.0, 8.0)],
+		[CATCH + 0.13, Vector3(0.36, -0.46, -0.47), Vector3(-16.0, -12.0, -2.0)],
+		[2.78, Vector3(0.34, -0.32, -0.51), Vector3(-4.0, 0.0, 14.0), HOLD],
+		# Weighs it twice.
+		[WEIGHED[0], Vector3(0.34, -0.36, -0.50), Vector3(-10.0, -6.0, 8.0)],
+		[WEIGHED[0] + 0.16, Vector3(0.33, -0.28, -0.51), Vector3(2.0, 4.0, 26.0)],
+		[WEIGHED[1], Vector3(0.34, -0.37, -0.50), Vector3(-10.0, -8.0, 10.0)],
+		# Goes into the knees, then everything he has.
+		[3.60, Vector3(0.30, -0.46, -0.50), Vector3(-12.0, -20.0, 30.0), HOLD],
+		[THROWN, Vector3(0.36, -0.24, -0.56), Vector3(0.0, -2.0, 66.0)],
+		[3.92, Vector3(0.36, -0.13, -0.50), Vector3(6.0, 14.0, 86.0)],
+		[SHOULDERED, Vector3(0.36, -0.20, -0.37), Vector3(10.0, 24.0, 92.0)],
+		[4.13, Vector3(0.37, -0.27, -0.35), Vector3(8.0, 18.0, 90.0)],
+		[4.30, Vector3(0.36, -0.22, -0.36), Vector3(10.0, 22.0, 92.0)],
+		[4.50, Vector3(0.36, -0.22, -0.36), Vector3(12.0, 23.0, 94.0)],
 		# Out to the side and far forward, so that the head passes beside the face.
-		[3.30, Vector3(0.46, -0.13, -0.58), Vector3(10.0, 14.0, 92.0)],
-		[3.44, Vector3(0.42, -0.22, -0.64), Vector3(4.0, -14.0, 84.0)],
-		[TAKEN, Vector3(0.31, -0.41, -0.54), Vector3(-6.0, 0.0, 82.0)],
-		[4.1, Vector3(0.30, -0.40, -0.46), Vector3(0.0, 6.0, 80.0), HOLD],
+		[4.68, Vector3(0.46, -0.13, -0.58), Vector3(10.0, 14.0, 92.0)],
+		[4.84, Vector3(0.42, -0.24, -0.64), Vector3(4.0, -14.0, 84.0)],
+		[TAKEN, Vector3(0.32, -0.42, -0.54), Vector3(-6.0, 0.0, 82.0)],
+		[5.5, Vector3(0.30, -0.40, -0.46), Vector3(0.0, 6.0, 80.0), HOLD],
 	], time, 1.0, FIST_SCALE, _right_arm, _shoulder(1.0), Vector3(1.0, -0.6, 0.0), 0.03)
+	# The arm shivers under the load.
+	var strain := smoothstep(HEAVE.x, 1.2, time) * (1.0 - smoothstep(2.0, 2.15, time)) + 0.7 * _toss(time, 2.44, 2.85)
+	pose.origin += Vector3(sin(time * 71.0), sin(time * 58.0 + 1.0), 0.0) * 0.0035 * strain
+	pose.basis = pose.basis * Basis(Vector3.UP, sin(time * 47.0) * 0.012 * strain)
 	return pose
 
 
-## The axe in the right hand, with its edge to -Z. While it whirls it swings loosely between thumb and finger.
+## The axe in the right hand, with its edge to -Z.
 func _inspect_carry(time: float) -> Transform3D:
-	var along := HandAct.value([[0.0, RIGHT_GRIP, HOLD], [0.40, 0.02, HOLD], [1.15, 0.02], [1.35, -0.06, HOLD],
-			[2.30, -0.06, HOLD], [2.60, 0.05, HOLD], [3.20, 0.05, HOLD], [TAKEN, RIGHT_GRIP, HOLD]], time)
-	var grip := Vector3(0.0, along, 0.0)
-	var fist := HandAct.in_fist(1.0, FIST_SCALE, SHAFT_RADIUS, grip, 0.42)
-	var loose := _whirling(time)
-	if loose > 0.0:
-		var turned := HandAct.value([[WHIRL.x - 0.10, 0.0, HOLD], [WHIRL.x + 0.10, 1.0], [0.90, 3.5], [1.03, 5.4], [WHIRL.y + 0.02, TAU]], time)
-		return fist.interpolate_with(HandAct.in_fork(1.0, FIST_SCALE, grip, turned), loose)
-	return fist
+	var along := HandAct.value([[0.0, RIGHT_GRIP, HOLD], [0.50, 0.10, HOLD], [1.9, 0.10, HOLD], [CATCH, -0.06, HOLD],
+			[3.60, -0.06, HOLD], [3.92, 0.05, HOLD], [4.60, 0.05, HOLD], [TAKEN, RIGHT_GRIP, HOLD]], time)
+	return HandAct.in_fist(1.0, FIST_SCALE, SHAFT_RADIUS, Vector3(0.0, along, 0.0), 0.42)
 
 
-func _whirling(time: float) -> float:
-	return smoothstep(WHIRL.x - 0.10, WHIRL.x + 0.02, time) * (1.0 - smoothstep(WHIRL.y - 0.06, WHIRL.y + 0.03, time))
-
-
-## The free left hand: out of the way, open under the falling axe, patting its cheek, back to the shaft.
+## The free left hand: swings back for balance, waits open for the falling shaft, later shakes the weight out.
 func _inspect_left(time: float) -> Transform3D:
-	return HandAct.hand([
+	var pose := HandAct.hand([
 		[0.0, Vector3(0.10, -0.50, -0.44), Vector3(0.0, 0.0, 60.0), HOLD],
-		[0.45, Vector3(0.42, -0.56, -0.30), Vector3(-18.0, 0.0, 70.0), HOLD],
-		[0.92, Vector3(0.30, -0.42, -0.46), Vector3(14.0, 0.0, 160.0)],
-		[SLAP, Vector3(0.17, -0.40, -0.50), Vector3(10.0, 0.0, 170.0)],
-		[1.55, Vector3(0.24, -0.36, -0.44), Vector3(10.0, 0.0, 140.0)],
-		[PATS[0] - 0.12, Vector3(0.42, -0.16, -0.44), Vector3(36.0, 0.0, 88.0)],
-		[PATS[0], Vector3(0.31, -0.17, -0.50), Vector3(-14.0, 0.0, 88.0)],
-		[PATS[1] - 0.12, Vector3(0.43, -0.13, -0.44), Vector3(40.0, 0.0, 86.0)],
-		[PATS[1], Vector3(0.30, -0.17, -0.50), Vector3(-18.0, 0.0, 88.0)],
-		[2.24, Vector3(0.36, -0.26, -0.44), Vector3(4.0, 0.0, 80.0)],
-		[2.60, Vector3(0.46, -0.52, -0.30), Vector3(-10.0, 0.0, 60.0), HOLD],
-		[3.20, Vector3(0.44, -0.50, -0.32), Vector3(-10.0, 0.0, 60.0), HOLD],
-		[3.44, Vector3(0.20, -0.36, -0.46), Vector3(16.0, 0.0, 80.0)],
-		[4.1, Vector3(0.10, -0.50, -0.44), Vector3(0.0, 0.0, 60.0), HOLD],
+		[0.24, Vector3(0.20, -0.52, -0.40), Vector3(0.0, 0.0, 60.0)],
+		[THUD, Vector3(0.44, -0.44, -0.38), Vector3(-10.0, 0.0, 50.0), HOLD],
+		[HEAVE.x, Vector3(0.42, -0.50, -0.36), Vector3(-10.0, 0.0, 60.0), HOLD],
+		[1.40, Vector3(0.40, -0.34, -0.44), Vector3(20.0, 0.0, 40.0)],
+		[1.86, Vector3(0.36, -0.36, -0.48), Vector3(16.0, 0.0, 110.0)],
+		[CATCH, Vector3(0.10, -0.46, -0.50), Vector3(8.0, 0.0, 165.0)],
+		[3.80, Vector3(0.10, -0.22, -0.56), Vector3(6.0, 0.0, 110.0)],
+		[4.06, Vector3(0.38, -0.24, -0.46), Vector3(26.0, 0.0, 60.0)],
+		[4.50, Vector3(0.36, -0.30, -0.46), Vector3(4.0, 0.0, 50.0)],
+		[4.84, Vector3(0.22, -0.46, -0.46), Vector3(10.0, 0.0, 80.0)],
+		[5.5, Vector3(0.10, -0.50, -0.44), Vector3(0.0, 0.0, 60.0), HOLD],
 	], time, -1.0, FIST_SCALE, _left_arm, _shoulder(-1.0), Vector3(-1.0, -0.6, 0.0))
+	var numb := _part(time, 4.06, 4.16) * (1.0 - _part(time, 4.44, 4.70))
+	pose.basis = pose.basis * Basis(Vector3.BACK, 0.32 * sin(time * 30.0) * numb) * Basis(Vector3.RIGHT, 0.20 * sin(time * 30.0 + 0.9) * numb)
+	return pose
 
 
 ## How far the left hand is off the shaft, and where it takes it.
 func _left_off(time: float) -> float:
-	return smoothstep(LETS_GO, LETS_GO + 0.12, time) * (1.0 - smoothstep(SLAP - 0.05, SLAP, time) * (1.0 - smoothstep(1.42, 1.54, time))) \
-			* (1.0 - smoothstep(TAKEN - 0.12, TAKEN - 0.02, time))
+	return smoothstep(LETS_GO, LETS_GO + 0.22, time) * (1.0 - smoothstep(CATCH - 0.12, CATCH, time) * (1.0 - smoothstep(3.84, 3.98, time))) \
+			* (1.0 - smoothstep(TAKEN - 0.14, TAKEN, time))
 
 
 func _left_grip(time: float) -> float:
-	return 0.36 if time > 0.8 and time < 2.0 else LEFT_GRIP
+	return 0.22 if time > 0.8 and time < 4.3 else LEFT_GRIP
 
 
 func _build_viewmodel(rig_root: Node3D) -> void:
@@ -323,7 +325,7 @@ func _axe_basis(up: Vector3, edge: Vector3) -> Basis:
 func _regrips(side: float) -> Array:
 	match _gesture:
 		&"inspect":
-			return [1.45, 3.05] if side > 0.0 else []
+			return [2.70, 4.40] if side > 0.0 else []
 		&"roar":
 			return [0.02, 0.50]
 		&"charge":
@@ -346,14 +348,15 @@ func _gesture_camera(time: float) -> Vector3:
 	var keys: Array = []
 	match _gesture:
 		&"inspect":
-			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.36, Vector3(-2.4, 0.0, -2.0), Vector3.ZERO, HOLD],
-				[0.88, Vector3(2.0, -1.0, 1.6), Vector3.ZERO], [SLAP - 0.02, Vector3(0.8, 0.0, 0.5), Vector3.ZERO],
-				[SLAP + 0.07, Vector3(-3.4, 1.0, 1.6), Vector3.ZERO, HOLD], [1.5, Vector3(-0.6, 1.2, 0.8), Vector3.ZERO, HOLD],
-				[PATS[0], Vector3(-0.6, 1.2, 0.8), Vector3.ZERO], [PATS[0] + 0.05, Vector3(-1.6, 0.6, 0.2), Vector3.ZERO],
-				[PATS[1], Vector3(-0.6, 1.2, 0.8), Vector3.ZERO], [PATS[1] + 0.05, Vector3(-1.9, 0.5, 0.0), Vector3.ZERO],
-				[2.40, Vector3(-1.8, 0.0, 0.6), Vector3.ZERO, HOLD], [2.64, Vector3(2.4, -1.0, -1.2), Vector3.ZERO],
-				[SHOULDERED + 0.07, Vector3(-2.2, -0.6, -2.6), Vector3.ZERO, HOLD], [3.10, Vector3(0.0, -0.4, -1.4), Vector3.ZERO, HOLD],
-				[TAKEN, Vector3(-1.6, 0.0, 0.4), Vector3.ZERO, HOLD], [4.0, Vector3.ZERO, Vector3.ZERO, HOLD]]
+			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.40, Vector3(-1.4, 0.0, -1.2), Vector3.ZERO],
+				[THUD + 0.06, Vector3(-4.2, 0.4, -2.6), Vector3.ZERO], [HEAVE.x, Vector3(-3.0, 0.0, -2.0), Vector3.ZERO, HOLD],
+				[HEAVE.y, Vector3(1.8, -1.0, 1.4), Vector3.ZERO, HOLD], [CATCH - 0.02, Vector3(0.6, 0.4, 0.5), Vector3.ZERO],
+				[CATCH + 0.09, Vector3(-4.4, 1.2, 1.8), Vector3.ZERO, HOLD], [2.78, Vector3(-0.8, 1.0, 0.8), Vector3.ZERO, HOLD],
+				[WEIGHED[0], Vector3(-1.6, 0.8, 0.6), Vector3.ZERO], [WEIGHED[0] + 0.16, Vector3(0.2, 0.8, 0.4), Vector3.ZERO],
+				[WEIGHED[1], Vector3(-1.8, 0.6, 0.4), Vector3.ZERO], [3.60, Vector3(-3.0, 0.0, 0.6), Vector3.ZERO, HOLD],
+				[3.90, Vector3(3.0, -1.0, -1.2), Vector3.ZERO], [SHOULDERED + 0.08, Vector3(-3.0, -0.8, -3.2), Vector3.ZERO, HOLD],
+				[4.46, Vector3(0.0, -0.4, -1.4), Vector3.ZERO, HOLD], [TAKEN, Vector3(-1.8, 0.0, 0.4), Vector3.ZERO, HOLD],
+				[5.4, Vector3.ZERO, Vector3.ZERO, HOLD]]
 		&"lift":
 			keys = [[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.16, Vector3(-20.0, 0.0, 0.0), Vector3.ZERO, HOLD],
 				[0.26, Vector3(-18.0, 0.0, 1.5), Vector3.ZERO], [0.62, Vector3(5.0, 0.0, 0.0), Vector3.ZERO, HOLD],
@@ -490,30 +493,27 @@ func _apply_pose(delta: float) -> void:
 
 func _pose_inspection(delta: float) -> void:
 	var time := _gesture_time
-	var weight := smoothstep(0.0, 0.18, time) * (1.0 - smoothstep(3.72, 4.1, time))
+	var weight := smoothstep(0.0, 0.18, time) * (1.0 - smoothstep(5.10, 5.5, time))
 	var turned := Transform3D(Basis(Vector3.UP, deg_to_rad(AXE_TURN)), Vector3.ZERO)
 	var usual_axe := _weapon_assembly.transform * turned
 	var at := usual_axe * Vector3(0.0, RIGHT_GRIP, 0.0)
 	var hint := Vector3(1.0, -0.6, 0.0)
 	var elbow := (at + _shoulder(1.0)) * 0.5 + hint.normalized() * 0.22
 	var usual := _right_fist.grip_pose(at, usual_axe.basis.y, elbow - at, SHAFT_RADIUS)
-	var loose := _whirling(time)
 	var led := _inspect_hand(time)
-	var axe := _lead_hand(_right_fist, _right_arm, usual, usual_axe, led, _inspect_carry(time), weight, 1.0 - loose,
+	var axe := _lead_hand(_right_fist, _right_arm, usual, usual_axe, led, _inspect_carry(time), weight, 1.0,
 			Vector3.ZERO, SHAFT_RADIUS, _shoulder(1.0), hint)
-	var bend := PackedFloat32Array([0.93, 0.92, 0.98, 1.0, 1.03])
-	var ease_off := PackedFloat32Array([0.78, 0.62, 0.40, 0.30, 0.26])
-	for i in 5:
-		bend[i] = lerpf(bend[i], ease_off[i], loose)
-	_right_fist.set_goal(bend, loose * 0.4)
+	_right_fist.set_goal(PackedFloat32Array([0.93, 0.92, 0.98, 1.0, 1.03]))
 	_weapon_assembly.transform = axe * turned.affine_inverse()
 	_shown[0] = _weapon_assembly.transform
 	var off := _left_off(time)
-	_hold(_left_fist, off)
-	if off > 0.5 and time > 0.8 and time < 2.4:
+	_hold(_left_fist, minf(off * 3.0, 1.0))
+	if off > 0.5 and (time > 1.5 and time < 2.4 or time > 3.9 and time < 4.7):
 		# An open, slightly hollow palm.
 		_left_fist.set_goal(PackedFloat32Array([0.10, 0.16, 0.14, 0.16, 0.22]), 0.5)
+	# Under the lying axe the arm comes from below, clear of the head.
+	var under := smoothstep(1.90, CATCH - 0.10, time) * (1.0 - smoothstep(3.56, 3.80, time))
 	_place_hand(_left_fist, _left_arm, axe * Vector3(0.0, _left_grip(time), 0.0), axe.basis.y, SHAFT_RADIUS,
-			_inspect_left(time), off, _shoulder(-1.0), Vector3(-1.0, -0.6, 0.0))
+			_inspect_left(time), off, _shoulder(-1.0).lerp(Vector3(-0.12, -0.72, 0.16), under), Vector3(-1.0, -0.6, 0.0).lerp(Vector3(0.1, -1.0, 0.2), under))
 	_right_fist.advance(delta, 0.0)
 	_left_fist.advance(delta, 0.0)

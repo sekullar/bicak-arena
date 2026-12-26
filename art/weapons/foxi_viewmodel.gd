@@ -188,9 +188,13 @@ const RING_TURNS := 3.0
 ## Middle of the pommel ring and centre of mass, in the space of the sickle.
 const RING := Vector3(0.0, -0.188, 0.0)
 const BALANCE := Vector3(0.0, 0.13, -0.07)
-## Index finger while it carries the ring, in the space of the hand: its root and its direction.
-const FINGER_ROOT := Vector3(-0.032, 0.0005, -0.037)
-const FINGER_WAY := Vector3(-0.156, -0.119, -0.981)
+const GRIP := Vector3(0.0, -0.01, 0.0)
+const GRIP_RADIUS := 0.0225
+const FIST: Array = [0.93, 0.92, 0.98, 1.0, 1.03]
+const OPEN: Array = [0.12, 0.10, 0.16, 0.24, 0.34]
+const SPREAD: Array = [0.0, 0.05, 0.04, 0.08, 0.14]
+const SHOULDER := Vector3(0.46, -0.42, 0.24)
+const ELBOW := Vector3(0.75, -1.0, 0.0)
 const PALM := Vector3(0.0, -0.016, -0.052)
 
 
@@ -201,42 +205,39 @@ func _on_ring(time: float) -> float:
 
 ## Angle of the sickle around the finger. It gets going, falls faster than it climbs, and ends upright.
 func _ring_angle(time: float) -> float:
-	var u := clampf((time - RING_ON + 0.06) / (RING_OFF - RING_ON + 0.08), 0.0, 1.0)
+	var u := clampf((time - RING_ON + 0.06) / (RING_OFF - RING_ON + 0.02), 0.0, 1.0)
 	var turned := TAU * RING_TURNS * lerpf(u, smoothstep(0.0, 1.0, u), 0.75)
 	return turned - 0.42 * sin(turned) * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.88, 1.0, u))
 
 
-## Rings on the finger, is caught, shows its edge to the other hand, flies up and drops into the palm.
+## The right hand of the inspection: every round of the ring gets its push from the wrist, the caught weight tears
+## the arm down, the fist turns the edge to the other hand, sinks deep and throws.
+func _inspect_right(time: float) -> Transform3D:
+	return HandAct.hand([
+		[0.0, Vector3(0.36, -0.34, -0.35), Vector3(8.0, 0.0, 70.0), HOLD],
+		[0.15, Vector3(0.34, -0.38, -0.40), Vector3(-28.0, -20.0, 60.0), HOLD],
+		[RING_ON, Vector3(0.27, -0.22, -0.51), Vector3(18.0, 6.0, 88.0)],
+		[0.56, Vector3(0.22, -0.18, -0.55), Vector3(-2.0, -30.0, 94.0)],
+		[0.78, Vector3(0.13, -0.21, -0.55), Vector3(14.0, -28.0, 110.0)],
+		[1.00, Vector3(0.16, -0.17, -0.56), Vector3(-12.0, -34.0, 114.0)],
+		[1.24, Vector3(0.25, -0.20, -0.54), Vector3(12.0, -20.0, 98.0)],
+		[RING_OFF, Vector3(0.26, -0.21, -0.51), Vector3(6.0, -8.0, 92.0)],
+		[1.55, Vector3(0.27, -0.33, -0.46), Vector3(-28.0, -14.0, 78.0)],
+		[1.96, Vector3(0.25, -0.27, -0.47), Vector3(-40.0, -4.0, 92.0), HOLD],
+		[FLICK, Vector3(0.24, -0.25, -0.46), Vector3(-46.0, 0.0, 100.0), HOLD],
+		[2.84, Vector3(0.28, -0.39, -0.43), Vector3(-32.0, -18.0, 84.0), HOLD],
+		[THROW, Vector3(0.24, -0.21, -0.53), Vector3(26.0, 8.0, 104.0)],
+		[3.11, Vector3(0.23, -0.14, -0.55), Vector3(42.0, 4.0, 126.0)],
+		[3.42, Vector3(0.24, -0.19, -0.52), Vector3(22.0, 0.0, 114.0)],
+		[CATCH, Vector3(0.25, -0.23, -0.50), Vector3(6.0, -4.0, 94.0)],
+		[3.72, Vector3(0.28, -0.37, -0.44), Vector3(-30.0, -18.0, 74.0)],
+		[3.98, Vector3(0.36, -0.31, -0.38), Vector3(16.0, 4.0, 72.0)],
+		[4.3, Vector3(0.36, -0.34, -0.35), Vector3(8.0, 0.0, 70.0), HOLD],
+	], time, 1.0, 1.0, _right_arm, SHOULDER, ELBOW)
+
+
+## The left hand gives chain and comes to the blade. The right one is led, see `_inspect_right`.
 func _inspect_hands(time: float) -> Array[Vector3]:
-	var right := sample_keys([
-		[0.0, RIGHT_REST_POS, RIGHT_REST_ROT, HOLD],
-		# Dips before it rises.
-		[0.12, Vector3(0.325, -0.315, -0.43), Vector3(-0.02, 0.22, 0.16)],
-		[0.36, Vector3(0.235, -0.185, -0.47), Vector3(0.52, 0.42, 0.10)],
-		[0.62, Vector3(0.225, -0.175, -0.48), Vector3(0.30, 0.52, 0.12)],
-		[1.20, Vector3(0.235, -0.180, -0.48), Vector3(0.34, 0.50, 0.16)],
-		[1.42, Vector3(0.230, -0.165, -0.48), Vector3(0.40, 0.40, 0.14)],
-		# The caught weight pulls the fist down, the arm gives and takes it up again.
-		[1.54, Vector3(0.245, -0.255, -0.46), Vector3(-0.08, 0.36, 0.20)],
-		[1.74, Vector3(0.215, -0.215, -0.47), Vector3(0.20, 0.85, 0.16)],
-		[2.00, Vector3(0.185, -0.235, -0.48), Vector3(0.10, 1.26, 0.10)],
-		[2.50, Vector3(0.175, -0.225, -0.47), Vector3(0.16, 1.32, 0.16)],
-		# Turns back and sinks deep before the throw.
-		[2.84, Vector3(0.235, -0.345, -0.44), Vector3(-0.28, 0.42, 0.10)],
-		[THROW, Vector3(0.215, -0.190, -0.53), Vector3(0.42, 0.34, 0.06)],
-		[3.12, Vector3(0.220, -0.150, -0.54), Vector3(0.62, 0.30, 0.02)],
-		[3.44, Vector3(0.230, -0.175, -0.52), Vector3(0.40, 0.32, 0.06)],
-		[CATCH, Vector3(0.235, -0.225, -0.50), Vector3(0.24, 0.32, 0.10)],
-		[3.72, Vector3(0.265, -0.365, -0.45), Vector3(-0.26, 0.28, 0.20)],
-		[3.96, Vector3(0.315, -0.265, -0.45), Vector3(0.20, 0.25, 0.17)],
-		[4.3, RIGHT_REST_POS, RIGHT_REST_ROT, HOLD],
-	], time)
-	# The wrist drives the ring: a small circle, a quarter turn ahead of the blade.
-	var ring := _on_ring(time)
-	if ring > 0.0:
-		var ahead := _ring_angle(time) + 1.1
-		right[0] += Vector3(-sin(ahead) * 0.020, cos(ahead) * 0.024, 0.0) * ring
-		right[1] += Vector3(cos(ahead) * 0.13, sin(ahead) * 0.10, 0.0) * ring
 	var left := sample_keys([
 		[0.0, LEFT_REST_POS, LEFT_REST_ROT, HOLD],
 		# Gives chain, and stays out of the way of the blade.
@@ -249,37 +250,41 @@ func _inspect_hands(time: float) -> Array[Vector3]:
 		[3.72, Vector3(-0.35, -0.33, -0.45), Vector3(0.06, -0.26, -0.24)],
 		[4.3, LEFT_REST_POS, LEFT_REST_ROT, HOLD],
 	], time)
-	return [left[0], left[1], right[0], right[1]]
+	return [left[0], left[1], RIGHT_REST_POS, RIGHT_REST_ROT]
 
 
-func _inspect_sickle(time: float, hand: Transform3D) -> Transform3D:
-	var held := _held_sickle(hand)
+## The sickle during the inspection, as the leading hand carries it.
+func _inspect_sickle(time: float) -> Transform3D:
+	var fist := HandAct.in_fist(1.0, 1.0, GRIP_RADIUS, GRIP)
+	if time > THROW and time < CATCH:
+		return HandAct.thrown(_inspect_right(THROW) * fist, _inspect_right(CATCH) * fist, BALANCE,
+				(time - THROW) / (CATCH - THROW), Vector3(-0.03, 0.40, -0.20), -2.0)
 	if time > FLICK:
 		# Hums from the flick.
-		held.basis = held.basis * Basis(Vector3.UP, 0.085 * sin((time - FLICK) * 88.0) * exp(-(time - FLICK) * 9.0))
+		fist.basis = fist.basis * Basis(Vector3.UP, 0.085 * sin((time - FLICK) * 88.0) * exp(-(time - FLICK) * 9.0))
 	var ring := _on_ring(time)
 	if ring > 0.0:
-		var palm := hand * Transform3D(Basis.IDENTITY, PALM)
-		var finger := (palm.basis * FINGER_WAY).normalized()
-		var up := (Vector3.UP - finger * finger.y).normalized()
-		var out := up.rotated(finger, -_ring_angle(time))
-		var hung := Transform3D(Basis(-finger, out, (-finger).cross(out)), Vector3.ZERO)
-		hung.origin = palm * (FINGER_ROOT + FINGER_WAY * 0.052) - hung.basis * RING
-		held = held.interpolate_with(hung, ring)
-	if time > THROW and time < CATCH:
-		# In the air it turns around its centre of mass, and nothing holds it.
-		var leaves := _held_sickle(_right_at(THROW))
-		var lands := _held_sickle(_right_at(CATCH))
-		var u := (time - THROW) / (CATCH - THROW)
-		var turn := leaves.basis.orthonormalized().slerp(lands.basis.orthonormalized(), u) * Basis(Vector3.RIGHT, -TAU * 2.0 * u)
-		var middle := (leaves * BALANCE).lerp(lands * BALANCE, u) + Vector3(-0.03, 0.42, -0.24) * 4.0 * u * (1.0 - u)
-		held = Transform3D(turn, middle - turn * BALANCE)
-	return held
+		fist = fist.interpolate_with(HandAct.on_ring(1.0, 1.0, RING, _ring_angle(time)), ring)
+	return _inspect_right(time) * fist
 
 
-func _right_at(time: float) -> Transform3D:
-	var hands := _inspect_hands(time)
-	return Transform3D(Basis.from_euler(hands[3]), hands[2])
+## Puts the right hand and the sickle of the inspection.
+func _pose_inspection() -> void:
+	var time := _gesture_time
+	var held := _held_sickle(_right_root.transform)
+	var at := held * GRIP
+	var elbow := (at + SHOULDER) * 0.5 + ELBOW.normalized() * 0.22
+	var usual := _right_hand.grip_pose(at, held.basis.y, elbow - at, GRIP_RADIUS)
+	var led := _inspect_right(time)
+	var ring := _on_ring(time)
+	var flying := smoothstep(THROW - 0.02, THROW + 0.01, time) * (1.0 - smoothstep(CATCH - 0.02, CATCH + 0.02, time))
+	var sickle := _lead_hand(_right_hand, _right_arm, usual, held, led, led.affine_inverse() * _inspect_sickle(time),
+			smoothstep(0.0, 0.14, time) * (1.0 - smoothstep(3.95, 4.3, time)), 1.0 - maxf(minf(ring * 3.0, 1.0), flying), GRIP, GRIP_RADIUS, SHOULDER, ELBOW)
+	_right_hand.set_goal(HandAct.fingers([[0.0, FIST], [RING_ON - 0.18, FIST], [RING_ON - 0.06, OPEN], [RING_ON + 0.10, SPREAD],
+			[RING_OFF - 0.10, SPREAD], [RING_OFF + 0.02, FIST], [THROW - 0.03, FIST], [THROW + 0.04, SPREAD],
+			[CATCH - 0.06, OPEN], [CATCH + 0.02, FIST], [4.3, FIST]], time), maxf(ring, flying))
+	_sickle_root.transform = sickle
+	_shown[2] = sickle
 
 
 ## Fingertip of the left hand on the edge: from the root of the blade out to its point.
@@ -365,7 +370,7 @@ func _build_viewmodel(rig_root: Node3D) -> void:
 	# Left-hand counterweight hanging gracefully below left grip.
 	_weight_pivot = Node3D.new()
 	_weight_pivot.name = "WeightPivot"
-	_weight_pivot.position = Vector3(0.015, -0.025, -0.068)
+	_weight_pivot.position = Vector3(0.015, -0.062, -0.064)
 	_left_root.add_child(_weight_pivot)
 
 	var weight := FoxiWeapon.build_weight(_materials, _meshes, 0.44, 0.0)
@@ -766,8 +771,6 @@ func _apply_pose(delta: float) -> void:
 				l_rot = shown[1]
 				r_pos = shown[2]
 				r_rot = shown[3]
-				custom_sickle_xf = _inspect_sickle(t, Transform3D(Basis.from_euler(r_rot), r_pos))
-				use_custom_sickle = true
 			&"decoy":
 				# Crisp two-hand fox seal center-low, then push copy straight forward!
 				var push := smoothstep(0.19, 0.31, t)
@@ -909,6 +912,8 @@ func _apply_pose(delta: float) -> void:
 
 	_sickle_root.transform = _settle_to(2, _sickle_root.transform)
 
+	if _gesture == &"inspect":
+		_pose_inspection()
 	_pose_hands(delta)
 
 	# While it flies in the world the one in the hand is gone, chain included.
@@ -932,25 +937,19 @@ func _pose_hands(delta: float) -> void:
 	var held := _held_sickle(right)
 	var away := _sickle_root.position.distance_to(held.origin)
 	var turned := _sickle_root.basis.orthonormalized().get_rotation_quaternion().angle_to(held.basis.orthonormalized().get_rotation_quaternion())
-	var flying := _gesture == &"inspect" or _gesture == &"" and not _attack_active
+	var flying := _gesture == &"" and not _attack_active
 	# On its chain the sickle leaves the hand; twirling or tossed it stays close to the grip.
 	var freedom := 0.0 if flying else smoothstep(0.05, 0.16, away)
-	_hold(_right_hand, clampf(turned * 1.3 - 0.2 + away * 6.0, 0.0, 0.9) if flying else 0.0)
+	if _gesture != &"inspect":
+		_hold(_right_hand, clampf(turned * 1.3 - 0.2 + away * 6.0, 0.0, 0.9) if flying else 0.0)
 	_hold(_left_hand)
 	var left_free := _left_root.transform * Transform3D(Basis.IDENTITY, PALM)
 	if _gesture == &"inspect":
-		var ring := _on_ring(_gesture_time)
-		if ring > 0.0:
-			# Only the index finger carries it, the others keep clear.
-			freedom = ring
-			_right_hand.set_goal(PackedFloat32Array([lerpf(0.9, 0.25, ring), lerpf(0.98, 0.10, ring), lerpf(0.98, 0.72, ring), lerpf(0.98, 0.86, ring), 0.98]), 0.4 * ring)
-		elif _gesture_time > THROW and _gesture_time < CATCH + 0.02:
-			var ready := smoothstep(CATCH - 0.16, CATCH, _gesture_time)
-			freedom = smoothstep(THROW, THROW + 0.15, _gesture_time) * (1.0 - smoothstep(CATCH - 0.10, CATCH, _gesture_time))
-			_right_hand.set_goal(PackedFloat32Array([0.05 + 0.45 * ready, 0.02 + 0.38 * ready, 0.06 + 0.40 * ready, 0.12 + 0.42 * ready, 0.18 + 0.45 * ready]), 0.8)
 		var touching := smoothstep(1.78, TOUCH - 0.04, _gesture_time) * (1.0 - smoothstep(FLICK, FLICK + 0.20, _gesture_time))
 		if touching > 0.0:
 			left_free = left_free.interpolate_with(_touch_edge(_sickle_root.transform), touching)
+			# Around the edge, not through it.
+			left_free.origin += Vector3(-0.03, -0.02, 0.09) * sin(PI * touching)
 			# Chain and weight go with the hand.
 			_left_root.transform = left_free * Transform3D(Basis.IDENTITY, -PALM)
 			# Bends for the flick, then snaps straight.
@@ -967,9 +966,25 @@ func _pose_hands(delta: float) -> void:
 	elif _gesture == &"vanish":
 		_left_hand.open_to(0.35, 0.3)
 	var palm := Transform3D(Basis.IDENTITY, PALM)
+	var right_free := right * palm
+	var grip_at := held * Vector3(0.0, -0.01, 0.0)
+	var grip_along := held.basis.y
+	if _attack_active and not _attack_heavy:
+		# While the sickle slips out the fist runs down the handle and keeps its end.
+		var slipping := 1.0 - smoothstep(0.17, 0.30, _attack_time)
+		var along := _sickle_root.basis.y.normalized()
+		var at := _sickle_root.transform * Vector3(0.0, clampf((_sickle_root.transform.affine_inverse() * right.origin).y, -0.10, -0.01), 0.0)
+		if slipping > 0.0:
+			grip_at = at
+			grip_along = along
+			freedom = 1.0 - slipping
 	_place_hand(_left_hand, _left_arm, Vector3.ZERO, Vector3.UP, 0.02, left_free, 1.0,
 			Vector3(-0.46, -0.42, 0.24), Vector3(-0.75, -1.0, 0.0))
-	_place_hand(_right_hand, _right_arm, held * Vector3(0.0, -0.01, 0.0), held.basis.y, 0.0225, right * palm, freedom,
+	if _gesture == &"inspect":
+		_left_hand.advance(delta, _idle_time)
+		_right_hand.advance(delta, 0.0)
+		return
+	_place_hand(_right_hand, _right_arm, grip_at, grip_along, 0.0225, right_free, freedom,
 			Vector3(0.46, -0.42, 0.24), Vector3(0.75, -1.0, 0.0))
 	_left_hand.advance(delta, _idle_time)
 	_right_hand.advance(delta, _idle_time)

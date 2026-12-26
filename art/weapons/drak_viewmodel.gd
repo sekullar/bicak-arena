@@ -19,6 +19,12 @@ func _leads() -> bool:
 	return false
 
 
+func cancel_gesture() -> void:
+	super()
+	# The hands may be turned over by then.
+	_settle_length = 0.26
+
+
 func set_crow(_on: bool) -> void:
 	pass
 
@@ -85,7 +91,7 @@ func _pose_hands(delta: float, _spin: Vector2, _freedom: float) -> void:
 			# Closes one finger after the other, twice, then snaps wide open.
 			var t := _gesture_time - (0.0 if side > 0.0 else 0.45)
 			for i in 5:
-				goal[i] = 0.02 + 0.46 * maxf(sin((t - 0.45 - i * 0.09) * 5.2), 0.0) * (1.0 - _part(t, 1.9, 2.1))
+				goal[i] = 0.02 + 0.46 * maxf(sin((t - 0.55 - i * 0.09) * 5.2), 0.0) * _part(t, 0.5, 0.6) * (1.0 - _part(t, 1.7, 1.9))
 			spread = 0.9
 		elif _gesture == &"claws" or _gesture == &"pounce" or _gesture == &"feast" or _gesture == &"cloud":
 			spread = 1.3
@@ -105,6 +111,10 @@ func _pose_hands(delta: float, _spin: Vector2, _freedom: float) -> void:
 						grab = 0.75 * smoothstep(0.02, 0.10, beat) * (1.0 - smoothstep(0.16, 0.22, beat))
 				goal[i] = lerpf(bent + 0.03 * sin(_idle_time * 31.0 + i * 2.0), 0.45, grab)
 		hand.set_goal(goal, spread)
+		if _gesture == &"inspect":
+			_lead_empty(side, _inspect_hand(side, _gesture_time), smoothstep(0.0, 0.2, _gesture_time) * (1.0 - smoothstep(3.4, 3.8, _gesture_time)))
+		elif _attack_active and not _attack_heavy and side == float(_attack_hand):
+			_lead_empty(side, _cut_hand(side, _attack_time), _cut_weight(_attack_time))
 		_place_hand(hand, _left_arm if side < 0.0 else _right_arm, Vector3.ZERO, Vector3.UP, 0.01,
 				root.transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.030)), 1.0,
 				Vector3(0.48 * side, -0.44, 0.26), Vector3(0.78 * side, -1.0, 0.0))
@@ -145,38 +155,89 @@ func _draw_gesture_trail() -> void:
 	_gesture_trail.clear_surfaces()
 
 
-## Turns each clawed hand before the eyes, licks the right one, then flicks both down.
-func _inspect_hands(time: float) -> Array[Vector3]:
-	var right := sample_keys([
-		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.35, Vector3(0.16, -0.24, -0.46), Vector3(1.05, 0.10, 0.10), HOLD],
-		[0.60, Vector3(0.16, -0.23, -0.46), Vector3(1.10, 0.20, 0.35)],
-		[1.05, Vector3(0.15, -0.22, -0.46), Vector3(1.00, 0.60, 2.40), HOLD],
-		[1.55, Vector3(0.10, -0.22, -0.36), Vector3(0.90, 1.10, 1.20), HOLD],
-		[2.05, Vector3(-0.06, -0.24, -0.36), Vector3(0.80, 1.20, 1.10), HOLD],
-		[2.30, Vector3(0.40, -0.06, -0.44), Vector3(0.85, -0.20, -0.30), HOLD],
-		[2.44, Vector3(0.36, -0.40, -0.46), Vector3(-0.35, 0.10, 0.10), HOLD],
-		[3.1, REST_POS, REST_ROT, HOLD],
-	], time)
-	var left := sample_keys([
-		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.45, Vector3(0.38, -0.34, -0.42), Vector3(0.10, 0.20, 0.10), HOLD],
-		[0.80, Vector3(0.20, -0.24, -0.48), Vector3(1.05, 0.10, 0.10), HOLD],
-		[1.35, Vector3(0.19, -0.22, -0.48), Vector3(1.00, 0.60, 2.20), HOLD],
-		[1.80, Vector3(0.40, -0.32, -0.42), Vector3(0.20, 0.20, 0.10), HOLD],
-		[2.30, Vector3(0.40, -0.06, -0.44), Vector3(0.85, -0.20, -0.30), HOLD],
-		[2.44, Vector3(0.36, -0.40, -0.46), Vector3(-0.35, 0.10, 0.10), HOLD],
-		[3.1, REST_POS, REST_ROT, HOLD],
-	], time)
-	# The free hand hangs from its wrist and sways.
-	var idle := _part(time, 0.10, 0.50) * (1.0 - _part(time, 2.0, 2.3))
-	left[1] += Vector3(sin(time * 3.7) * 0.10, 0.0, sin(time * 2.9 + 1.0) * 0.12) * idle
-	right[1] += Vector3(sin(time * 3.3 + 2.0) * 0.07, 0.0, sin(time * 2.6) * 0.09) * idle
-	return [left[0] * Vector3(-1.0, 1.0, 1.0), left[1] * Vector3(1.0, -1.0, -1.0), right[0], right[1]]
+## Lifts one hand after the other before the eyes, turns it over from the back to the palm while the claws ripple,
+## whets the claws on each other and rakes them down.
+func _inspect_hand(side: float, time: float) -> Transform3D:
+	var keys: Array
+	if side > 0.0:
+		keys = [
+			[0.0, Vector3(0.35, -0.29, -0.38), Vector3(8.0, 0.0, 34.0), HOLD],
+			[0.20, Vector3(0.36, -0.38, -0.36), Vector3(-26.0, 0.0, 20.0), HOLD],
+			[0.56, Vector3(0.20, -0.26, -0.44), Vector3(58.0, 0.0, 6.0)],
+			[0.92, Vector3(0.18, -0.24, -0.44), Vector3(50.0, -10.0, 24.0)],
+			[1.34, Vector3(0.16, -0.24, -0.45), Vector3(-40.0, 6.0, 172.0)],
+			[1.78, Vector3(0.18, -0.26, -0.44), Vector3(-52.0, 0.0, 166.0)],
+			[2.20, Vector3(0.30, -0.28, -0.40), Vector3(-10.0, 0.0, 90.0)],
+			# Whets them.
+			[2.42, Vector3(0.13, -0.17, -0.44), Vector3(16.0, 22.0, 64.0)],
+			[2.56, Vector3(0.09, -0.24, -0.42), Vector3(-8.0, 26.0, 56.0)],
+			[2.70, Vector3(0.13, -0.17, -0.44), Vector3(18.0, 22.0, 66.0)],
+			[2.84, Vector3(0.09, -0.24, -0.42), Vector3(-8.0, 26.0, 56.0)],
+			[3.04, Vector3(0.44, -0.02, -0.40), Vector3(56.0, 0.0, 40.0), HOLD],
+			[3.17, Vector3(0.28, -0.30, -0.54), Vector3(-34.0, 0.0, 44.0)],
+			[3.26, Vector3(0.24, -0.38, -0.50), Vector3(-46.0, 0.0, 46.0), HOLD],
+			[3.8, Vector3(0.35, -0.29, -0.38), Vector3(8.0, 0.0, 34.0), HOLD]]
+	else:
+		keys = [
+			[0.0, Vector3(0.35, -0.29, -0.38), Vector3(8.0, 0.0, 34.0), HOLD],
+			[0.60, Vector3(0.40, -0.40, -0.34), Vector3(-20.0, 0.0, 24.0), HOLD],
+			[1.02, Vector3(0.24, -0.27, -0.42), Vector3(56.0, 0.0, 10.0)],
+			[1.36, Vector3(0.22, -0.25, -0.43), Vector3(48.0, -8.0, 30.0)],
+			[1.80, Vector3(0.20, -0.25, -0.44), Vector3(-44.0, 4.0, 168.0)],
+			[2.12, Vector3(0.23, -0.27, -0.42), Vector3(-36.0, 0.0, 150.0)],
+			[2.42, Vector3(0.10, -0.24, -0.47), Vector3(-6.0, 24.0, 58.0)],
+			[2.56, Vector3(0.13, -0.17, -0.48), Vector3(16.0, 20.0, 66.0)],
+			[2.70, Vector3(0.10, -0.24, -0.47), Vector3(-6.0, 24.0, 58.0)],
+			[2.84, Vector3(0.13, -0.17, -0.48), Vector3(16.0, 20.0, 66.0)],
+			[3.10, Vector3(0.44, -0.04, -0.40), Vector3(54.0, 0.0, 44.0), HOLD],
+			[3.23, Vector3(0.28, -0.31, -0.53), Vector3(-32.0, 0.0, 46.0)],
+			[3.32, Vector3(0.24, -0.38, -0.49), Vector3(-44.0, 0.0, 48.0), HOLD],
+			[3.8, Vector3(0.35, -0.29, -0.38), Vector3(8.0, 0.0, 34.0), HOLD]]
+	return _act(side, keys, time, 0.03)
+
+
+## Rakes with the wrist snapping last: down across the picture, back up with the back of the hand, straight down.
+func _cut_hand(side: float, time: float) -> Transform3D:
+	var rest: Array = [QUICK_DURATION, Vector3(0.35, -0.29, -0.38), Vector3(8.0, 0.0, 34.0), HOLD]
+	var from: Array = [0.0, Vector3(0.38, -0.26, -0.36), Vector3(20.0, 0.0, 34.0), HOLD]
+	var keys: Array
+	match _cut / 2 % 3:
+		0:
+			keys = [from,
+				[0.032, Vector3(0.52, -0.02, -0.32), Vector3(58.0, -16.0, 44.0)],
+				[QUICK_IMPACT, Vector3(0.24, -0.12, -0.60), Vector3(4.0, 10.0, 52.0)],
+				[0.115, Vector3(-0.10, -0.30, -0.54), Vector3(-40.0, 24.0, 64.0)],
+				[0.17, Vector3(-0.18, -0.36, -0.46), Vector3(-54.0, 26.0, 70.0), HOLD],
+				[0.27, Vector3(-0.10, -0.38, -0.42), Vector3(-44.0, 14.0, 60.0)], rest]
+		1:
+			keys = [from,
+				[0.032, Vector3(-0.06, -0.34, -0.42), Vector3(-44.0, 24.0, 96.0)],
+				[QUICK_IMPACT, Vector3(0.16, -0.20, -0.62), Vector3(2.0, 6.0, 118.0)],
+				[0.115, Vector3(0.46, -0.02, -0.52), Vector3(-26.0, -26.0, 160.0)],
+				[0.17, Vector3(0.54, 0.02, -0.42), Vector3(-38.0, -32.0, 172.0), HOLD],
+				[0.27, Vector3(0.52, -0.06, -0.40), Vector3(-20.0, -20.0, 130.0)], rest]
+		_:
+			keys = [from,
+				[0.032, Vector3(0.26, 0.10, -0.32), Vector3(66.0, 0.0, 6.0)],
+				[QUICK_IMPACT, Vector3(0.20, -0.08, -0.62), Vector3(10.0, 0.0, 4.0)],
+				[0.115, Vector3(0.16, -0.34, -0.56), Vector3(-44.0, 0.0, 8.0)],
+				[0.17, Vector3(0.16, -0.42, -0.46), Vector3(-60.0, 0.0, 12.0), HOLD],
+				[0.27, Vector3(0.20, -0.42, -0.42), Vector3(-46.0, 0.0, 20.0)], rest]
+	if _connected:
+		# The claws hook in and are torn out.
+		keys = keys.slice(0, 3) + [[0.105, (keys[2][1] as Vector3) + Vector3(0.0, -0.02, -0.03), (keys[2][2] as Vector3) + Vector3(-18.0, 0.0, 0.0), HOLD],
+			[0.21, Vector3(0.40, -0.26, -0.26), Vector3(-40.0, 0.0, 60.0), HOLD], rest]
+	return _act(side, keys, time, 0.014)
+
+
+func _blade_edges(time: float) -> Array[PackedVector3Array]:
+	if _attack_heavy:
+		return super(time)
+	return [_blade_edges_for_hand(_cut_hand(float(_attack_hand), time) * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, 0.030)))]
 
 
 func _get_inspect_duration() -> float:
-	return 3.1
+	return 3.8
 
 
 func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:

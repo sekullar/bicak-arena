@@ -7,8 +7,8 @@ var _arcs := ImmediateMesh.new()
 var _arc_frame := -1
 
 
-func _leads() -> bool:
-	return false
+func _grip() -> Vector3:
+	return Vector3(0.0, -0.026, 0.0)
 
 
 func set_crow(_on: bool) -> void:
@@ -112,14 +112,24 @@ func play_attack(heavy: bool) -> void:
 
 func _pose_hands(delta: float, spin: Vector2, _freedom: float) -> void:
 	var grip := _right_root.transform * MorviWeapon.xf(DAGGER_LOCAL_POS, DAGGER_LOCAL_ROT_DEG)
-	_hold(_right_hand, smoothstep(0.1, 0.9, absf(wrapf(spin.y, -PI, PI))))
-	_place_hand(_right_hand, _right_arm, grip * Vector3(0.0, -0.010, 0.0), grip.basis.y, 0.019, Transform3D.IDENTITY, 0.0,
-			Vector3(0.48, -0.44, 0.26), Vector3(0.78, -1.0, 0.0))
-	_right_hand.advance(delta, _idle_time)
+	if _pose_led(1.0, _right_hand, _right_root, grip):
+		_right_hand.advance(delta, 0.0)
+	else:
+		_hold_plug(delta, spin, grip)
 	_left_fingers()
+	if _gesture == &"inspect":
+		_lead_empty(-1.0, _inspect_hand(-1.0, _gesture_time),
+				smoothstep(0.0, 0.2, _gesture_time) * (1.0 - smoothstep(3.4, 3.9, _gesture_time)))
 	_place_hand(_left_hand, _left_arm, Vector3.ZERO, Vector3.UP, 0.01, _left_root.transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.030)),
 			1.0, Vector3(-0.48, -0.44, 0.26), Vector3(-0.78, -1.0, 0.0))
 	_left_hand.advance(delta, _idle_time)
+
+
+func _hold_plug(delta: float, spin: Vector2, grip: Transform3D) -> void:
+	_hold(_right_hand, smoothstep(0.1, 0.9, absf(wrapf(spin.y, -PI, PI))))
+	_place_hand(_right_hand, _right_arm, grip * _grip(), grip.basis.y, 0.019, Transform3D.IDENTITY, 0.0,
+			Vector3(0.48, -0.44, 0.26), Vector3(0.78, -1.0, 0.0))
+	_right_hand.advance(delta, _idle_time)
 
 
 ## Bend of thumb and fingers of the empty hand.
@@ -148,11 +158,11 @@ func _left_fingers() -> void:
 			var blown := _part(time, 2.45, 2.65) * (1.0 - _part(time, 3.0, 3.3))
 			for i in 5:
 				goal[i] = lerpf(goal[i], 0.12 + 0.05 * sin(time * 9.0 - i), blown)
-			var pointing := _part(time, 0.7, 1.1) * (1.0 - _part(time, 1.62, 1.68))
+			var pointing := _part(time, 0.8, 1.1) * (1.0 - _part(time, 1.70, 1.74))
 			goal[1] = lerpf(goal[1], 0.02, pointing)
 			for i: int in [0, 2, 3, 4]:
 				goal[i] = lerpf(goal[i], 0.85, pointing)
-			var shocked := _part(time, 1.62, 1.68) * (1.0 - _part(time, 2.3, 2.7))
+			var shocked := _part(time, 1.70, 1.74) * (1.0 - _part(time, 2.3, 2.7))
 			for i in 5:
 				goal[i] = lerpf(goal[i], 0.02 + 0.10 * sin(time * 60.0 + i), shocked)
 			spread = lerpf(spread, 1.3, shocked)
@@ -166,18 +176,17 @@ func _blade_edges_for_hand(hand: Transform3D) -> PackedVector3Array:
 
 func _blade_edges(time: float) -> Array[PackedVector3Array]:
 	var edges: Array[PackedVector3Array] = []
-	var pose := _hand_attack_pose(1.0, time)
-	var hand := Transform3D(Basis.from_euler(pose[1]), pose[0])
 	if _attack_heavy:
 		# A thrust shows no side to the eye; its lightning is enough.
 		return edges
-	edges.append(_blade_edges_for_hand(hand))
+	var plug := _cut_hand(1.0, time) * HandAct.in_fist(1.0, 1.0, GRIP_RADIUS, _grip())
+	edges.append(_blade_edges_for_hand(plug * _weapon_in_hand().affine_inverse()))
 	return edges
 
 
 #region Swings
 
-## Quick: a cut to the left, the next one back to the right. Heavy: the plug is rammed into the enemy.
+## Heavy: the plug is rammed into the enemy. Quick cuts are led by the hand.
 func _hand_attack_pose(side: float, time: float) -> Array[Vector3]:
 	if side < 0.0:
 		return _guard_pose(time)
@@ -198,27 +207,7 @@ func _hand_attack_pose(side: float, time: float) -> Array[Vector3]:
 				[HEAVY_DURATION, REST_POS, REST_ROT, HOLD],
 			]
 		return _swing_pose(keys, time)
-	var to_left := _cut % 2 == 1
-	var contact := [QUICK_IMPACT, Vector3(0.18, -0.12, -0.55), Vector3(-0.10, 0.05, 0.05)]
-	var cocked := [0.032, Vector3(0.50, -0.11, -0.42), Vector3(0.34, -0.72, -0.80), HOLD]
-	var through := [0.125, Vector3(-0.10, -0.17, -0.47), Vector3(-0.22, 0.88, 1.00)]
-	var spent := [0.185, Vector3(-0.13, -0.22, -0.44), Vector3(-0.20, 0.95, 1.08), HOLD]
-	if not to_left:
-		cocked = [0.032, Vector3(-0.02, -0.17, -0.42), Vector3(0.32, 0.80, 1.10), HOLD]
-		through = [0.125, Vector3(0.52, -0.13, -0.46), Vector3(-0.22, -0.85, -0.95)]
-		spent = [0.185, Vector3(0.56, -0.18, -0.43), Vector3(-0.20, -0.92, -1.02), HOLD]
-	if time <= QUICK_IMPACT:
-		keys = [[0.0, REST_POS, REST_ROT, HOLD], cocked, contact]
-	elif _connected:
-		# Sticks for a moment, then slides off.
-		keys = [
-			contact,
-			[0.15, (contact[1] as Vector3).lerp(through[1], 0.35), (contact[2] as Vector3).lerp(through[2], 0.35), HOLD],
-			[QUICK_DURATION, REST_POS, REST_ROT, HOLD],
-		]
-	else:
-		keys = [contact, through, spent, [QUICK_DURATION, REST_POS, REST_ROT, HOLD]]
-	return _vary_cut(_swing_pose(keys, time), 1.0, time, [0.10, -0.38, 0.34, 0.0, -0.20])
+	return [REST_POS, REST_ROT]
 
 
 ## The empty hand balances the blow.
@@ -251,7 +240,7 @@ func _camera_pose(time: float) -> Vector3:
 			[HEAVY_DURATION, Vector3.ZERO, Vector3.ZERO, HOLD],
 		]
 	else:
-		var way := 1.0 if _cut % 2 == 1 else -1.0
+		var way: float = [1.0, -1.0, 0.4][(_cut + 2) % 3]
 		keys = [
 			[0.0, Vector3.ZERO, Vector3.ZERO, HOLD],
 			[0.032, Vector3(0.6, -1.2 * way, -1.4 * way), Vector3.ZERO, HOLD],
@@ -265,46 +254,112 @@ func _camera_pose(time: float) -> Vector3:
 #region Gestures
 
 func _get_inspect_duration() -> float:
-	return 3.7
+	return 3.9
 
 
-## Flips the plug, looks at both sides, touches it with a finger, gets a shock, shakes it off and blows on the paw.
-func _inspect_hands(time: float) -> Array[Vector3]:
-	var shown := act_pair([
-		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.14, Vector3(0.32, -0.34, -0.43), Vector3(0.05, 0.22, 0.20), HOLD],
-		[0.36, Vector3(0.20, -0.18, -0.46), Vector3(0.48, 0.25, 0.20)],
-		[0.62, Vector3(0.18, -0.20, -0.47), Vector3(0.42, 0.20, 0.15)],
-		[0.80, Vector3(0.17, -0.27, -0.48), Vector3(0.30, 0.12, 0.10)],
-		[1.05, Vector3(0.16, -0.22, -0.48), Vector3(0.44, -0.08, 0.12)],
-		[1.62, Vector3(0.16, -0.21, -0.47), Vector3(0.46, 0.06, 0.16), HOLD],
-		[1.74, Vector3(0.30, -0.27, -0.40), Vector3(0.14, 0.05, -0.22)],
-		[1.96, Vector3(0.27, -0.24, -0.45), Vector3(0.32, 0.25, 0.02)],
-		[2.50, Vector3(0.32, -0.29, -0.45), Vector3(0.20, 0.35, 0.24)],
-		[3.7, REST_POS, REST_ROT, HOLD],
-	], [
-		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.55, Vector3(0.36, -0.29, -0.44), Vector3(0.22, 0.20, 0.14)],
-		[1.12, Vector3(0.20, -0.17, -0.46), Vector3(0.45, 0.72, 0.22)],
-		[1.26, Vector3(0.17, -0.14, -0.47), Vector3(0.45, 0.82, 0.25)],
-		[1.40, Vector3(0.19, -0.15, -0.46), Vector3(0.45, 0.78, 0.22)],
-		[1.60, Vector3(0.105, -0.10, -0.47), Vector3(0.45, 0.92, 0.25), HOLD],
-		[1.72, Vector3(0.44, -0.04, -0.38), Vector3(1.02, 0.15, 0.35)],
-		[1.90, Vector3(0.41, -0.14, -0.41), Vector3(0.80, 0.20, 0.30)],
-		[2.30, Vector3(0.38, -0.18, -0.42), Vector3(0.78, 0.25, 0.30)],
-		[2.62, Vector3(0.11, -0.19, -0.33), Vector3(0.80, 0.95, 0.75)],
-		[3.02, Vector3(0.10, -0.18, -0.34), Vector3(0.86, 0.90, 0.70), HOLD],
-		[3.7, REST_POS, REST_ROT, HOLD],
-	], time)
-	# Shakes the burnt fingers out of the wrist.
-	var pain := _part(time, 1.70, 1.80) * (1.0 - _part(time, 2.1, 2.45))
-	shown[1] += Vector3(0.10 * sin(time * 31.0), 0.0, 0.36 * sin(time * 34.0)) * pain
-	shown[0] += Vector3(0.022 * sin(time * 34.0 + 0.8), 0.0, 0.0) * pain
-	return shown
+func _twirls() -> bool:
+	return false
 
 
-func _inspect_spin(time: float) -> Vector2:
-	return Vector2(0.0, _part(time, 0.22, 0.75)) * TAU
+const FLIPPED := Vector2(0.34, 0.80)
+const SHOCK := 1.72
+
+
+## Flips the plug and catches it, taps a prong, gets a shock through both arms, shakes it off and blows on the paw.
+func _inspect_hand(side: float, time: float) -> Transform3D:
+	var pose: Transform3D
+	if side < 0.0:
+		pose = _act(side, [
+			[0.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 60.0), HOLD],
+			[0.60, Vector3(0.42, -0.36, -0.36), Vector3(-10.0, 0.0, 40.0)],
+			[1.14, Vector3(0.26, -0.22, -0.44), Vector3(6.0, 12.0, 34.0)],
+			# Two careful tries.
+			[1.30, Vector3(0.17, -0.17, -0.46), Vector3(-4.0, 26.0, 30.0)],
+			[1.46, Vector3(0.21, -0.18, -0.44), Vector3(12.0, 18.0, 36.0)],
+			[SHOCK - 0.02, Vector3(0.135, -0.16, -0.47), Vector3(-6.0, 32.0, 28.0)],
+			[1.80, Vector3(0.46, 0.00, -0.38), Vector3(56.0, 0.0, 30.0)],
+			[1.98, Vector3(0.42, -0.10, -0.42), Vector3(20.0, 0.0, 40.0)],
+			[2.38, Vector3(0.38, -0.16, -0.42), Vector3(10.0, 6.0, 50.0)],
+			# Up to the mouth.
+			[2.70, Vector3(0.18, -0.21, -0.36), Vector3(16.0, 20.0, 120.0)],
+			[3.10, Vector3(0.17, -0.20, -0.37), Vector3(24.0, 24.0, 132.0), HOLD],
+			[3.9, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 60.0), HOLD],
+		], time)
+	else:
+		pose = _act(side, [
+			[0.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+			[0.18, Vector3(0.34, -0.41, -0.42), Vector3(-34.0, -24.0, 66.0), HOLD],
+			[FLIPPED.x, Vector3(0.28, -0.24, -0.52), Vector3(26.0, 14.0, 92.0)],
+			[0.46, Vector3(0.27, -0.18, -0.54), Vector3(40.0, 6.0, 112.0)],
+			[0.66, Vector3(0.27, -0.21, -0.52), Vector3(24.0, 0.0, 108.0)],
+			[FLIPPED.y, Vector3(0.28, -0.24, -0.50), Vector3(8.0, -6.0, 92.0)],
+			[0.92, Vector3(0.29, -0.35, -0.45), Vector3(-26.0, -16.0, 76.0)],
+			[1.16, Vector3(0.23, -0.27, -0.48), Vector3(0.0, 2.0, 88.0)],
+			[SHOCK - 0.02, Vector3(0.21, -0.26, -0.48), Vector3(4.0, 4.0, 98.0), HOLD],
+			[1.80, Vector3(0.36, -0.30, -0.38), Vector3(-24.0, 20.0, 60.0)],
+			[2.00, Vector3(0.32, -0.27, -0.44), Vector3(4.0, -6.0, 78.0)],
+			[2.60, Vector3(0.36, -0.34, -0.40), Vector3(-6.0, -10.0, 66.0)],
+			[3.9, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+		], time)
+	# The current runs up the arms, then he shakes the burnt fingers out of the wrist.
+	var jolt := _part(time, SHOCK - 0.02, SHOCK) * (1.0 - _part(time, 1.90, 2.06))
+	pose.origin += Vector3(sin(time * 173.0 + side), cos(time * 151.0), 0.0) * 0.007 * jolt
+	pose.basis = pose.basis * Basis(Vector3.BACK, 0.10 * sin(time * 163.0) * jolt)
+	if side < 0.0:
+		var pain := _part(time, 1.88, 1.98) * (1.0 - _part(time, 2.30, 2.58))
+		pose.basis = pose.basis * Basis(Vector3.BACK, 0.45 * sin(time * 32.0) * pain) * Basis(Vector3.RIGHT, 0.28 * sin(time * 32.0 + 1.0) * pain)
+	return pose
+
+
+func _inspect_dagger(side: float, time: float, hand: Transform3D) -> Transform3D:
+	var fist := HandAct.in_fist(side, 1.0, GRIP_RADIUS, _grip())
+	if time > FLIPPED.x and time < FLIPPED.y:
+		return HandAct.thrown(_inspect_hand(side, FLIPPED.x) * fist, _inspect_hand(side, FLIPPED.y) * fist, Vector3(0.0, 0.20, 0.0),
+				(time - FLIPPED.x) / (FLIPPED.y - FLIPPED.x), Vector3(0.0, 0.17, -0.08), -1.0)
+	return hand * fist
+
+
+func _inspect_fingers(_side: float, time: float) -> PackedFloat32Array:
+	return HandAct.fingers([[0.0, FIST], [FLIPPED.x - 0.04, FIST], [FLIPPED.x + 0.03, SPREAD], [FLIPPED.y - 0.07, OPEN],
+			[FLIPPED.y + 0.01, FIST], [3.9, FIST]], time)
+
+
+func _inspect_shut(_side: float, time: float) -> float:
+	return 1.0 - smoothstep(FLIPPED.x - 0.02, FLIPPED.x + 0.01, time) * (1.0 - smoothstep(FLIPPED.y - 0.02, FLIPPED.y + 0.02, time))
+
+
+## Across to the left, back over the shoulder, and a jab with the whole arm behind it.
+func _cut_hand(side: float, time: float) -> Transform3D:
+	var rest: Array = [QUICK_DURATION, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD]
+	var from: Array = [0.0, Vector3(0.40, -0.32, -0.34), Vector3(16.0, 0.0, 70.0), HOLD]
+	var keys: Array
+	match (_cut + 2) % 3:
+		0:
+			keys = [from,
+				[0.032, Vector3(0.56, -0.16, -0.30), Vector3(46.0, 4.0, 92.0)],
+				[QUICK_IMPACT, Vector3(0.22, -0.15, -0.60), Vector3(4.0, -12.0, 104.0)],
+				[0.115, Vector3(-0.16, -0.22, -0.52), Vector3(-36.0, -14.0, 120.0)],
+				[0.17, Vector3(-0.24, -0.27, -0.46), Vector3(-46.0, -14.0, 124.0), HOLD],
+				[0.27, Vector3(-0.18, -0.30, -0.44), Vector3(-36.0, -8.0, 112.0)], rest]
+		1:
+			keys = [from,
+				[0.032, Vector3(-0.08, -0.32, -0.42), Vector3(-42.0, 0.0, 52.0)],
+				[QUICK_IMPACT, Vector3(0.16, -0.19, -0.62), Vector3(6.0, -10.0, 56.0)],
+				[0.115, Vector3(0.48, -0.08, -0.50), Vector3(40.0, 4.0, 72.0)],
+				[0.17, Vector3(0.55, -0.05, -0.42), Vector3(50.0, 8.0, 78.0), HOLD],
+				[0.27, Vector3(0.52, -0.12, -0.40), Vector3(40.0, 6.0, 78.0)], rest]
+		_:
+			keys = [from,
+				[0.032, Vector3(0.40, -0.26, -0.18), Vector3(-10.0, 10.0, 60.0)],
+				[QUICK_IMPACT, Vector3(0.16, -0.17, -0.68), Vector3(2.0, -36.0, 92.0)],
+				[0.115, Vector3(0.10, -0.15, -0.76), Vector3(0.0, -40.0, 128.0)],
+				[0.17, Vector3(0.10, -0.16, -0.75), Vector3(-2.0, -38.0, 134.0), HOLD],
+				[0.26, Vector3(0.18, -0.22, -0.58), Vector3(-8.0, -14.0, 104.0)], rest]
+	if _connected:
+		# Sticks for a moment while the current flows, then slides off.
+		keys = keys.slice(0, 3) + [[0.13, (keys[2][1] as Vector3) + Vector3(0.0, -0.01, -0.03), (keys[2][2] as Vector3) + Vector3(-8.0, 0.0, 6.0), HOLD],
+			[0.24, Vector3(0.40, -0.22, -0.30), Vector3(28.0, 6.0, 86.0), HOLD], rest]
+	return _act(side, keys, time, 0.012)
 
 
 func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
@@ -395,7 +450,7 @@ func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 func _regrips(_side: float) -> Array:
 	match _gesture:
 		&"inspect":
-			return [0.95, 2.05]
+			return []
 		&"orb":
 			return [0.24]
 	return []
@@ -404,7 +459,7 @@ func _regrips(_side: float) -> Array:
 func _gesture_camera(time: float) -> Vector3:
 	match _gesture:
 		&"inspect":
-			return Vector3(3.2, 0.6, -1.8) * sin(PI * clampf((time - 1.62) / 0.35, 0.0, 1.0)) \
+			return Vector3(3.2, 0.6, -1.8) * sin(PI * clampf((time - SHOCK) / 0.35, 0.0, 1.0)) \
 					+ Vector3(-1.4, 0.8, 0.6) * sin(PI * clampf((time - 2.4) / 1.1, 0.0, 1.0)) \
 					+ Vector3(-0.8, -0.8, -0.8) * sin(PI * clampf((time - 0.9) / 0.75, 0.0, 1.0))
 		&"orb":
@@ -446,7 +501,7 @@ func _draw_gesture_trail() -> void:
 		elif _gesture == &"bounce" and time < 0.36:
 			for tip in tips:
 				lines.append([tip, plug * Vector3(randf_range(-0.05, 0.05), randf_range(0.3, 0.6), 0.0), 0.011, 0.028])
-		elif _gesture == &"inspect" and time > 1.58 and time < 1.74:
+		elif _gesture == &"inspect" and time > SHOCK - 0.05 and time < SHOCK + 0.13:
 			for i in 3:
 				lines.append([tips[0], plug * Vector3(-0.05, 0.30 + 0.12 * i, 0.0), 0.016, 0.026])
 		elif fmod(_idle_time, 2.4) < 0.30:

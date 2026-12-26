@@ -43,7 +43,7 @@ static func in_fist(side: float, size: float, radius: float, grip: Vector3, lean
 
 ## The weapon hanging by its ring on the index finger. Angle 0 has the blade on the side of the thumb, PI on the
 ## side of the little finger; positive angles pass over the back of the hand first.
-static func on_ring(side: float, size: float, ring: Vector3, angle: float, along_finger := 0.030) -> Transform3D:
+static func on_ring(side: float, size: float, ring: Vector3, angle: float, along_finger := 0.046) -> Transform3D:
 	var mirror := Vector3(side, 1.0, 1.0)
 	var way := (FINGER_WAY * mirror).normalized()
 	# The ring is wider than the finger: it wobbles as the weight runs around.
@@ -63,6 +63,23 @@ static func in_fork(side: float, size: float, grip: Vector3, angle: float) -> Tr
 	var x := -axis * side
 	var basis := Basis(x, y, x.cross(y))
 	return Transform3D(basis, Vector3(-side * 0.026, -0.026, -0.030) * size - basis * grip)
+
+
+## Where a hand is that holds a handle at `at`: `thumb` is the way its thumb points along the handle, `knuckles`
+## the way the fist looks. Unlike `ViewHand.grip_pose` it leaves nothing to chance.
+static func holding(side: float, size: float, radius: float, at: Vector3, thumb: Vector3, knuckles: Vector3) -> Transform3D:
+	var x := thumb.normalized() * -side
+	var z := -(knuckles - x * knuckles.dot(x)).normalized()
+	var basis := Basis(x, z.cross(x), z)
+	return Transform3D(basis, at - basis * (Vector3(0.0, -0.022, -0.030) * size - Vector3(0.0, radius, 0.0)))
+
+
+## A flat hand on a surface: `at` lies on it, `out` points away from it, and `fingers` is where the fingers look.
+static func laid_on(size: float, at: Vector3, out: Vector3, fingers: Vector3, gap := 0.0) -> Transform3D:
+	var y := out.normalized()
+	var z := -(fingers - y * fingers.dot(y)).normalized()
+	var basis := Basis(y.cross(z), y, z)
+	return Transform3D(basis, at + y * (0.026 * size + gap) - basis * Vector3(0.0, 0.0, -0.040) * size)
 
 
 ## A thrown weapon on its way from one hand pose to another. It turns `turns` times around its own X axis and its
