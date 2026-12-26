@@ -8,23 +8,13 @@ const HEAVY_IMPACT := 0.26
 const HEAVY_DURATION := 1.15
 const HEAVY_REACH := 5.5
 
-var _hips: Node3D
-var _torso: Node3D
-var _head: Node3D
 var _cape_pivot: Node3D
-var _left_arm: Node3D
-var _right_arm: Node3D
-var _left_forearm: Node3D
-var _right_forearm: Node3D
-var _left_leg: Node3D
-var _right_leg: Node3D
-var _left_shin: Node3D
-var _right_shin: Node3D
 
 var _tail_segs: Array[Node3D] = []
 var _right_hand_anchor: Node3D
 var _left_chain_anchor: Node3D
 var _sickle_root: Node3D
+var _sickle_turn := Vector3.ZERO
 var _hook_state := 0
 var _sickle_pommel: Node3D
 var _weight_pivot: Node3D
@@ -848,6 +838,7 @@ func _apply_pose(delta: float) -> void:
 
 	var right_xf := _local_to_body_root(_right_hand_anchor)
 	var left_xf := _local_to_body_root(_left_chain_anchor)
+	_sickle_turn = sickle_hand_rot
 	var held_sickle_xf := Transform3D(right_xf.basis * Basis.from_euler(sickle_hand_rot), right_xf.origin)
 
 	if fling_t > 0.001:
@@ -885,3 +876,30 @@ func weapon_nodes() -> Array[Node3D]:
 
 func light_color() -> Color:
 	return Color(0.80, 0.50, 1.0)
+
+
+func _skin_key() -> String:
+	return "foxi"
+
+
+func _skin_keeps() -> Array[Node3D]:
+	return [_sickle_root, _weight_pivot]
+
+
+func skin_stand() -> float:
+	return 0.90
+
+
+func tail_bends(count: int) -> Array[Basis]:
+	var bends: Array[Basis] = []
+	for i in count:
+		bends.append(_share_bend(_tail_segs[mini(i * 3 / count, 2)].rotation, ceili(count / 3.0)))
+	return bends
+
+
+func held_axis(side: int) -> Vector3:
+	return _hilt(_right_arm, _right_forearm, Basis.from_euler(_sickle_turn)) if side == 1 else Vector3.ZERO
+
+
+func hilt_offset(side: int) -> Vector3:
+	return Vector3(0.0, -0.01, -0.03) if side == 1 else Vector3.ZERO

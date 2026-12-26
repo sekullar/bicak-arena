@@ -6,17 +6,6 @@ const QUICK_DURATION := 0.60
 const HEAVY_IMPACT := 0.36
 const HEAVY_DURATION := 1.20
 
-var _hips: Node3D
-var _torso: Node3D
-var _head: Node3D
-var _left_arm: Node3D
-var _right_arm: Node3D
-var _left_forearm: Node3D
-var _right_forearm: Node3D
-var _left_leg: Node3D
-var _right_leg: Node3D
-var _left_shin: Node3D
-var _right_shin: Node3D
 var _coat_tail_l: Node3D
 var _coat_tail_r: Node3D
 var _coat_tail_back: Node3D
@@ -880,3 +869,27 @@ static func _quad_uv(
 
 func weapon_nodes() -> Array[Node3D]:
 	return [_scythe]
+
+
+func _skin_key() -> String:
+	return "fismo"
+
+
+func _skin_look() -> Dictionary:
+	return {"glow_own": 1.0, "glow_energy": 1.9}
+
+
+func skin_stand() -> float:
+	return 0.90
+
+
+func skin_width() -> float:
+	return 0.13
+
+
+func held_axis(side: int) -> Vector3:
+	return _hilt(_right_arm, _right_forearm, _weapon_pivot.basis) if side == 1 else Vector3.ZERO
+
+
+func hilt_offset(side: int) -> Vector3:
+	return Vector3(-0.02, 0.0, -0.03) if side == 1 else Vector3.ZERO

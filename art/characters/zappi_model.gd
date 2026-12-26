@@ -302,3 +302,31 @@ func weapon_nodes() -> Array[Node3D]:
 
 func light_color() -> Color:
 	return Color(1.0, 0.85, 0.25)
+
+
+func _skin_key() -> String:
+	return "zappi"
+
+
+func _skin_keeps() -> Array[Node3D]:
+	return [_weapon]
+
+
+func _on_skin(_on: bool) -> void:
+	pass
+
+
+func tail_bends(count: int) -> Array[Basis]:
+	var bends: Array[Basis] = []
+	var half := count / 2
+	for i in count:
+		bends.append(_share_bend(_tail.rotation, half) if i < half else _share_bend(_tail_tip.rotation, count - half))
+	return bends
+
+
+func held_axis(side: int) -> Vector3:
+	return _hilt(_right_arm, _right_forearm, _weapon.basis) if side == 1 else Vector3.ZERO
+
+
+func hilt_offset(side: int) -> Vector3:
+	return Vector3(0.0, 0.0, -0.046) if side == 1 else Vector3.ZERO

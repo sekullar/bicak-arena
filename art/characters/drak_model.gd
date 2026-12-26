@@ -7,6 +7,7 @@ var _cloth: Material
 var _lining: Material
 var _shirt: Material
 var _gold: Material
+var _claws: Array[Node3D] = []
 var _claw: Material
 var _eyes: Material
 
@@ -269,11 +270,11 @@ func _build_claw_arm(x: float, is_left: bool) -> Node3D:
 		for piece: Array in _hand_parts(side):
 			parts.append([piece[0], hand * (piece[1] as Transform3D)])
 		return parts), _skin, "Hand")
-	_add_part(forearm, MorviWeapon.merge_cached("drak_claws_v1", func() -> Array:
+	_claws.append(_add_part(forearm, MorviWeapon.merge_cached("drak_claws_v1", func() -> Array:
 		var parts: Array = []
 		for piece: Array in DrakWeapon.claw_fan(Vector3(0.0, 0.0, -0.10), 0.092, 1.12):
 			parts.append([piece[0], hand * (piece[1] as Transform3D)])
-		return parts), _claw, "Claws")
+		return parts), _claw, "Claws"))
 	if is_left:
 		_left_forearm = forearm
 	else:
@@ -302,3 +303,24 @@ func weapon_nodes() -> Array[Node3D]:
 
 func light_color() -> Color:
 	return Color(1.0, 0.25, 0.25)
+
+
+func _skin_key() -> String:
+	return "drak"
+
+
+func _skin_keeps() -> Array[Node3D]:
+	return _claws
+
+
+func _on_skin(_on: bool) -> void:
+	pass
+
+
+## The claws continue the open hands.
+func held_axis(_side: int) -> Vector3:
+	return Vector3.ZERO
+
+
+func hilt_offset(_side: int) -> Vector3:
+	return Vector3.ZERO

@@ -23,6 +23,10 @@ var _right_weapon: Node3D
 var _left_weapon: Node3D
 ## Distance between the hands on one hilt.
 var _grip_gap := 0.15
+## How much farther apart the feet of the sculpted body stand.
+var _wider := 0.0
+## Whether the left hand is on the hilt of the right weapon, 0 to 1.
+var _both := 0.0
 var _stance: PackedVector3Array
 var _run: PackedVector3Array
 var _air: PackedVector3Array
@@ -233,8 +237,34 @@ func _show(pose: PackedVector3Array) -> void:
 	if _left_weapon != null:
 		var other := _left_arm.transform * _left_forearm.transform * Vector3(0.0, -LOWER, 0.0)
 		_hold(_left_weapon, _left_arm, _left_forearm, other, pose[L_BLADE], pose[L_EDGE])
-	_stand(_left_leg, _left_shin, _left_foot, pose[FOOT_L], pose[MISC].y, -0.10)
-	_stand(_right_leg, _right_shin, _right_foot, pose[FOOT_R], pose[MISC].z, 0.10)
+	_both = pose[MISC].x
+	_stand(_left_leg, _left_shin, _left_foot, pose[FOOT_L] + _hips.basis.x * -_wider, pose[MISC].y, -0.10)
+	_stand(_right_leg, _right_shin, _right_foot, pose[FOOT_R] + _hips.basis.x * _wider, pose[MISC].z, 0.10)
+
+
+func _skin_keeps() -> Array[Node3D]:
+	return weapon_nodes()
+
+
+func hilt_offset(_side: int) -> Vector3:
+	return Vector3.ZERO
+
+
+func skin_stand() -> float:
+	return 0.0
+
+
+func _on_skin(_on: bool) -> void:
+	pass
+
+
+func held_axis(side: int) -> Vector3:
+	var weapon := _right_weapon if side == 1 or _both > 0.5 else _left_weapon
+	if weapon == null:
+		return Vector3.ZERO
+	var arm := _right_arm if weapon == _right_weapon else _left_arm
+	var forearm := _right_forearm if weapon == _right_weapon else _left_forearm
+	return (_hips.basis * _torso.basis * arm.basis * forearm.basis * weapon.basis).y.normalized()
 
 
 ## Bends a limb so that its end comes to `target`; returns where it really is.

@@ -21,7 +21,8 @@ const BURN_SECONDS := 1.5
 ## Farther away nobody sees dust or images.
 const SIGHT := 45.0
 
-static var _burn_shader: Shader
+## Burning versions by shader.
+static var _burn_shaders: Dictionary[Shader, Shader] = {}
 ## Point and base of the weapon below its node, by model script and node name.
 static var _blades: Dictionary[String, PackedVector3Array] = {}
 
@@ -229,6 +230,11 @@ func _leave_ghosts(delta: float, velocity: Vector3, near: bool) -> void:
 	for part in model._meshes:
 		if not part.is_visible_in_tree():
 			continue
+		if model._sculpture != null and part == model._sculpture.mesh:
+			var still := model._sculpture.frozen(material)
+			ghost.add_child(still)
+			still.global_transform = model._sculpture.global_transform
+			continue
 		var copy := MeshInstance3D.new()
 		copy.mesh = part.mesh
 		copy.material_override = material
@@ -417,27 +423,32 @@ func _blade_of(weapon: Node3D) -> PackedVector3Array:
 
 #region Death
 
-func start_burning() -> void:
-	if _burn_shader == null:
-		_burn_shader = Shader.new()
-		var code := SURFACE.code
+static func _burning_shader(plain: Shader) -> Shader:
+	if not _burn_shaders.has(plain):
+		var code := plain.code
 		var head := code.find(";", code.find("render_mode")) + 1
 		var end := code.rfind("}")
-		_burn_shader.code = code.substr(0, head) + "\n#include \"res://art/high/burn_away.gdshaderinc\"\n" + code.substr(head, end - head) \
+		var shader := Shader.new()
+		shader.code = code.substr(0, head) + "\n#include \"res://art/high/burn_away.gdshaderinc\"\n" + code.substr(head, end - head) \
 				+ "\tEMISSION += burn(v_local_pos + vec3(0.37));\n}\n"
+		_burn_shaders[plain] = shader
+	return _burn_shaders[plain]
+
+
+func start_burning() -> void:
 	_burnt = 0.0
 	_burning.clear()
 	var made := {}
 	var ember := _light_color()
 	for part in model._meshes:
 		var own := part.material_override as ShaderMaterial
-		if own == null or own.shader != CharacterModel.BODY_SHADER:
+		if own == null or own.shader != CharacterModel.BODY_SHADER and own.shader != SkinnedBody.SHADER:
 			if part.visible:
 				_others.append(part)
 			continue
 		if not made.has(own):
 			var copy: ShaderMaterial = own.duplicate()
-			copy.shader = _burn_shader
+			copy.shader = _burning_shader(SURFACE if own.shader == CharacterModel.BODY_SHADER else own.shader)
 			copy.next_pass = null
 			copy.set_shader_parameter("ember", ember)
 			made[own] = copy

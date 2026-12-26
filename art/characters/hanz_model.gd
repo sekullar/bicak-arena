@@ -20,6 +20,7 @@ var _mask: Material
 var _hair: Material
 var _steel: Material
 var _glow: Material
+var _scabbard: Node3D
 var _step := 3
 var _since_cut := 10.0
 var _guards: Array[PackedVector3Array] = []
@@ -329,11 +330,12 @@ func _build_waist() -> void:
 	_add_part(_hips, MorviWeapon.merge_cached("hanz2_skirt_rim", func() -> Array:
 		return groups.map(func(g: Array) -> Array:
 			return [DuelSculpt.plates(-0.224, -0.242, Vector2(0.268, 0.250), Vector2(0.272, 0.254), g[0], g[1], 1, 0.002, 0.018), Transform3D.IDENTITY])), _gold, "SkirtRim")
-	_add_part(_hips, MorviWeapon.merge_cached("hanz2_scabbard", func() -> Array:
+	_scabbard = _node(_hips, "Scabbard", Vector3.ZERO)
+	_add_part(_scabbard, MorviWeapon.merge_cached("hanz2_scabbard", func() -> Array:
 		return [[ToonSculpt.curved_tube_shaded(
 			PackedVector3Array([Vector3(-0.178, 0.135, -0.250), Vector3(-0.225, 0.075, -0.02), Vector3(-0.270, -0.020, 0.28), Vector3(-0.300, -0.090, 0.62)]),
 			PackedFloat32Array([0.026, 0.026, 0.024, 0.017]), PackedFloat32Array([1.05, 1.0, 0.96, 0.9]), 9, Vector2(0.7, 1.15)), Transform3D.IDENTITY]]), _iron, "Scabbard")
-	_add_part(_hips, MorviWeapon.merge_cached("hanz2_scabbard_rings", func() -> Array:
+	_add_part(_scabbard, MorviWeapon.merge_cached("hanz2_scabbard_rings", func() -> Array:
 		var ring := ToonSculpt.chamfered_block(Vector3(0.044, 0.068, 0.030), 0.012)
 		return [[ring, MorviWeapon.xf(Vector3(-0.180, 0.132, -0.240), Vector3(14.0, 11.0, 0.0))], [ring, MorviWeapon.xf(Vector3(-0.236, 0.055, 0.050), Vector3(18.0, 8.0, 0.0))],
 				[ring, MorviWeapon.xf(Vector3(-0.300, -0.090, 0.615), Vector3(12.0, 5.0, 0.0), Vector3(0.8, 0.7, 1.0))]]), _gold, "ScabbardRings")
@@ -550,6 +552,20 @@ func _build_plated_arm(side: float) -> void:
 
 func weapon_nodes() -> Array[Node3D]:
 	return [_right_weapon]
+
+
+func _skin_key() -> String:
+	return "hanz"
+
+
+func _skin_keeps() -> Array[Node3D]:
+	return [_right_weapon, _scabbard]
+
+
+func _on_skin(on: bool) -> void:
+	_wider = 0.035 if on else 0.0
+	_scabbard.position = Vector3(-0.10, 0.03, 0.0) if on else Vector3.ZERO
+	_scabbard.rotation = Vector3(0.0, -0.62, 0.0) if on else Vector3.ZERO
 
 
 func light_color() -> Color:

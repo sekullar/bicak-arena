@@ -8,21 +8,13 @@ const HEAVY_IMPACT := 0.24
 const HEAVY_DURATION := 1.00
 
 var _human_root: Node3D
+var _left_dagger: Node3D
+var _right_dagger: Node3D
+var _dagger_materials: Array[Material] = []
 var _crow_root: Node3D
 
-var _hips: Node3D
-var _torso: Node3D
-var _head: Node3D
 var _cloak_left: Node3D
 var _cloak_right: Node3D
-var _left_arm: Node3D
-var _right_arm: Node3D
-var _left_forearm: Node3D
-var _right_forearm: Node3D
-var _left_leg: Node3D
-var _right_leg: Node3D
-var _left_shin: Node3D
-var _right_shin: Node3D
 
 var _crow_body: Node3D
 var _crow_wing_l: Node3D
@@ -84,6 +76,7 @@ func _build_character(root: Node3D) -> void:
 	_crow_root.visible = false
 	root.add_child(_crow_root)
 
+	_dagger_materials = [plum, purple, glow, gold]
 	_build_human(_human_root, plum, purple, bone, gold, glow)
 	_build_crow(_crow_root, plum, purple, bone, glow)
 
@@ -636,11 +629,7 @@ func _build_arm(
 	shoulder.add_child(forearm)
 
 	# Dagger transform firmly seated inside the closed clawed glove!
-	var dag_xf := MorviWeapon.xf(
-		Vector3(0.0, -0.295, -0.038),
-		Vector3(-82.0, side * -12.0, side * 14.0),
-		Vector3.ONE * 1.18
-	)
+	var dag_xf := _dagger_place(side)
 	var dag_meshes := MorviWeapon.get_dagger_meshes()
 
 	# Merge sleeve + clawed glove + dagger dark feather blade (1 MeshInstance3D per forearm!).
@@ -706,6 +695,10 @@ func _build_arm(
 	else:
 		_right_forearm = forearm
 	return shoulder
+
+
+static func _dagger_place(side: float) -> Transform3D:
+	return MorviWeapon.xf(Vector3(0.0, -0.295, -0.038), Vector3(-82.0, side * -12.0, side * 14.0), Vector3.ONE * 1.18)
 
 
 ## Builds Morvi's stylised purple-black crow form (1.3m wingspan, centered ~1.0m above origin, facing -Z).
@@ -1094,3 +1087,45 @@ func weapon_nodes() -> Array[Node3D]:
 
 func light_color() -> Color:
 	return Color(0.85, 0.45, 1.0)
+
+
+func _skin_key() -> String:
+	return "morvi"
+
+
+func _skin_keeps() -> Array[Node3D]:
+	return [_left_dagger, _right_dagger, _crow_root]
+
+
+func skin_stand() -> float:
+	return 0.922
+
+
+## The daggers are one piece with the sleeves otherwise.
+func _on_skin(on: bool) -> void:
+	if _left_dagger == null:
+		_left_dagger = _build_skin_dagger(_left_forearm, -1.0)
+		_right_dagger = _build_skin_dagger(_right_forearm, 1.0)
+	_left_dagger.visible = on
+	_right_dagger.visible = on
+
+
+func _build_skin_dagger(forearm: Node3D, side: float) -> Node3D:
+	var dagger := Node3D.new()
+	dagger.name = "Dagger"
+	dagger.transform = _dagger_place(side)
+	forearm.add_child(dagger)
+	var meshes := MorviWeapon.get_dagger_meshes()
+	for i in 4:
+		_add_skin_part(dagger, meshes[i], _dagger_materials[i], "Blade")
+	return dagger
+
+
+func held_axis(side: int) -> Vector3:
+	if side == 0:
+		return _hilt(_left_arm, _left_forearm, _dagger_place(-1.0).basis)
+	return _hilt(_right_arm, _right_forearm, _dagger_place(1.0).basis)
+
+
+func hilt_offset(_side: int) -> Vector3:
+	return Vector3(0.0, -0.01, -0.038)

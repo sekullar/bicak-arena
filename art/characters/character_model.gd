@@ -49,6 +49,22 @@ var _cloaked := false
 ## Only exists with high quality.
 var _fx: BodyFx
 var _shaded := false
+## The sculpted body, only with high quality and once its files are loaded.
+# Joints; a sculpted body follows them.
+var _hips: Node3D
+var _torso: Node3D
+var _head: Node3D
+var _left_arm: Node3D
+var _right_arm: Node3D
+var _left_forearm: Node3D
+var _right_forearm: Node3D
+var _left_leg: Node3D
+var _right_leg: Node3D
+var _left_shin: Node3D
+var _right_shin: Node3D
+
+var _sculpture: SkinnedBody
+var _sculpture_wanted := false
 ## Moves less often where nobody can tell: far away and outside of the picture.
 var thrifty := false
 var _saved := 0.0
@@ -141,6 +157,8 @@ func _process(delta: float) -> void:
 	_apply_pose(delta)
 	if _fx != null:
 		_fx.advance(delta)
+	if _sculpture != null:
+		_sculpture.follow(delta)
 
 
 ## Seconds between two movements of the body.
@@ -158,6 +176,7 @@ func _pause_between() -> float:
 
 
 func _follow_quality() -> void:
+	_follow_skin()
 	if Graphics.high == (_fx != null):
 		return
 	if Graphics.high:
@@ -170,6 +189,117 @@ func _follow_quality() -> void:
 		_fx.queue_free()
 		_fx = null
 		_apply_highlight_state()
+
+
+## Name of the sculpted body in art/characters/skins, or nothing.
+func _skin_key() -> String:
+	return ""
+
+
+## Nodes whose parts stay visible over the sculpted body.
+func _skin_keeps() -> Array[Node3D]:
+	return weapon_nodes()
+
+
+## Values for body.gdshader.
+func _skin_look() -> Dictionary:
+	return {}
+
+
+## Half the depth of the trunk, which keeps a cape away.
+func skin_width() -> float:
+	return 0.17
+
+
+## Height of the hips with straight legs, or 0 if the model plants its feet itself.
+func skin_stand() -> float:
+	return 0.0
+
+
+## From the elbow to the middle of the closed hand.
+func lower_arm() -> float:
+	return 0.285
+
+
+## Turn of every joint of a sculpted tail against the one before.
+func tail_bends(count: int) -> Array[Basis]:
+	var bends: Array[Basis] = []
+	bends.resize(count)
+	bends.fill(Basis.IDENTITY)
+	return bends
+
+
+## Shares the turn of a joint among several joints of a sculpted tail.
+static func _share_bend(turn: Vector3, among: int) -> Basis:
+	return Basis.from_euler(turn / among)
+
+
+## Adapts the model to its sculpted body, and back.
+func _on_skin(_on: bool) -> void:
+	pass
+
+
+## Direction of a weapon in a hand below the body root; `along` is the way of its hilt in the weapon.
+func _hilt(arm: Node3D, forearm: Node3D, weapon: Basis, along := Vector3.UP) -> Vector3:
+	return (_hips.basis * _torso.basis * arm.basis * forearm.basis * weapon * along).normalized()
+
+
+## A part that only the sculpted body needs, such as a weapon that belongs to a sleeve otherwise.
+func _add_skin_part(parent: Node3D, mesh: Mesh, material: Material, node_name: String) -> void:
+	_original_materials.append(material)
+	_add_part(parent, mesh, material, node_name)
+
+
+## Direction of the hilt in the left (0) or right (1) hand below the body root, or nothing for an open hand.
+func held_axis(_side: int) -> Vector3:
+	return Vector3.ZERO
+
+
+## How far the hilt lies beside the end of the forearm, in the frame of the forearm.
+func hilt_offset(_side: int) -> Vector3:
+	return Vector3.ZERO
+
+
+func _follow_skin() -> void:
+	if Graphics.high == (_sculpture != null) or _dead:
+		return
+	if not Graphics.high:
+		_remove_skin()
+		return
+	var key := _skin_key()
+	if not SkinnedBody.exists(key):
+		return
+	var waiting := false
+	for file in SkinnedBody.files_of(key):
+		if ResourceLoader.has_cached(file):
+			continue
+		if not _sculpture_wanted:
+			ResourceLoader.load_threaded_request(file)
+		waiting = waiting or ResourceLoader.load_threaded_get_status(file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS
+	_sculpture_wanted = true
+	if not waiting:
+		_wear_skin(key)
+
+
+func _wear_skin(key: String) -> void:
+	_sculpture = SkinnedBody.new()
+	_on_skin(true)
+	_sculpture.wear(self, key, _skin_keeps(), _skin_look())
+	_meshes.append(_sculpture.mesh)
+	_original_materials.append(_sculpture.material)
+	_toon_materials.append(_sculpture.material)
+	_apply_highlight_state()
+
+
+func _remove_skin() -> void:
+	var at := _meshes.find(_sculpture.mesh)
+	_meshes.remove_at(at)
+	_original_materials.remove_at(at)
+	_toon_materials.erase(_sculpture.material)
+	_sculpture.take_off()
+	_sculpture = null
+	_sculpture_wanted = false
+	_on_skin(false)
 
 
 ## Nodes whose farthest point draws light during a cut.
@@ -476,6 +606,8 @@ func reset_pose() -> void:
 		_confetti.emitting = false
 	_apply_highlight_state()
 	_apply_pose(0.0)
+	if _sculpture != null:
+		_sculpture.follow(0.0)
 
 
 func set_highlight(on: bool) -> void:

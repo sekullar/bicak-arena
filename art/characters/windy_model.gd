@@ -6,17 +6,6 @@ const QUICK_DURATION := 0.32
 const HEAVY_IMPACT := 0.22
 const HEAVY_DURATION := 0.90
 
-var _hips: Node3D
-var _torso: Node3D
-var _head: Node3D
-var _left_arm: Node3D
-var _right_arm: Node3D
-var _left_forearm: Node3D
-var _right_forearm: Node3D
-var _left_leg: Node3D
-var _right_leg: Node3D
-var _left_shin: Node3D
-var _right_shin: Node3D
 var _left_blade: Node3D
 var _right_blade: Node3D
 var _scarf_segs: Array[Node3D] = []
@@ -780,3 +769,21 @@ func _apply_pose(delta: float) -> void:
 
 func weapon_nodes() -> Array[Node3D]:
 	return [_left_blade, _right_blade]
+
+
+func _skin_key() -> String:
+	return "windy"
+
+
+func skin_stand() -> float:
+	return 0.90
+
+
+func skin_width() -> float:
+	return 0.12
+
+
+func held_axis(side: int) -> Vector3:
+	if side == 0:
+		return _hilt(_left_arm, _left_forearm, _left_blade.basis, Vector3.FORWARD)
+	return _hilt(_right_arm, _right_forearm, _right_blade.basis, Vector3.FORWARD)

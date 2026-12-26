@@ -388,3 +388,7 @@ func weapon_nodes() -> Array[Node3D]:
 
 func light_color() -> Color:
 	return Color(0.35, 1.0, 0.55)
+
+
+func _skin_key() -> String:
+	return "shad"

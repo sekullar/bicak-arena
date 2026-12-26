@@ -120,6 +120,10 @@ def main() -> None:
             pack.write(BUILD / "windows" / name, f"BicakArena/{name}")
         pack.writestr("BicakArena/Kayitlar.cmd", LOGS)
         pack.writestr("BicakArena/OKU.txt", WINDOWS.encode("utf-8-sig"))
+    # Usually both systems get the same data: then one file is enough for both.
+    if mac_pack.read_bytes() == windows_pack.read_bytes():
+        mac_pack.unlink()
+        mac_pack = windows_pack = windows_pack.rename(OUT / "oyun.pck")
     packs = {}
     for name, pack in (("windows", windows_pack), ("mac", mac_pack)):
         check(pack, version)

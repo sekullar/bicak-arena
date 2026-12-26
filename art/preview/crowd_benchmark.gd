@@ -4,11 +4,16 @@ extends Node
 
 func _ready() -> void:
 	MeshMerger.enabled = not OS.get_cmdline_user_args().has("unmerged")
+	SkinnedBody.enabled = not OS.get_cmdline_user_args().has("old")
+	# all=7 fills the arena with one character.
+	var only := -1
 	Graphics.display.vsync = false
 	Graphics.display.measuring = true
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("olcek="):
 			Graphics.display.scale_wanted = float(argument.trim_prefix("olcek="))
+		if argument.begins_with("all="):
+			only = int(argument.trim_prefix("all="))
 	Graphics.display.apply()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -19,7 +24,7 @@ func _ready() -> void:
 	main._on_practice_requested("Sen", 1, map)
 	var game: Match = main.get_node("Match")
 	for i in 8:
-		game._admit(-100 - i, "Kalabalık", i % Match.CHARACTERS.size())
+		game._admit(-100 - i, "Kalabalık", only if only >= 0 else i % Match.CHARACTERS.size())
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var index := 0
 	for fighter: Fighter in game.fighters.values():
