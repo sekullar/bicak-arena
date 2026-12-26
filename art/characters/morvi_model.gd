@@ -1,4 +1,4 @@
-extends CharacterModel
+extends ActingModel
 ## Morvi third-person model: slim hooded crow assassin with bone beak mask, glowing violet eyes,
 ## ragged folded-wing feather cloak, twin curved feather daggers, and animated crow form.
 
@@ -927,127 +927,83 @@ func _apply_crow_pose(delta: float) -> void:
 
 
 func _apply_human_pose(delta: float) -> void:
-	var run_ratio := clampf(_speed / 12.0, 0.0, 1.35)
-	var move_blend := clampf(_speed / 2.0, 0.0, 1.0)
-	_walk_phase += delta * (8.2 + run_ratio * 7.6)
+	var swing := _act(delta)
+	_swing_cloak(delta, _chest_turn(), swing)
 
-	var stride := sin(_walk_phase) * move_blend
-	var bob := absf(cos(_walk_phase)) * 0.064 * move_blend + sin(_idle_time * 3.2) * 0.012 * (1.0 - move_blend)
 
-	# Sleek crouched predator stance; feet rest cleanly at y = 0.00.
-	if _on_floor:
-		_hips.position.y = 0.922 + bob
-		_hips.rotation.x = -0.06 - 0.18 * run_ratio
-		_hips.rotation.z = stride * 0.05
-	else:
-		_hips.position.y = 0.96 + sin(_idle_time * 5.2) * 0.02
-		_hips.rotation.x = -0.18
-		_hips.rotation.z = 0.0
-
-	if _on_floor:
-		var idle_w := 1.0 - move_blend
-		_left_leg.rotation = Vector3(stride * 0.94 + 0.12 * idle_w, 0.0, -0.06 * idle_w)
-		_right_leg.rotation = Vector3(-stride * 0.94 - 0.10 * idle_w, 0.0, 0.06 * idle_w)
-		_left_shin.rotation.x = -maxf(0.0, -stride) * 1.06 - 0.14 * move_blend - 0.15 * idle_w
-		_right_shin.rotation.x = -maxf(0.0, stride) * 1.06 - 0.14 * move_blend - 0.10 * idle_w
-	else:
-		_left_leg.rotation = Vector3(0.72, 0.0, -0.06)
-		_left_shin.rotation.x = -1.12
-		_right_leg.rotation = Vector3(-0.36, 0.0, 0.06)
-		_right_shin.rotation.x = -0.48
-
-	var flinch := (_hit_timer / HIT_FLASH_DURATION) if _hit_timer > 0.0 else 0.0
-	var torso_yaw := -stride * 0.24
-	var torso_pitch := _look_pitch * 0.24 - 0.05 * (1.0 - move_blend) + flinch * 0.24
-	_head.rotation = Vector3(_look_pitch * 0.56 + flinch * 0.16, -torso_yaw * 0.45, 0.0)
-
-	# Ready assassin dual-dagger guard: twin curved blades angled menacingly low-forward.
-	var l_arm_rot := Vector3(0.46 - stride * 0.66, 0.24, -0.28)
-	var r_arm_rot := Vector3(0.46 + stride * 0.66, -0.24, 0.28)
-	var l_fore_rot := Vector3(0.84 + maxf(0.0, -stride) * 0.34, 0.0, 0.22)
-	var r_fore_rot := Vector3(0.84 + maxf(0.0, stride) * 0.34, 0.0, -0.22)
-
-	var attack_flare := 0.0
-	if _attack_active:
-		if not _attack_heavy:
-			# Quick alternating left & right cuts (impact at 0.07s, total 0.32s).
-			var side := float(_attack_hand)
-			var active_arm := r_arm_rot if side > 0.0 else l_arm_rot
-			var active_fore := r_fore_rot if side > 0.0 else l_fore_rot
-			var off_arm := l_arm_rot if side > 0.0 else r_arm_rot
-			if _attack_time < 0.032:
-				var w := ease(_attack_time / 0.032, 0.58)
-				torso_yaw += -side * 0.52 * w
-				active_arm = Vector3(lerpf(0.46, 1.18, w), lerpf(-0.24 * side, -0.82 * side, w), lerpf(0.28 * side, 0.78 * side, w))
-				active_fore = Vector3(lerpf(0.84, 0.44, w), 0.0, -0.26 * side)
-				off_arm = Vector3(lerpf(0.46, 0.25, w), 0.32 * side, -0.35 * side)
-				attack_flare = 0.25 * w
-			elif _attack_time <= QUICK_IMPACT:
-				var s := ease((_attack_time - 0.032) / (QUICK_IMPACT - 0.032), 0.32)
-				torso_yaw += lerpf(-side * 0.52, side * 0.78, s)
-				torso_pitch += -0.18 * s
-				active_arm = Vector3(lerpf(1.18, 1.56, s), lerpf(-0.82 * side, 0.88 * side, s), lerpf(0.78 * side, -0.42 * side, s))
-				active_fore = Vector3(lerpf(0.44, 0.14, s), 0.0, 0.22 * side)
-				off_arm = Vector3(0.25, 0.32 * side, -0.35 * side)
-				attack_flare = lerpf(0.25, 0.55, s)
-			else:
-				var r := ease((_attack_time - QUICK_IMPACT) / (QUICK_DURATION - QUICK_IMPACT), 1.75)
-				torso_yaw += lerpf(side * 0.78, 0.0, r)
-				torso_pitch += lerpf(-0.18, 0.0, r)
-				active_arm = Vector3(lerpf(1.56, 0.46, r), lerpf(0.88 * side, -0.24 * side, r), lerpf(-0.42 * side, 0.28 * side, r))
-				active_fore = Vector3(lerpf(0.14, 0.84, r), 0.0, lerpf(0.22 * side, -0.22 * side, r))
-				attack_flare = lerpf(0.55, 0.0, r)
-			if side > 0.0:
-				r_arm_rot = active_arm
-				r_fore_rot = active_fore
-				l_arm_rot = off_arm
-			else:
-				l_arm_rot = active_arm
-				l_fore_rot = active_fore
-				r_arm_rot = off_arm
-		else:
-			# Heavy: both daggers cross tightly across chest then rip violently outwards at 0.24s!
-			if _attack_time < 0.16:
-				var w := ease(_attack_time / 0.16, 0.55)
-				torso_pitch += -0.24 * w
-				l_arm_rot = Vector3(lerpf(0.46, 1.48, w), lerpf(0.24, -0.76, w), lerpf(-0.28, 0.48, w))
-				r_arm_rot = Vector3(lerpf(0.46, 1.48, w), lerpf(-0.24, 0.76, w), lerpf(0.28, -0.48, w))
-				l_fore_rot = Vector3(lerpf(0.84, 1.12, w), 0.0, 0.42)
-				r_fore_rot = Vector3(lerpf(0.84, 1.12, w), 0.0, -0.42)
-				attack_flare = -0.15 * w
-			elif _attack_time <= HEAVY_IMPACT:
-				var s := ease((_attack_time - 0.16) / (HEAVY_IMPACT - 0.16), 0.30)
-				torso_pitch += lerpf(-0.24, 0.26, s)
-				l_arm_rot = Vector3(lerpf(1.48, 1.24, s), lerpf(-0.76, 0.82, s), lerpf(0.48, -1.18, s))
-				r_arm_rot = Vector3(lerpf(1.48, 1.24, s), lerpf(0.76, -0.82, s), lerpf(-0.48, 1.18, s))
-				l_fore_rot = Vector3(lerpf(1.12, 0.18, s), 0.0, lerpf(0.42, -0.18, s))
-				r_fore_rot = Vector3(lerpf(1.12, 0.18, s), 0.0, lerpf(-0.42, 0.18, s))
-				attack_flare = lerpf(-0.15, 0.95, s)
-			elif _attack_time < 0.44:
-				var ov := (_attack_time - HEAVY_IMPACT) / 0.20
-				torso_pitch += lerpf(0.26, 0.16, ov)
-				l_arm_rot = Vector3(lerpf(1.24, 1.05, ov), lerpf(0.82, 0.95, ov), lerpf(-1.18, -1.32, ov))
-				r_arm_rot = Vector3(lerpf(1.24, 1.05, ov), lerpf(-0.82, -0.95, ov), lerpf(1.18, 1.32, ov))
-				l_fore_rot = Vector3(0.18, 0.0, -0.18)
-				r_fore_rot = Vector3(0.18, 0.0, 0.18)
-				attack_flare = lerpf(0.95, 0.65, ov)
-			else:
-				var rec := ease((_attack_time - 0.44) / (HEAVY_DURATION - 0.44), 1.65)
-				torso_pitch += lerpf(0.16, 0.0, rec)
-				l_arm_rot = Vector3(lerpf(1.05, 0.46, rec), lerpf(0.95, 0.24, rec), lerpf(-1.32, -0.28, rec))
-				r_arm_rot = Vector3(lerpf(1.05, 0.46, rec), lerpf(-0.95, -0.24, rec), lerpf(1.32, 0.28, rec))
-				l_fore_rot = Vector3(lerpf(0.18, 0.84, rec), 0.0, lerpf(-0.18, 0.22, rec))
-				r_fore_rot = Vector3(lerpf(0.18, 0.84, rec), 0.0, lerpf(0.18, -0.22, rec))
-				attack_flare = lerpf(0.65, 0.0, rec)
-
-	_torso.rotation = Vector3(torso_pitch, torso_yaw, 0.0)
-	_left_arm.rotation = l_arm_rot
-	_right_arm.rotation = r_arm_rot
-	_left_forearm.rotation = l_fore_rot
-	_right_forearm.rotation = r_fore_rot
-	_apply_gesture(_torso, [_left_arm, _right_arm], [_left_forearm, _right_forearm], [_left_leg, _right_leg])
-
-	_swing_cloak(delta, torso_yaw, attack_flare)
+## Creeps like a carrion crow: low, hunched, both daggers folded in front, the head always ahead of the body.
+func _make_moves() -> void:
+	_pace = 2.0
+	_palm = Vector3(0.0, -0.01, -0.038)
+	_whole.append_array([&"phase", &"flurry", &"soul_crow"])
+	var s := change(rest(), {
+		HIPS: Vector3(0.0, -0.20, 0.04), HIPS_TURN: Vector3(-0.22, -0.24, 0.0), TORSO: Vector3(-0.34, 0.16, 0.0), HEAD: Vector3(0.44, 0.10, 0.08),
+		R: Vector3(0.26, 0.10, -0.34), R_BLADE: Vector3(-0.52, 0.30, -0.80), R_EDGE: Vector3(-0.3, -0.9, -0.2), L: Vector3(-0.22, 0.18, -0.40), L_BLADE: Vector3(0.56, 0.40, -0.72), L_EDGE: Vector3(0.3, -0.9, -0.2),
+		R_ELBOW: Vector3(1.0, -0.2, 0.3), L_ELBOW: Vector3(-1.0, -0.2, 0.3), FOOT_L: Vector3(-0.15, 0.0, -0.28), FOOT_R: Vector3(0.18, 0.0, 0.26), MISC: Vector3(0.0, 0.0, -0.35),
+	})
+	_stance = s
+	_run = change(rest(), {
+		HIPS: Vector3(0.0, -0.13, 0.0), HIPS_TURN: Vector3(-0.34, 0.0, 0.0), TORSO: Vector3(-0.46, 0.0, 0.0), HEAD: Vector3(0.70, 0.0, 0.0),
+		R: Vector3(0.30, 0.02, 0.10), L: Vector3(-0.30, 0.02, 0.10), R_BLADE: Vector3(0.10, -0.40, 0.90), L_BLADE: Vector3(-0.10, -0.40, 0.90), R_ELBOW: Vector3(0.8, 0.6, 0.5), L_ELBOW: Vector3(-0.8, 0.6, 0.5),
+	})
+	_arm_swing = 0.5
+	_air = change(s, {
+		HIPS: Vector3(0.0, 0.0, 0.0), HIPS_TURN: Vector3(-0.40, 0.0, 0.0), TORSO: Vector3(-0.24, 0.0, 0.0), HEAD: Vector3(0.56, 0.0, 0.0), R: Vector3(0.54, 0.36, 0.04), L: Vector3(-0.54, 0.36, 0.04), R_BLADE: Vector3(0.80, -0.20, 0.56), L_BLADE: Vector3(-0.80, -0.20, 0.56),
+		FOOT_L: Vector3(-0.12, 0.50, -0.16), FOOT_R: Vector3(0.12, 0.36, 0.20), MISC: Vector3(0.0, -0.6, -1.2),
+	})
+	# Pecks: a short stab of the whole body behind a crossing cut.
+	var step := change(s, {HIPS: Vector3(0.0, -0.25, -0.18), FOOT_R: Vector3(0.14, 0.0, -0.50), FOOT_L: Vector3(-0.16, 0.0, 0.30), L: Vector3(-0.30, 0.20, -0.14), L_BLADE: Vector3(0.3, 0.7, -0.6), MISC: Vector3(0.0, -0.9, 0.0)})
+	var cut: Array = [
+		[0.0, null, SMOOTH],
+		[0.03, change(s, {HIPS: Vector3(0.0, -0.24, 0.08), HIPS_TURN: Vector3(-0.16, -0.46, 0.0), TORSO: Vector3(-0.22, -0.46, 0.0), HEAD: Vector3(0.34, 0.80, 0.0), R: Vector3(0.42, 0.34, 0.06), R_BLADE: Vector3(0.40, 0.70, 0.60), R_EDGE: Vector3(0.4, 0.2, -0.9)}), SETTLE],
+		[QUICK_IMPACT, change(step, {HIPS_TURN: Vector3(-0.24, 0.16, 0.0), TORSO: Vector3(-0.38, 0.24, 0.0), HEAD: Vector3(0.56, -0.30, 0.0), R: Vector3(0.06, 0.24, -0.54), R_BLADE: Vector3(0.0, 0.16, -0.98), R_EDGE: Vector3(-0.8, -0.6, 0.0)}), EVEN],
+		[0.125, change(step, {HIPS_TURN: Vector3(-0.26, 0.40, 0.0), TORSO: Vector3(-0.46, 0.66, 0.12), HEAD: Vector3(0.64, -0.80, 0.0), R: Vector3(-0.28, 0.04, -0.36), R_BLADE: Vector3(-0.86, -0.40, -0.30), R_EDGE: Vector3(-0.2, -0.4, 0.9)}), EVEN],
+		[0.185, change(step, {HIPS_TURN: Vector3(-0.26, 0.44, 0.0), TORSO: Vector3(-0.46, 0.74, 0.12), HEAD: Vector3(0.64, -0.86, 0.0), R: Vector3(-0.30, 0.02, -0.28), R_BLADE: Vector3(-0.88, -0.42, 0.20), R_EDGE: Vector3(0.2, -0.4, 0.9)}), SETTLE],
+		[QUICK_DURATION, null, SMOOTH],
+	]
+	_moves[&"right"] = cut
+	_moves[&"left"] = mirror_keys(cut)
+	# Wraps itself in its own wings, then the whole bird bursts open.
+	var folded := change(s, {HIPS: Vector3(0.0, -0.36, 0.06), HIPS_TURN: Vector3(-0.28, 0.0, 0.0), TORSO: Vector3(-0.62, 0.0, 0.0), HEAD: Vector3(0.40, 0.0, 0.0), R: Vector3(-0.16, 0.30, -0.32), L: Vector3(0.16, 0.24, -0.38), R_BLADE: Vector3(-0.80, 0.60, 0.0), L_BLADE: Vector3(0.80, 0.60, 0.0), R_EDGE: Vector3(-0.4, -0.4, -0.8), L_EDGE: Vector3(0.4, -0.4, -0.8)})
+	var burst := change(s, {HIPS: Vector3(0.0, -0.10, -0.16), HIPS_TURN: Vector3(0.0, 0.0, 0.0), TORSO: Vector3(0.22, 0.0, 0.0), HEAD: Vector3(0.06, 0.0, 0.0), R: Vector3(0.58, 0.36, -0.10), L: Vector3(-0.58, 0.36, -0.10), R_BLADE: Vector3(0.90, 0.20, 0.30), L_BLADE: Vector3(-0.90, 0.20, 0.30), R_EDGE: Vector3(-0.3, 0.0, 0.9), L_EDGE: Vector3(0.3, 0.0, 0.9),
+			FOOT_L: Vector3(-0.20, 0.0, -0.46), FOOT_R: Vector3(0.20, 0.0, 0.32), MISC: Vector3(0.0, 0.0, -0.8)})
+	_moves[&"heavy"] = [
+		[0.0, null, SMOOTH],
+		[0.11, folded, SETTLE],
+		[0.17, change(folded, {HIPS: Vector3(0.0, -0.39, 0.06), TORSO: Vector3(-0.68, 0.0, 0.0)}), SMOOTH],
+		[HEAVY_IMPACT, change(burst, {TORSO: Vector3(-0.04, 0.0, 0.0), HEAD: Vector3(0.24, 0.0, 0.0), R: Vector3(0.26, 0.34, -0.50), L: Vector3(-0.26, 0.34, -0.50), R_BLADE: Vector3(0.40, 0.20, -0.90), L_BLADE: Vector3(-0.40, 0.20, -0.90), R_EDGE: Vector3(0.9, 0.0, 0.4), L_EDGE: Vector3(-0.9, 0.0, 0.4)}), FAST],
+		[0.32, burst, EVEN],
+		[0.52, change(burst, {HIPS: Vector3(0.0, -0.14, -0.14), TORSO: Vector3(0.26, 0.0, 0.0), R: Vector3(0.56, 0.24, 0.08), L: Vector3(-0.56, 0.24, 0.08), R_BLADE: Vector3(0.80, -0.10, 0.60), L_BLADE: Vector3(-0.80, -0.10, 0.60)}), SETTLE],
+		[0.78, change(s, {HIPS: Vector3(0.0, -0.22, 0.0), TORSO: Vector3(-0.40, 0.10, 0.0), R: Vector3(0.38, 0.0, -0.14), L: Vector3(-0.36, 0.04, -0.18)}), SMOOTH],
+		[HEAVY_DURATION, null, SMOOTH],
+	]
+	# Pulls the cloak over itself in one turn and sinks into the shadow.
+	_moves[&"phase"] = [
+		[0.0, null, SMOOTH],
+		[0.08, change(folded, {HIPS: Vector3(0.0, -0.22, 0.0), HIPS_TURN: Vector3(-0.16, 0.50, 0.0), R: Vector3(-0.06, 0.52, -0.34), L: Vector3(0.06, 0.46, -0.40)}), SETTLE],
+		[0.17, turned(change(folded, {HIPS: Vector3(0.0, -0.32, 0.0), R: Vector3(-0.12, 0.46, -0.32), L: Vector3(0.12, 0.40, -0.38)}), -1.8), EVEN],
+		[0.25, turned(change(folded, {HIPS: Vector3(0.0, -0.40, 0.0)}), -4.4), EVEN],
+		[0.31, turned(change(folded, {HIPS: Vector3(0.0, -0.42, 0.0)}), -TAU), SETTLE],
+		[0.3101, change(folded, {HIPS: Vector3(0.0, -0.42, 0.0)}), EVEN],
+		[0.40, null, SMOOTH],
+	]
+	# Five cuts on the run; every one turns the chest over.
+	_moves[&"flurry"] = [[0.0, null, SMOOTH]]
+	for i in 5:
+		var way := 1.0 if i % 2 == 0 else -1.0
+		var pose := change(s, {HIPS: Vector3(0.0, -0.24, -0.12), HIPS_TURN: Vector3(-0.34, 0.34, 0.0), TORSO: Vector3(-0.44, 0.66, 0.14), HEAD: Vector3(0.70, -0.80, 0.0), R: Vector3(-0.28, 0.16, -0.40), R_BLADE: Vector3(-0.86, 0.0, -0.50), R_EDGE: Vector3(-0.4, -0.3, 0.8),
+				L: Vector3(-0.48, 0.36, 0.06), L_BLADE: Vector3(-0.60, 0.50, 0.60), L_EDGE: Vector3(-0.4, 0.2, -0.8), FOOT_R: Vector3(0.13, 0.0, -0.44), FOOT_L: Vector3(-0.13, 0.12, 0.44), MISC: Vector3(0.0, -1.1, 0.0)})
+		_moves[&"flurry"].append([0.05 + 0.1 * i, pose if way > 0.0 else mirror(pose), SMOOTH])
+	_moves[&"flurry"].append([0.60, null, SMOOTH])
+	# Holds the crow under its cloak, feels it grow, and tears itself open.
+	_moves[&"soul_crow"] = [
+		[0.0, null, SMOOTH],
+		[0.16, change(folded, {HIPS: Vector3(0.0, -0.40, 0.08)}), SETTLE],
+		[0.40, change(folded, {HIPS: Vector3(0.0, -0.30, 0.10), TORSO: Vector3(-0.48, 0.0, 0.0), HEAD: Vector3(0.10, 0.0, 0.0), R: Vector3(-0.10, 0.36, -0.40), L: Vector3(0.10, 0.30, -0.46)}), SMOOTH],
+		[0.48, change(burst, {HIPS: Vector3(0.0, -0.04, -0.18), TORSO: Vector3(0.36, 0.0, 0.0), HEAD: Vector3(0.20, 0.0, 0.0), R: Vector3(0.58, 0.56, 0.0), L: Vector3(-0.58, 0.56, 0.0), R_BLADE: Vector3(0.80, 0.60, 0.20), L_BLADE: Vector3(-0.80, 0.60, 0.20)}), FAST],
+		[0.62, change(burst, {HIPS: Vector3(0.0, -0.08, -0.16), TORSO: Vector3(0.30, 0.0, 0.0), HEAD: Vector3(0.10, 0.0, 0.0), R: Vector3(0.58, 0.46, 0.04), L: Vector3(-0.58, 0.46, 0.04), R_BLADE: Vector3(0.84, 0.40, 0.30), L_BLADE: Vector3(-0.84, 0.40, 0.30)}), SETTLE],
+		[0.80, null, SMOOTH],
+	]
 
 
 ## Springy follow-through of whatever hangs from the back.
@@ -1082,6 +1038,8 @@ func _swing_cloak(delta: float, torso_yaw: float, attack_flare: float) -> void:
 
 
 func weapon_nodes() -> Array[Node3D]:
+	if _left_weapon != null:
+		return [_left_dagger, _right_dagger]
 	return [_left_forearm, _right_forearm]
 
 
@@ -1108,6 +1066,8 @@ func _on_skin(on: bool) -> void:
 		_right_dagger = _build_skin_dagger(_right_forearm, 1.0)
 	_left_dagger.visible = on
 	_right_dagger.visible = on
+	_left_weapon = _left_dagger if on else null
+	_right_weapon = _right_dagger if on else null
 
 
 func _build_skin_dagger(forearm: Node3D, side: float) -> Node3D:
@@ -1119,13 +1079,3 @@ func _build_skin_dagger(forearm: Node3D, side: float) -> Node3D:
 	for i in 4:
 		_add_skin_part(dagger, meshes[i], _dagger_materials[i], "Blade")
 	return dagger
-
-
-func held_axis(side: int) -> Vector3:
-	if side == 0:
-		return _hilt(_left_arm, _left_forearm, _dagger_place(-1.0).basis)
-	return _hilt(_right_arm, _right_forearm, _dagger_place(1.0).basis)
-
-
-func hilt_offset(_side: int) -> Vector3:
-	return Vector3(0.0, -0.01, -0.038)

@@ -20,6 +20,99 @@ func set_crow(_on: bool) -> void:
 	pass
 
 
+## An old stage actor: upright, chin high, the hands dangling in front of the chest until they strike.
+## The edges of the hands say where the palms look.
+func _make_moves() -> void:
+	_pace = 1.6
+	_life = 1.6
+	_armed = [false, false]
+	_whole.append_array([&"pounce", &"cloud", &"feast"])
+	var s := change(rest(), {
+		HIPS: Vector3(0.0, -0.06, 0.0), HIPS_TURN: Vector3(0.02, -0.18, 0.0), TORSO: Vector3(-0.10, 0.10, 0.0), HEAD: Vector3(0.16, 0.06, -0.05),
+		R: Vector3(0.20, 0.32, -0.40), R_EDGE: Vector3(0.0, -0.9, -0.4), L: Vector3(-0.24, 0.24, -0.42), L_EDGE: Vector3(0.0, -0.9, -0.4), R_ELBOW: Vector3(1.0, 0.1, 0.1), L_ELBOW: Vector3(-1.0, 0.1, 0.1),
+		FOOT_L: Vector3(-0.10, 0.0, -0.18), FOOT_R: Vector3(0.12, 0.0, 0.18),
+	})
+	_stance = s
+	_run = change(rest(), {
+		HIPS: Vector3(0.0, -0.08, 0.0), HIPS_TURN: Vector3(-0.22, 0.0, 0.0), TORSO: Vector3(-0.34, 0.0, 0.0), HEAD: Vector3(0.52, 0.0, 0.0), R: Vector3(0.50, 0.06, 0.24), L: Vector3(-0.50, 0.06, 0.24), R_EDGE: Vector3(0.0, 0.4, 0.9), L_EDGE: Vector3(0.0, 0.4, 0.9), R_ELBOW: Vector3(0.9, 0.3, 0.2), L_ELBOW: Vector3(-0.9, 0.3, 0.2),
+	})
+	_arm_swing = 0.4
+	_air = change(s, {
+		HIPS: Vector3(0.0, 0.02, 0.0), HIPS_TURN: Vector3(-0.16, 0.0, 0.0), TORSO: Vector3(-0.10, 0.0, 0.0), HEAD: Vector3(0.24, 0.0, 0.0), R: Vector3(0.54, 0.54, 0.0), L: Vector3(-0.54, 0.54, 0.0), R_EDGE: Vector3(0.0, -1.0, -0.2), L_EDGE: Vector3(0.0, -1.0, -0.2),
+		FOOT_L: Vector3(-0.09, 0.26, -0.10), FOOT_R: Vector3(0.09, 0.12, 0.20), MISC: Vector3(0.0, -0.8, -1.1),
+	})
+	# Rakes from high above the shoulder; the other claw is already drawn back.
+	var step := change(s, {HIPS: Vector3(0.0, -0.16, -0.18), FOOT_R: Vector3(0.12, 0.0, -0.50), FOOT_L: Vector3(-0.13, 0.0, 0.28), L: Vector3(-0.42, 0.44, 0.04), MISC: Vector3(0.0, -0.9, 0.0)})
+	var rake: Array = [
+		[0.0, null, SMOOTH],
+		[0.03, change(s, {HIPS_TURN: Vector3(0.04, -0.36, 0.0), TORSO: Vector3(0.12, -0.46, 0.0), HEAD: Vector3(0.0, 0.70, 0.0), R: Vector3(0.42, 0.78, 0.04), R_EDGE: Vector3(0.0, -0.3, -1.0)}), SETTLE],
+		[QUICK_IMPACT, change(step, {HIPS_TURN: Vector3(-0.12, 0.16, 0.0), TORSO: Vector3(-0.26, 0.24, 0.0), HEAD: Vector3(0.40, -0.30, 0.0), R: Vector3(0.10, 0.36, -0.54), R_EDGE: Vector3(-0.6, -0.8, 0.2)}), EVEN],
+		[0.125, change(step, {HIPS_TURN: Vector3(-0.14, 0.40, 0.0), TORSO: Vector3(-0.36, 0.64, 0.12), HEAD: Vector3(0.50, -0.80, 0.0), R: Vector3(-0.26, -0.04, -0.32), R_EDGE: Vector3(-0.6, 0.0, 0.8)}), EVEN],
+		[0.185, change(step, {HIPS_TURN: Vector3(-0.14, 0.42, 0.0), TORSO: Vector3(-0.36, 0.72, 0.12), HEAD: Vector3(0.50, -0.86, 0.0), R: Vector3(-0.30, -0.06, -0.20), R_EDGE: Vector3(-0.3, 0.2, 0.9)}), SETTLE],
+		[QUICK_DURATION, null, SMOOTH],
+	]
+	_moves[&"right"] = rake
+	_moves[&"left"] = mirror_keys(rake)
+	# Rises on tiptoe with both claws up like a bat, and comes down on you with all of it.
+	var bat := change(s, {HIPS: Vector3(0.0, 0.03, 0.06), HIPS_TURN: Vector3(0.10, 0.0, 0.0), TORSO: Vector3(0.24, 0.0, 0.0), HEAD: Vector3(-0.20, 0.0, 0.0), R: Vector3(0.44, 0.84, -0.06), L: Vector3(-0.44, 0.84, -0.06), R_EDGE: Vector3(0.0, -0.3, -1.0), L_EDGE: Vector3(0.0, -0.3, -1.0), MISC: Vector3(0.0, -0.8, -0.8)})
+	var torn := change(s, {HIPS: Vector3(0.0, -0.30, -0.20), HIPS_TURN: Vector3(-0.22, 0.0, 0.0), TORSO: Vector3(-0.56, 0.0, 0.0), HEAD: Vector3(0.66, 0.0, 0.0), FOOT_L: Vector3(-0.17, 0.0, -0.52), FOOT_R: Vector3(0.18, 0.0, 0.32), MISC: Vector3(0.0, 0.0, -0.9)})
+	_moves[&"heavy"] = [
+		[0.0, null, SMOOTH],
+		[0.12, bat, SETTLE],
+		[0.17, change(bat, {TORSO: Vector3(0.30, 0.0, 0.0), R: Vector3(0.42, 0.86, 0.06), L: Vector3(-0.42, 0.86, 0.06)}), SMOOTH],
+		[HEAVY_IMPACT, change(torn, {TORSO: Vector3(-0.30, 0.0, 0.0), HEAD: Vector3(0.44, 0.0, 0.0), R: Vector3(0.18, 0.38, -0.52), L: Vector3(-0.18, 0.38, -0.52), R_EDGE: Vector3(-0.5, -0.9, 0.0), L_EDGE: Vector3(0.5, -0.9, 0.0)}), FAST],
+		[0.32, change(torn, {R: Vector3(-0.14, 0.02, -0.40), L: Vector3(0.14, -0.02, -0.42), R_EDGE: Vector3(-0.8, 0.0, 0.6), L_EDGE: Vector3(0.8, 0.0, 0.6)}), EVEN],
+		[0.52, change(torn, {TORSO: Vector3(-0.60, 0.0, 0.0), R: Vector3(-0.18, 0.0, -0.32), L: Vector3(0.18, -0.04, -0.34), R_EDGE: Vector3(-0.8, 0.0, 0.6), L_EDGE: Vector3(0.8, 0.0, 0.6)}), SETTLE],
+		[0.78, change(s, {HIPS: Vector3(0.0, -0.10, -0.04), TORSO: Vector3(-0.20, 0.0, 0.0), R: Vector3(0.40, 0.10, -0.24), L: Vector3(-0.40, 0.08, -0.26)}), SMOOTH],
+		[HEAVY_DURATION, null, SMOOTH],
+	]
+	# A dancer's turn with both arms out.
+	var spin := change(s, {HIPS: Vector3(0.0, -0.10, 0.0), HIPS_TURN: Vector3(0.0, 0.0, 0.0), TORSO: Vector3(-0.08, -0.10, 0.0), HEAD: Vector3(0.10, -0.4, 0.0), R: Vector3(0.60, 0.40, -0.08), L: Vector3(-0.58, 0.32, 0.08), R_EDGE: Vector3(0.0, 0.0, 1.0), L_EDGE: Vector3(0.0, 0.0, -1.0), FOOT_L: Vector3(-0.06, 0.0, 0.0), FOOT_R: Vector3(0.26, 0.16, 0.10), MISC: Vector3(0.0, -0.8, -0.6)})
+	var whirl: Array = [[0.0, null, SMOOTH], [0.05, turned(spin, 0.6), SETTLE]]
+	for i in 7:
+		whirl.append([0.05 + 0.045 * (i + 1), turned(spin, 0.6 - (TAU + 0.6) * (i + 1) / 7.0), EVEN])
+	whirl.append([0.3651, spin, EVEN])
+	whirl.append([0.45, null, SMOOTH])
+	_moves[&"claws"] = whirl
+	# Flies at a throat with spread arms and closes them around it.
+	_moves[&"pounce"] = [
+		[0.0, null, SMOOTH],
+		[0.07, change(s, {HIPS: Vector3(0.0, -0.30, 0.10), TORSO: Vector3(-0.40, 0.0, 0.0), HEAD: Vector3(0.50, 0.0, 0.0), R: Vector3(0.44, 0.10, 0.12), L: Vector3(-0.44, 0.10, 0.12)}), SETTLE],
+		[0.18, change(_air, {HIPS: Vector3(0.0, 0.0, -0.10), HIPS_TURN: Vector3(-0.90, 0.0, 0.0), TORSO: Vector3(-0.20, 0.0, 0.0), HEAD: Vector3(0.90, 0.0, 0.0), R: Vector3(0.40, 0.72, -0.24), L: Vector3(-0.40, 0.72, -0.24), FOOT_L: Vector3(-0.10, 0.52, 0.56), FOOT_R: Vector3(0.10, 0.40, 0.62), MISC: Vector3(0.0, -1.3, -1.3)}), FAST],
+		[0.40, change(_air, {HIPS: Vector3(0.0, 0.0, -0.10), HIPS_TURN: Vector3(-0.86, 0.0, 0.0), TORSO: Vector3(-0.16, 0.0, 0.0), HEAD: Vector3(0.90, 0.0, 0.0), R: Vector3(0.44, 0.74, -0.20), L: Vector3(-0.44, 0.74, -0.20), FOOT_L: Vector3(-0.10, 0.46, 0.56), FOOT_R: Vector3(0.10, 0.36, 0.62), MISC: Vector3(0.0, -1.3, -1.3)}), SMOOTH],
+		[0.50, change(torn, {HIPS: Vector3(0.0, -0.18, -0.20), TORSO: Vector3(-0.46, 0.0, 0.0), HEAD: Vector3(0.30, 0.20, 0.20), R: Vector3(0.0, 0.34, -0.46), L: Vector3(0.02, 0.26, -0.46), R_EDGE: Vector3(-0.8, 0.0, 0.6), L_EDGE: Vector3(0.8, 0.0, 0.6)}), FAST],
+		[0.62, change(torn, {HIPS: Vector3(0.0, -0.20, -0.16), TORSO: Vector3(-0.54, 0.10, 0.0), HEAD: Vector3(0.16, 0.24, 0.26), R: Vector3(0.0, 0.32, -0.40), L: Vector3(0.02, 0.24, -0.40), R_EDGE: Vector3(-0.8, 0.0, 0.6), L_EDGE: Vector3(0.8, 0.0, 0.6)}), SETTLE],
+		[0.80, null, SMOOTH],
+	]
+	# Throws the cape over his face like a curtain and lets it fall open.
+	_moves[&"cloud"] = [
+		[0.0, null, SMOOTH],
+		[0.11, change(s, {HIPS: Vector3(0.0, -0.16, 0.0), HIPS_TURN: Vector3(-0.06, 0.40, 0.0), TORSO: Vector3(-0.20, 0.30, 0.0), HEAD: Vector3(-0.10, -0.10, 0.0), R: Vector3(-0.10, 0.50, -0.34), R_EDGE: Vector3(0.0, 0.0, 1.0), L: Vector3(-0.30, 0.10, 0.10), L_EDGE: Vector3(0.0, -0.3, 1.0)}), SETTLE],
+		[0.17, change(s, {HIPS: Vector3(0.0, -0.18, 0.0), HIPS_TURN: Vector3(-0.06, 0.44, 0.0), TORSO: Vector3(-0.24, 0.34, 0.0), HEAD: Vector3(-0.12, -0.10, 0.0), R: Vector3(-0.12, 0.50, -0.32), R_EDGE: Vector3(0.0, 0.0, 1.0), L: Vector3(-0.30, 0.10, 0.10), L_EDGE: Vector3(0.0, -0.3, 1.0)}), SMOOTH],
+		[0.28, change(s, {HIPS: Vector3(0.0, -0.02, 0.0), HIPS_TURN: Vector3(0.04, -0.30, 0.0), TORSO: Vector3(0.18, -0.30, 0.0), HEAD: Vector3(-0.10, 0.40, 0.0), R: Vector3(0.58, 0.64, 0.0), R_EDGE: Vector3(0.0, 0.0, -1.0), L: Vector3(-0.56, 0.44, 0.10), L_EDGE: Vector3(0.0, 0.0, -1.0), MISC: Vector3(0.0, -0.5, -0.5)}), FAST],
+		[0.45, null, SMOOTH],
+	]
+	# Conducts the blood out of everyone, chokes it in his fists and drinks.
+	var call_ := change(s, {HIPS: Vector3(0.0, -0.02, 0.0), HIPS_TURN: Vector3(0.08, 0.0, 0.0), TORSO: Vector3(0.22, 0.0, 0.0), HEAD: Vector3(-0.10, 0.0, 0.0), R: Vector3(0.52, 0.62, -0.26), L: Vector3(-0.52, 0.62, -0.26), R_EDGE: Vector3(0.0, 1.0, 0.0), L_EDGE: Vector3(0.0, 1.0, 0.0)})
+	_moves[&"feast"] = [
+		[0.0, null, SMOOTH],
+		[0.12, change(s, {HIPS: Vector3(0.0, -0.20, 0.0), TORSO: Vector3(-0.36, 0.0, 0.0), HEAD: Vector3(0.20, 0.0, 0.0), R: Vector3(0.12, 0.10, -0.40), L: Vector3(-0.12, 0.10, -0.40), R_EDGE: Vector3(0.0, 1.0, 0.0), L_EDGE: Vector3(0.0, 1.0, 0.0)}), SETTLE],
+		[0.28, call_, FLOW],
+		[0.45, change(call_, {TORSO: Vector3(0.30, 0.0, 0.0), HEAD: Vector3(-0.06, 0.0, 0.0), R: Vector3(0.54, 0.70, -0.20), L: Vector3(-0.54, 0.70, -0.20)}), FLOW],
+		[0.54, change(torn, {HIPS: Vector3(0.0, -0.26, -0.04), HIPS_TURN: Vector3(-0.16, 0.0, 0.0), TORSO: Vector3(-0.46, 0.0, 0.0), HEAD: Vector3(0.10, 0.0, 0.0), R: Vector3(0.06, 0.30, -0.30), L: Vector3(-0.06, 0.26, -0.32), R_EDGE: Vector3(-0.4, 0.0, 0.9), L_EDGE: Vector3(0.4, 0.0, 0.9)}), FAST],
+		[0.70, change(s, {HIPS: Vector3(0.0, -0.08, 0.04), HIPS_TURN: Vector3(0.10, 0.0, 0.0), TORSO: Vector3(0.20, 0.0, 0.0), HEAD: Vector3(0.50, 0.0, 0.0), R: Vector3(0.10, 0.40, -0.26), L: Vector3(-0.10, 0.36, -0.28), R_EDGE: Vector3(-0.4, 0.0, 0.9), L_EDGE: Vector3(0.4, 0.0, 0.9)}), SMOOTH],
+		[0.90, null, SMOOTH],
+	]
+
+
+func _adjust(pose: PackedVector3Array, _live: PackedVector3Array) -> PackedVector3Array:
+	if _gesture == &"feast":
+		var shake := smoothstep(0.20, 0.44, _gesture_time) * (1.0 - smoothstep(0.62, 0.72, _gesture_time))
+		pose[R] += Vector3(sin(_idle_time * 47.0), sin(_idle_time * 41.0), 0.0) * 0.010 * shake
+		pose[L] += Vector3(sin(_idle_time * 43.0), sin(_idle_time * 52.0), 0.0) * 0.010 * shake
+	return pose
+
+
 func _build_character(root: Node3D) -> void:
 	_skin = _register_material(DrakWeapon.skin())
 	_cloth = _register_material(DrakWeapon.cloth())
@@ -317,10 +410,3 @@ func _on_skin(_on: bool) -> void:
 	pass
 
 
-## The claws continue the open hands.
-func held_axis(_side: int) -> Vector3:
-	return Vector3.ZERO
-
-
-func hilt_offset(_side: int) -> Vector3:
-	return Vector3.ZERO

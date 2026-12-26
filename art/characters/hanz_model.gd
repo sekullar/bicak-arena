@@ -288,6 +288,7 @@ func _build_character(root: Node3D) -> void:
 	_steel = _register_material(HanzWeapon.steel())
 	_glow = _register_material(HanzWeapon.glow())
 	_build_skeleton(root, 0.105, 0.225)
+	_armed[0] = false
 	_build_waist()
 	_build_chest()
 	_build_helmet()

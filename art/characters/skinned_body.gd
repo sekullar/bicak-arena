@@ -20,6 +20,8 @@ var joints: Dictionary[String, Node3D] = {}
 var lower_arm := 0.285
 var thigh_length := 0.42
 var shin_length := 0.42
+## Height of the ankles over the ground.
+var ankle := 0.05
 var material: ShaderMaterial
 var mesh: MeshInstance3D
 
@@ -204,15 +206,20 @@ func _bind(at: Dictionary[String, Vector3]) -> Dictionary[String, Transform3D]:
 ## Lengths of the limbs that the model moves with. Unless it plants its feet itself, the shins reach the ground.
 func _measure(at: Dictionary[String, Vector3]) -> void:
 	lower_arm = model.lower_arm()
-	if joints.has("shin_l"):
+	ankle = at["foot_l"].y
+	var knees := joints.has("shin_l") and not model.has_stiff_legs()
+	if knees:
 		thigh_length = joints["shin_l"].position.length()
 	var stand := model.skin_stand()
 	if stand <= 0.0:
 		return
 	var leg := stand + at["leg_l"].y - at["hips"].y - at["foot_l"].y
-	if not joints.has("shin_l"):
+	if not knees:
 		thigh_length = leg * at["leg_l"].distance_to(at["shin_l"]) / (at["leg_l"].distance_to(at["shin_l"]) + at["shin_l"].distance_to(at["foot_l"]))
 	shin_length = leg - thigh_length
+	if not knees and joints.has("shin_l"):
+		for s in SIDES:
+			_move(joints["shin" + s], Vector3(0.0, -thigh_length, 0.0))
 
 
 func _move(node: Node3D, to: Vector3) -> void:

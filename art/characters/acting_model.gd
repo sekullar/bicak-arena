@@ -1,0 +1,451 @@
+class_name ActingModel
+extends CharacterModel
+## Movement of all characters. A pose says where hands, blades and feet are; the limbs follow. That keeps feet on
+## the ground during a lunge, both hands on one hilt, and lets every blade point exactly where it should.
+
+## Parts of a pose. Hands and blades belong to the chest, feet to the ground. MISC: both hands on the right
+## weapon (0..1), pitch of the left foot, pitch of the right foot.
+enum { HIPS, HIPS_TURN, TORSO, HEAD, R, R_BLADE, R_EDGE, L, L_BLADE, L_EDGE, FOOT_L, FOOT_R, R_ELBOW, L_ELBOW, MISC, COUNT }
+## How the way to a key is taken.
+enum { SMOOTH, FAST, EVEN, SETTLE, FLOW }
+
+## Time in which a new movement takes over from the previous one.
+const TAKE_OVER := 0.05
+
+# Lengths of the limbs, see `_measure_limbs`.
+var _upper := 0.27
+var _lower := 0.285
+var _thigh := 0.42
+var _calf := 0.42
+var _hip_height := 0.918
+## Height of the ankle, or 0 where shin and foot are one piece.
+var _ankle := 0.05
+var _measured := false
+var _measured_skin := false
+## Legs without a knee; they are pressed together instead.
+var _stiff := false
+
+var _left_foot: Node3D
+var _right_foot: Node3D
+var _right_weapon: Node3D
+var _left_weapon: Node3D
+## From the frame of a held weapon (blade along Y, edge along -Z) to its node.
+var _right_seat := Transform3D.IDENTITY
+var _left_seat := Transform3D.IDENTITY
+## Where the old body holds things, in the frame of its forearm.
+var _palm := Vector3.ZERO
+## Directions of the held blades below the body root; nothing for an open hand.
+var _held: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _armed: Array[bool] = [true, true]
+## Distance between the hands on one hilt.
+var _grip_gap := 0.15
+## How much farther apart the feet of the sculpted body stand.
+var _wider := 0.0
+## Whether the left hand is on the hilt of the right weapon, 0 to 1.
+var _both := 0.0
+var _arm_swing := 1.0
+## How fast and how strongly the character breathes.
+var _pace := 2.3
+var _life := 1.0
+## How far the hips are ahead of the hands, in seconds.
+var _lead := 0.022
+var _stance: PackedVector3Array
+var _run: PackedVector3Array
+var _air: PackedVector3Array
+## Keys of every movement: [time, pose or null for the stance of the moment, way].
+var _moves: Dictionary[StringName, Array] = {}
+## Movements that also lead the legs of someone who runs or flies.
+var _whole: Array[StringName] = [&"claws", &"twin_cut", &"dragon"]
+var _now: PackedVector3Array
+var _before: PackedVector3Array
+var _taken := 1.0
+
+
+#region Poses
+
+static func rest() -> PackedVector3Array:
+	var p := PackedVector3Array()
+	p.resize(COUNT)
+	p[R] = Vector3(0.28, 0.05, -0.30)
+	p[L] = Vector3(-0.28, 0.05, -0.30)
+	p[R_BLADE] = Vector3(0.0, 0.5, -0.85)
+	p[L_BLADE] = Vector3(0.0, 0.5, -0.85)
+	p[R_EDGE] = Vector3(0.0, -1.0, 0.0)
+	p[L_EDGE] = Vector3(0.0, -1.0, 0.0)
+	p[FOOT_L] = Vector3(-0.12, 0.0, 0.0)
+	p[FOOT_R] = Vector3(0.12, 0.0, 0.0)
+	p[R_ELBOW] = Vector3(0.8, -0.7, 0.35)
+	p[L_ELBOW] = Vector3(-0.8, -0.7, 0.35)
+	return p
+
+
+static func change(base: PackedVector3Array, changes: Dictionary) -> PackedVector3Array:
+	var p := base.duplicate()
+	for part: int in changes:
+		p[part] = changes[part]
+	return p
+
+
+static func mirror(pose: PackedVector3Array) -> PackedVector3Array:
+	var p := pose.duplicate()
+	for pair: Array in [[R, L], [R_BLADE, L_BLADE], [R_EDGE, L_EDGE], [FOOT_L, FOOT_R], [R_ELBOW, L_ELBOW], [HIPS, HIPS]]:
+		p[pair[0]] = pose[pair[1]] * Vector3(-1.0, 1.0, 1.0)
+		p[pair[1]] = pose[pair[0]] * Vector3(-1.0, 1.0, 1.0)
+	for part: int in [HIPS_TURN, TORSO, HEAD]:
+		p[part] = pose[part] * Vector3(1.0, -1.0, -1.0)
+	p[MISC] = Vector3(pose[MISC].x, pose[MISC].z, pose[MISC].y)
+	return p
+
+
+## The whole body turned around its own axis.
+static func turned(pose: PackedVector3Array, angle: float) -> PackedVector3Array:
+	var turn := Basis(Vector3.UP, angle)
+	return change(pose, {HIPS: turn * pose[HIPS], HIPS_TURN: pose[HIPS_TURN] + Vector3(0.0, angle, 0.0), FOOT_L: turn * pose[FOOT_L], FOOT_R: turn * pose[FOOT_R]})
+
+
+static func mirror_keys(keys: Array) -> Array:
+	return keys.map(func(key: Array) -> Array: return [key[0], mirror(key[1]) if key[1] != null else null, key[2]])
+
+
+static func blend(a: PackedVector3Array, b: PackedVector3Array, weight: float) -> PackedVector3Array:
+	var p := PackedVector3Array()
+	p.resize(COUNT)
+	for i in COUNT:
+		p[i] = a[i].lerp(b[i], weight)
+	for i: int in [R_BLADE, L_BLADE]:
+		# Blades turn at an even pace instead of cutting the corner.
+		var from := a[i].normalized()
+		var to := b[i].normalized()
+		if from.dot(to) > -0.98:
+			p[i] = from.slerp(to, weight)
+	return p
+
+
+static func sample(keys: Array, time: float, live: PackedVector3Array) -> PackedVector3Array:
+	for i in range(1, keys.size()):
+		if time <= keys[i][0]:
+			var length: float = keys[i][0] - keys[i - 1][0]
+			var t := clampf((time - keys[i - 1][0]) / maxf(length, 0.0001), 0.0, 1.0)
+			match keys[i][2]:
+				SMOOTH:
+					t = smoothstep(0.0, 1.0, t)
+				FAST:
+					t = t * t
+				SETTLE:
+					t = 1.0 - pow(1.0 - t, 3.0)
+			if keys[i][2] == FLOW:
+				return _flow(keys, i, t, live)
+			var from: PackedVector3Array = keys[i - 1][1] if keys[i - 1][1] != null else live
+			var to: PackedVector3Array = keys[i][1] if keys[i][1] != null else live
+			return blend(from, to, t)
+	return live
+
+
+## Runs through its keys without stopping at them, except where another way begins or ends.
+static func _flow(keys: Array, i: int, t: float, live: PackedVector3Array) -> PackedVector3Array:
+	var at := func(k: int) -> PackedVector3Array: return keys[k][1] if keys[k][1] != null else live
+	var from: PackedVector3Array = at.call(i - 1)
+	var to: PackedVector3Array = at.call(i)
+	var length: float = keys[i][0] - keys[i - 1][0]
+	var before: PackedVector3Array = at.call(i - 2) if i > 1 and keys[i - 1][2] == FLOW else PackedVector3Array()
+	var after: PackedVector3Array = at.call(i + 1) if i + 1 < keys.size() and keys[i + 1][2] == FLOW else PackedVector3Array()
+	var p := PackedVector3Array()
+	p.resize(COUNT)
+	for part in COUNT:
+		var leave := Vector3.ZERO
+		var arrive := Vector3.ZERO
+		if not before.is_empty():
+			leave = (to[part] - before[part]) * (length / (keys[i][0] - keys[i - 2][0]))
+		if not after.is_empty():
+			arrive = (after[part] - from[part]) * (length / (keys[i + 1][0] - keys[i - 1][0]))
+		p[part] = from[part].cubic_interpolate(to[part], to[part] - leave * 2.0, from[part] + arrive * 2.0, t)
+	return p
+
+
+## The hips go ahead, chest, hands and blades follow each other: nothing moves as one block.
+static func sample_body(keys: Array, time: float, live: PackedVector3Array, lead: float) -> PackedVector3Array:
+	var end: float = keys[-1][0]
+	if time <= 0.0 or time >= end:
+		return sample(keys, time, live)
+	var pose := sample(keys, time, live)
+	var hips := sample(keys, minf(time + lead, end), live)
+	var chest := sample(keys, minf(time + lead * 0.5, end), live)
+	var late := sample(keys, maxf(time - lead * 0.35, 0.0), live)
+	for part: int in [HIPS, HIPS_TURN, FOOT_L, FOOT_R]:
+		pose[part] = hips[part]
+	pose[MISC] = Vector3(pose[MISC].x, hips[MISC].y, hips[MISC].z)
+	pose[TORSO] = chest[TORSO]
+	pose[HEAD] = chest[HEAD]
+	for part: int in [R_BLADE, R_EDGE, L_BLADE, L_EDGE]:
+		pose[part] = late[part]
+	return pose
+
+#endregion
+
+
+func play_attack(heavy: bool) -> void:
+	super(heavy)
+	_take_over()
+
+
+func play_gesture(gesture: StringName, seconds: float, hold_at := -1.0) -> void:
+	super(gesture, seconds, hold_at)
+	_take_over()
+
+
+func _take_over() -> void:
+	if _now.size() == COUNT:
+		_before = _now
+		_taken = 0.0
+
+
+## Fills in stance, run, jump and `_moves`.
+func _make_moves() -> void:
+	pass
+
+
+## Name of the stroke in `_moves`.
+func _stroke_name() -> StringName:
+	return &"heavy" if _attack_heavy else (&"right" if _attack_hand > 0 else &"left")
+
+
+## Last word of the character about the pose.
+func _adjust(pose: PackedVector3Array, _live: PackedVector3Array) -> PackedVector3Array:
+	return pose
+
+
+## Moves the whole body. Returns how strongly it swings at the moment, for whatever hangs from it.
+func _act(delta: float) -> float:
+	if not _measured or _measured_skin != (_sculpture != null):
+		_measure_limbs()
+	if _moves.is_empty():
+		_make_moves()
+	var live := _walk(delta)
+	var pose := live
+	var busy := true
+	if _attack_active:
+		pose = sample_body(_moves[_stroke_name()], _attack_time, live, _lead)
+	elif _moves.has(_gesture):
+		pose = sample_body(_moves[_gesture], _gesture_time, live, _lead)
+		if _gesture_hold < 0.0:
+			# Some last longer or shorter than their keys.
+			var out := smoothstep(_gesture_length - 0.12, _gesture_length, _gesture_time)
+			if out > 0.0:
+				pose = blend(pose, live, out)
+	else:
+		busy = false
+	pose = _adjust(pose, live)
+	if busy and (_attack_active or _gesture not in _whole):
+		# The upper body fights while the legs run on.
+		var moving := clampf(_speed / 4.0, 0.0, 1.0) if _on_floor else 1.0
+		for part: int in [FOOT_L, FOOT_R, MISC]:
+			var hold := pose[MISC].x
+			pose[part] = pose[part].lerp(live[part], moving)
+			if part == MISC:
+				pose[MISC].x = hold
+		pose[HIPS] = pose[HIPS].lerp(live[HIPS], moving)
+	_taken = minf(_taken + delta / TAKE_OVER, 1.0)
+	if _taken < 1.0:
+		pose = blend(_before, pose, smoothstep(0.0, 1.0, _taken))
+	_now = pose
+	_show(pose)
+	if _struggle > 0.0:
+		_flail([_left_arm, _right_arm], [_left_leg, _right_leg])
+	return minf(absf(pose[TORSO].y), 1.0) if busy else 0.0
+
+
+## How far the chest is turned, for whatever hangs from it.
+func _chest_turn() -> float:
+	return _now[TORSO].y + _now[HIPS_TURN].y * 0.5
+
+
+## Stance, run and jump.
+func _walk(delta: float) -> PackedVector3Array:
+	var ratio := clampf(_speed / 12.0, 0.0, 1.35)
+	var moving := smoothstep(0.0, 3.0, _speed)
+	_walk_phase += delta * (8.2 + ratio * 7.6)
+	if not _on_floor:
+		var fall := _air.duplicate()
+		var kick := sin(_idle_time * 5.0) * 0.03
+		fall[FOOT_L].z += kick
+		fall[FOOT_R].z -= kick
+		return fall
+	var breath := sin(_idle_time * _pace) * _life
+	var idle := _standing()
+	idle[HIPS].y += breath * 0.008
+	idle[TORSO].x += breath * 0.018
+	idle[HEAD].y += sin(_idle_time * 0.7) * 0.10
+	idle[R] += Vector3(sin(_idle_time * 1.1) * 0.010, breath * 0.012, 0.0)
+	idle[L] += Vector3(sin(_idle_time * 1.1 + 0.8) * 0.010, sin(_idle_time * 2.3 - 0.7) * 0.012, 0.0)
+	idle[R_BLADE] += Vector3(sin(_idle_time * 0.9) * 0.05, sin(_idle_time * 2.3 - 0.5) * 0.03, 0.0)
+	idle[L_BLADE] += Vector3(sin(_idle_time * 0.9 + 1.0) * 0.05, sin(_idle_time * 2.3 - 1.1) * 0.03, 0.0)
+	if moving <= 0.0:
+		return idle
+	var run := _run.duplicate()
+	var pace := clampf(0.45 + ratio * 0.6, 0.0, 1.15)
+	for side in 2:
+		# On the ground the foot goes back evenly, then it swings forward high under the body.
+		var phase := fposmod(_walk_phase + PI * side, TAU)
+		var foot := FOOT_L if side == 0 else FOOT_R
+		var lift := maxf(-sin(phase), 0.0)
+		run[foot] += Vector3(0.0, lift * (0.30 + 0.10 * cos(phase)) * pace, (-cos(phase) * 0.40 + 0.06) * pace)
+		var pitch := -1.0 * lift * smoothstep(-0.6, 0.8, cos(phase)) + 0.35 * smoothstep(0.6, 1.0, -cos(phase - 0.5))
+		if side == 0:
+			run[MISC].y = pitch
+		else:
+			run[MISC].z = pitch
+	var stride := cos(_walk_phase)
+	run[HIPS].y += absf(sin(_walk_phase)) * 0.055 * pace - 0.03
+	run[HIPS_TURN].y += stride * 0.16 * pace
+	run[HIPS_TURN].z += sin(_walk_phase) * 0.05
+	run[TORSO].y -= stride * 0.30 * pace
+	run[HEAD].y += stride * 0.12 * pace
+	_pump(run, stride * pace)
+	return blend(idle, run, moving)
+
+
+## How the character stands at the moment.
+func _standing() -> PackedVector3Array:
+	return _stance.duplicate()
+
+
+## What the arms do while running.
+func _pump(pose: PackedVector3Array, stride: float) -> void:
+	pose[L] += Vector3(0.0, 0.03 * absf(stride), 0.16 * stride) * _arm_swing
+	pose[R] += Vector3(0.0, 0.03 * absf(stride), -0.16 * stride) * _arm_swing
+
+
+func _show(pose: PackedVector3Array) -> void:
+	var flinch := (_hit_timer / HIT_FLASH_DURATION) if _hit_timer > 0.0 else 0.0
+	_hips.position = Vector3(0.0, _hip_height, 0.0) + pose[HIPS]
+	_hips.rotation = pose[HIPS_TURN]
+	_torso.rotation = pose[TORSO] + Vector3(_look_pitch * 0.45 + flinch * 0.24, 0.0, 0.0)
+	_head.rotation = pose[HEAD] + Vector3(_look_pitch * 0.40 + flinch * 0.16, 0.0, 0.0)
+	_both = pose[MISC].x
+	var hand := _reach(_right_arm, _right_forearm, pose[R], pose[R_ELBOW], _upper, _lower)
+	_turn_fist(_right_arm, _right_forearm, pose[R_BLADE], pose[R_EDGE], _armed[1])
+	var way := pose[R_BLADE].normalized()
+	if _right_weapon != null:
+		way = _hold(_right_weapon, _right_seat, _right_arm, _right_forearm, hand, pose[R_BLADE], pose[R_EDGE])
+	_reach(_left_arm, _left_forearm, pose[L].lerp(hand - way * _grip_gap, _both), pose[L_ELBOW], _upper, _lower)
+	var other_way := way if _both > 0.5 else pose[L_BLADE].normalized()
+	_turn_fist(_left_arm, _left_forearm, other_way, pose[L_EDGE], _armed[0] or _both > 0.5)
+	if _left_weapon != null:
+		var other := _left_arm.transform * _left_forearm.transform * Vector3(0.0, -_lower, 0.0)
+		_hold(_left_weapon, _left_seat, _left_arm, _left_forearm, other, pose[L_BLADE], pose[L_EDGE])
+	var chest := _hips.basis * _torso.basis
+	_held[0] = (chest * other_way).normalized() if _armed[0] or _both > 0.5 else Vector3.ZERO
+	_held[1] = (chest * way).normalized() if _armed[1] else Vector3.ZERO
+	_stand(_left_leg, _left_shin, _left_foot, pose[FOOT_L] + _hips.basis.x * -_wider, pose[MISC].y, -0.10)
+	_stand(_right_leg, _right_shin, _right_foot, pose[FOOT_R] + _hips.basis.x * _wider, pose[MISC].z, 0.10)
+
+
+## Finds out how long the limbs are. The sculpted body has its own legs.
+func _measure_limbs() -> void:
+	if not _measured:
+		_hip_height = _hips.position.y
+		for side in 2:
+			var leg := _left_leg if side == 0 else _right_leg
+			var shin := _left_shin if side == 0 else _right_shin
+			var foot := _left_foot if side == 0 else _right_foot
+			if shin == null:
+				_stiff = true
+				shin = _joint(leg, "Shin", Vector3(0.0, -(_hip_height + leg.position.y) * 0.5, 0.0))
+			if foot == null:
+				_ankle = 0.0
+				foot = _joint(shin, "Foot", Vector3.ZERO)
+			if side == 0:
+				_left_shin = shin
+				_left_foot = foot
+			else:
+				_right_shin = shin
+				_right_foot = foot
+	_measured = true
+	_measured_skin = _sculpture != null
+	_upper = _left_forearm.position.length()
+	_lower = lower_arm()
+	if _ankle > 0.0 and skin_stand() <= 0.0:
+		return
+	if _measured_skin:
+		_thigh = _sculpture.thigh_length
+		_calf = _sculpture.shin_length
+		_ankle = _sculpture.ankle
+	else:
+		_thigh = _left_shin.position.length()
+		_calf = _hip_height + _left_leg.position.y - _thigh
+		_ankle = 0.0
+	for foot: Node3D in [_left_foot, _right_foot]:
+		foot.position = Vector3(0.0, -_calf, 0.0)
+
+
+static func _joint(parent: Node3D, joint_name: String, at: Vector3) -> Node3D:
+	var node := Node3D.new()
+	node.name = joint_name
+	node.position = at
+	parent.add_child(node)
+	return node
+
+
+func has_stiff_legs() -> bool:
+	return _stiff
+
+
+func held_axis(side: int) -> Vector3:
+	return _held[side]
+
+
+## Bends a limb so that its end comes to `target`; returns where it really is.
+func _reach(limb: Node3D, joint: Node3D, target: Vector3, bend_to: Vector3, first: float, second: float) -> Vector3:
+	var way := target - limb.position
+	var length := clampf(way.length(), absf(first - second) + 0.02, first + second - 0.002)
+	way = way.normalized() if way.length() > 0.001 else Vector3.DOWN
+	var side := (bend_to - way * bend_to.dot(way)).normalized()
+	var along := (first * first + length * length - second * second) / (2.0 * length)
+	var knee := way * along + side * sqrt(maxf(first * first - along * along, 0.0))
+	var end := way * length
+	limb.basis = _from_below(knee.normalized())
+	joint.basis = _from_below((limb.basis.inverse() * (end - knee)).normalized())
+	return limb.position + end
+
+
+static func _from_below(way: Vector3) -> Basis:
+	if way.y > 0.9999:
+		return Basis(Vector3.RIGHT, PI)
+	return Basis(Quaternion(Vector3.DOWN, way))
+
+
+## The old bodies close their hands towards -Z of the forearm. An open hand turns its palm along `edge`.
+func _turn_fist(arm: Node3D, forearm: Node3D, blade: Vector3, edge: Vector3, armed: bool) -> void:
+	if armed and _palm == Vector3.ZERO or _sculpture != null and armed:
+		return
+	var way := (arm.basis * forearm.basis).inverse() * (blade if armed else -edge)
+	if Vector2(way.x, way.z).length() > 0.05:
+		forearm.basis = forearm.basis * Basis(Vector3.UP, atan2(-way.x, -way.z))
+
+
+## Puts a weapon into the hand. Returns the direction of its blade.
+func _hold(weapon: Node3D, seat: Transform3D, arm: Node3D, forearm: Node3D, hand: Vector3, blade: Vector3, edge: Vector3) -> Vector3:
+	var up := blade.normalized()
+	var back := -(edge - up * edge.dot(up))
+	back = back.normalized() if back.length() > 0.01 else up.cross(Vector3.RIGHT).normalized()
+	var fist := arm.transform * forearm.transform
+	if _sculpture == null:
+		hand += fist.basis * _palm
+	var place := Transform3D(Basis(up.cross(back), up, back), hand) * seat
+	if weapon.get_parent() == forearm:
+		weapon.transform = fist.affine_inverse() * place
+	else:
+		weapon.transform = _hips.transform * _torso.transform * place
+	return up
+
+
+func _stand(leg: Node3D, shin: Node3D, foot: Node3D, at: Vector3, pitch: float, outward: float) -> void:
+	var to_hips := _hips.transform.affine_inverse()
+	var ankle := to_hips * (at + Vector3.UP * _ankle + Vector3(0.0, maxf(-pitch, 0.0) * 0.06, 0.0))
+	if _stiff and _sculpture == null:
+		var way := ankle - leg.position
+		leg.basis = _from_below(way.normalized()) * Basis.from_scale(Vector3(1.0, clampf(way.length() / (_thigh + _calf), 0.5, 1.05), 1.0))
+		shin.basis = Basis.IDENTITY
+		return
+	_reach(leg, shin, ankle, to_hips.basis * Vector3(outward, 0.15, -1.0), _thigh, _calf)
+	foot.basis = (_hips.basis * leg.basis * shin.basis).inverse() * Basis.from_euler(Vector3(pitch, -outward * 2.4, 0.0))

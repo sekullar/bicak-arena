@@ -219,6 +219,11 @@ func _skin_look() -> Dictionary:
 	return {}
 
 
+## Whether the old body has legs without knees.
+func has_stiff_legs() -> bool:
+	return false
+
+
 ## Half the depth of the trunk, which keeps a cape away.
 func skin_width() -> float:
 	return 0.17
@@ -250,11 +255,6 @@ static func _share_bend(turn: Vector3, among: int) -> Basis:
 ## Adapts the model to its sculpted body, and back.
 func _on_skin(_on: bool) -> void:
 	pass
-
-
-## Direction of a weapon in a hand below the body root; `along` is the way of its hilt in the weapon.
-func _hilt(arm: Node3D, forearm: Node3D, weapon: Basis, along := Vector3.UP) -> Vector3:
-	return (_hips.basis * _torso.basis * arm.basis * forearm.basis * weapon * along).normalized()
 
 
 ## A part that only the sculpted body needs, such as a weapon that belongs to a sleeve otherwise.
@@ -363,180 +363,14 @@ func set_struggling(on: bool) -> void:
 	_struggling = on
 
 
-## Lays the ability pose over the finished pose of the frame. Arm angles: 0 hangs
-## down, 1.5 points forward, 2.5 is overhead.
-func _apply_gesture(torso: Node3D, arms: Array[Node3D], forearms: Array[Node3D], legs: Array[Node3D]) -> void:
-	if _struggle > 0.0:
-		for i in 2:
-			var side := -1.0 if i == 0 else 1.0
-			var beat := _idle_time * 17.0 + i * 2.1
-			arms[i].rotation = arms[i].rotation.lerp(Vector3(2.3 + sin(beat) * 0.6, 0.0, side * (0.7 + cos(beat) * 0.3)), _struggle)
-			legs[i].rotation.x = lerpf(legs[i].rotation.x, sin(beat * 0.8) * 0.9, _struggle)
-		torso.rotation.z += sin(_idle_time * 9.0) * 0.35 * _struggle
-	if _gesture == &"":
-		return
-	var time := _gesture_time
-	var weight := smoothstep(0.0, 0.08, time) * (1.0 - smoothstep(_gesture_length - 0.16, _gesture_length, time))
-	var bend := 0.0
-	var raise := 1.5
-	var spread := 0.1
-	var fold := 0.2
-	var twist := 0.0
-	match _gesture:
-		&"crouch":
-			bend = -0.95
-			raise = 1.15
-		&"wall":
-			raise = 1.75
-			fold = 0.5
-		&"cast":
-			raise = lerpf(0.8, 1.6, smoothstep(0.14, 0.26, time)) + sin(time * 26.0) * 0.3
-			bend = lerpf(0.2, -0.25, smoothstep(0.14, 0.26, time))
-		&"cast_big":
-			raise = lerpf(2.7, 1.3, smoothstep(0.36, 0.48, time))
-			bend = lerpf(0.3, -0.35, smoothstep(0.36, 0.48, time))
-			spread = 0.45
-		&"lift":
-			var up := smoothstep(0.24, 0.60, time)
-			var out := smoothstep(0.70, 0.80, time)
-			bend = lerpf(lerpf(-1.05, 0.22, up), -0.45, out)
-			raise = lerpf(lerpf(1.0, 2.75, up), 1.3, out)
-			spread = 0.25
-		&"roar":
-			bend = 0.32
-			raise = 2.1
-			spread = 0.85 + sin(time * 50.0) * 0.05
-			fold = 1.0
-		&"charge":
-			bend = -0.75
-			raise = 0.5
-			spread = 0.4
-		&"decoy":
-			var push := smoothstep(0.18, 0.28, time)
-			raise = lerpf(1.1, 1.65, push)
-			fold = lerpf(1.4, 0.05, push)
-			bend = lerpf(0.15, -0.3, push)
-		&"vanish":
-			raise = 2.0
-			fold = 1.7
-			bend = -0.25
-		&"hook":
-			raise = lerpf(2.6, 1.5, smoothstep(0.2, 0.32, time)) + sin(_idle_time * 22.0) * 0.12
-			spread = 0.35
-		&"shadow":
-			var rip := smoothstep(0.35, 0.5, time)
-			raise = lerpf(1.7, 1.2, rip)
-			spread = lerpf(-0.6, 1.1, rip)
-			fold = lerpf(0.9, 0.1, rip)
-		&"erupt":
-			var out := smoothstep(0.18, 0.28, time)
-			raise = lerpf(2.5, 0.9, out)
-			spread = lerpf(0.1, 1.1, out)
-			bend = lerpf(0.25, -0.3, out)
-		&"shield":
-			raise = 1.7
-			spread = 0.5 + sin(time * 14.0) * 0.35
-		&"ignite":
-			raise = 1.25
-			fold = 0.9
-		&"slam":
-			var down := smoothstep(0.24, 0.36, time)
-			raise = lerpf(2.75, 0.8, down)
-			bend = lerpf(0.3, -0.75, down)
-		&"beam":
-			var thrust := smoothstep(0.58, 0.68, time)
-			raise = lerpf(0.35, 1.55, thrust) + sin(_idle_time * 45.0) * 0.02
-			spread = lerpf(0.1, -0.2, thrust)
-			fold = lerpf(1.3, 0.05, thrust)
-			bend = lerpf(0.2, -0.28, thrust)
-		&"phase":
-			raise = lerpf(2.0, 0.6, smoothstep(0.1, 0.25, time))
-			spread = lerpf(-0.4, 0.7, smoothstep(0.1, 0.25, time))
-			fold = 1.1
-			bend = -0.4
-		&"flurry":
-			raise = 1.45 + sin(time * 31.0) * 0.35
-			spread = cos(time * 31.0) * 0.8
-			bend = -0.55
-		&"soul_crow":
-			var tear := smoothstep(0.42, 0.52, time)
-			raise = lerpf(1.75, 1.3, tear)
-			spread = lerpf(-0.65, 1.2, tear)
-			fold = lerpf(0.8, 0.05, tear)
-			bend = lerpf(0.2, -0.25, tear)
-		&"claws":
-			raise = 0.35
-			spread = 1.45
-			twist = -TAU * smoothstep(0.02, 0.40, time)
-			bend = -0.12
-			# The turn ends where it began, so nothing may be blended back.
-			weight = 1.0 if time > 0.08 else weight
-		&"pounce":
-			var bite := smoothstep(0.42, 0.56, time)
-			raise = lerpf(2.5, 0.9, bite)
-			spread = lerpf(0.55, -0.35, bite)
-			fold = lerpf(0.3, 0.9, bite)
-			bend = -0.7
-		&"cloud":
-			raise = lerpf(0.9, 2.2, smoothstep(0.08, 0.28, time))
-			spread = lerpf(-0.6, 1.1, smoothstep(0.08, 0.28, time))
-			fold = 0.7
-			bend = 0.15
-		&"feast":
-			var tear := smoothstep(0.46, 0.56, time)
-			raise = lerpf(1.7, 1.2, tear) + sin(_idle_time * 40.0) * 0.03
-			spread = lerpf(0.75, -0.45, tear)
-			fold = lerpf(0.5, 1.2, tear)
-			bend = lerpf(0.2, -0.45, tear)
-		&"orb":
-			var hurl := smoothstep(0.10, 0.20, time)
-			raise = lerpf(2.6, 1.3, hurl)
-			fold = lerpf(1.2, 0.1, hurl)
-			bend = lerpf(0.28, -0.35, hurl)
-		&"spark":
-			raise = lerpf(1.7, -0.5, smoothstep(0.04, 0.12, time))
-			spread = 0.35
-			bend = -0.95
-		&"thunder":
-			var fall := smoothstep(0.20, 0.30, time)
-			raise = lerpf(3.0, 1.0, fall)
-			spread = 0.3
-			bend = lerpf(0.25, -0.35, fall)
-		&"bounce":
-			var burst := smoothstep(0.32, 0.42, time)
-			raise = lerpf(0.5, 1.6, burst) + sin(_idle_time * 60.0) * 0.03
-			spread = lerpf(0.9, -0.1, burst)
-			fold = lerpf(1.4, 0.0, burst)
-			bend = lerpf(0.3, -0.4, burst)
-		&"ride":
-			# Head first, see the model for the rest of the body.
-			raise = 2.85 + sin(_idle_time * 50.0) * 0.04
-			spread = 0.12
-		&"iai", &"guard", &"twin_cut", &"dragon":
-			# See Hanz's model.
-			return
-		&"shade":
-			var out := smoothstep(0.08, 0.17, time)
-			raise = lerpf(1.0, 1.65, out)
-			spread = lerpf(-0.5, 0.15, out)
-			fold = lerpf(1.5, 0.05, out)
-			bend = lerpf(0.2, -0.3, out)
-		&"sharpen":
-			raise = 1.5 + sin(time * 38.0) * 0.12
-			spread = -0.55 + 0.5 * smoothstep(0.32, 0.46, time)
-			fold = 0.9
-		&"umbra":
-			var burst := smoothstep(0.28, 0.40, time)
-			raise = lerpf(1.7, -0.6, burst)
-			spread = lerpf(-0.6, 0.5, burst)
-			fold = lerpf(1.2, 0.1, burst)
-			bend = lerpf(0.1, -0.85, burst)
-	torso.rotation.x = lerpf(torso.rotation.x, bend, weight)
-	torso.rotation.y = lerpf(torso.rotation.y, twist, weight)
+## Arms and legs of someone who is carried around.
+func _flail(arms: Array[Node3D], legs: Array[Node3D]) -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		arms[i].rotation = arms[i].rotation.lerp(Vector3(raise, 0.0, spread * side), weight)
-		forearms[i].rotation = forearms[i].rotation.lerp(Vector3(fold, 0.0, 0.0), weight)
+		var beat := _idle_time * 17.0 + i * 2.1
+		arms[i].rotation = arms[i].rotation.lerp(Vector3(2.3 + sin(beat) * 0.6, 0.0, side * (0.7 + cos(beat) * 0.3)), _struggle)
+		legs[i].rotation.x = lerpf(legs[i].rotation.x, sin(beat * 0.8) * 0.9, _struggle)
+	_torso.rotation.z += sin(_idle_time * 9.0) * 0.35 * _struggle
 
 
 func play_attack(heavy: bool) -> void:

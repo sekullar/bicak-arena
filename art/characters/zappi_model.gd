@@ -252,48 +252,127 @@ func _build_cat_arm(x: float, is_left: bool) -> Node3D:
 	return arm
 
 
-func play_attack(heavy: bool) -> void:
-	super(heavy)
-	# There is only one weapon.
-	_attack_hand = 1
-
-
 func _apply_human_pose(delta: float) -> void:
 	super(delta)
 	_arc.lines = ZappiWeapon.climbing_arc(Transform3D.IDENTITY, _idle_time, 0.022)
 	var run := clampf(_speed / 12.0, 0.0, 1.0)
 	# The tail stands up at rest, streams behind in a run and whips on a blow.
 	var whip := sin(PI * clampf(_attack_time / _attack_duration, 0.0, 1.0)) if _attack_active else 0.0
-	_tail.rotation = Vector3(0.10 + 0.55 * run + (0.35 if not _on_floor else 0.0), sin(_idle_time * (2.1 + 5.0 * run)) * (0.28 + 0.12 * run) + whip * 0.8, 0.0)
+	_tail.rotation = Vector3(0.10 + 0.55 * run + (0.35 if not _on_floor else 0.0), sin(_idle_time * (2.1 + 5.0 * run)) * (0.28 + 0.12 * run) + whip * 0.8 - _chest_turn() * 0.4, 0.0)
 	_tail_tip.rotation = Vector3(0.45 * run, 0.0, sin(_idle_time * (2.1 + 5.0 * run) - 0.9) * 0.38 + whip * 0.5)
 	if _gesture == &"ride":
-		_dive()
-	if not (_attack_active and _attack_heavy) or _gesture != &"":
-		return
-	# Heavy: the plug is drawn back to the hip and rammed in.
-	var back := smoothstep(0.0, 0.14, _attack_time) * (1.0 - smoothstep(0.17, HEAVY_IMPACT, _attack_time))
-	var ram := smoothstep(0.17, HEAVY_IMPACT, _attack_time) * (1.0 - smoothstep(0.42, 0.90, _attack_time))
-	var weight := maxf(back, ram)
-	_torso.rotation.x = lerpf(_torso.rotation.x, -0.12 * back - 0.42 * ram, weight)
-	_torso.rotation.y = lerpf(_torso.rotation.y, -0.75 * back + 0.60 * ram, weight)
-	_right_arm.rotation = _right_arm.rotation.lerp(Vector3(-0.75 * back + 1.75 * ram, 0.0, 0.20 * back - 0.15 * ram), weight)
-	_right_forearm.rotation = _right_forearm.rotation.lerp(Vector3(1.75 * back + 0.05 * ram, 0.0, 0.0), weight)
-	_left_arm.rotation = _left_arm.rotation.lerp(Vector3(1.45 * back - 0.55 * ram, 0.0, -0.25), weight)
-	_left_forearm.rotation = _left_forearm.rotation.lerp(Vector3(0.20 * back + 0.60 * ram, 0.0, 0.0), weight)
+		var weight := smoothstep(0.0, 0.08, _gesture_time) * (1.0 - smoothstep(_gesture_length - 0.12, _gesture_length, _gesture_time))
+		_tail.rotation = _tail.rotation.lerp(Vector3(1.1, sin(_idle_time * 24.0) * 0.25, 0.0), weight)
 
 
-## Flies head first, stretched out, spinning like a drill.
-func _dive() -> void:
-	var weight := smoothstep(0.0, 0.08, _gesture_time) * (1.0 - smoothstep(_gesture_length - 0.12, _gesture_length, _gesture_time))
-	_hips.rotation = _hips.rotation.lerp(Vector3(-1.42, 0.0, sin(_idle_time * 9.0) * 0.25), weight)
-	_hips.position.y = lerpf(_hips.position.y, 1.02, weight)
-	_head.rotation.x = lerpf(_head.rotation.x, 0.95, weight)
-	for i in 2:
-		var leg := _left_leg if i == 0 else _right_leg
-		var shin := _left_shin if i == 0 else _right_shin
-		leg.rotation = leg.rotation.lerp(Vector3(-0.10 + sin(_idle_time * 38.0 + i * PI) * 0.12, 0.0, 0.0), weight)
-		shin.rotation.x = lerpf(shin.rotation.x, -0.15, weight)
-	_tail.rotation = _tail.rotation.lerp(Vector3(1.1, sin(_idle_time * 24.0) * 0.25, 0.0), weight)
+## A cat in rubber boots: knees soft, weight on the front paw, the plug held back like a fencer's point.
+func _make_moves() -> void:
+	_pace = 3.6
+	_life = 1.4
+	_armed[0] = false
+	_right_weapon = _weapon
+	_palm = Vector3(0.0, -0.005, -0.046)
+	_whole.append_array([&"spark", &"thunder", &"bounce", &"ride"])
+	var s := change(rest(), {
+		HIPS: Vector3(0.0, -0.15, 0.0), HIPS_TURN: Vector3(-0.16, -0.40, 0.0), TORSO: Vector3(-0.18, 0.20, 0.0), HEAD: Vector3(0.28, 0.20, 0.08),
+		R: Vector3(0.32, 0.04, -0.20), R_BLADE: Vector3(-0.16, 0.44, -0.88), R_EDGE: Vector3(-1.0, 0.0, 0.0), L: Vector3(-0.24, 0.28, -0.40), L_EDGE: Vector3(0.2, -0.6, -0.8), L_ELBOW: Vector3(-1.0, -0.3, 0.1),
+		FOOT_L: Vector3(-0.13, 0.0, -0.24), FOOT_R: Vector3(0.17, 0.0, 0.22), MISC: Vector3(0.0, 0.0, -0.35),
+	})
+	_stance = s
+	_run = change(rest(), {
+		HIPS: Vector3(0.0, -0.12, 0.0), HIPS_TURN: Vector3(-0.34, 0.0, 0.0), TORSO: Vector3(-0.36, 0.0, 0.0), HEAD: Vector3(0.62, 0.0, 0.0), R: Vector3(0.32, 0.06, -0.06), R_BLADE: Vector3(0.20, 0.10, -0.96), R_EDGE: Vector3(-1.0, 0.0, 0.0), L: Vector3(-0.30, 0.10, -0.10), L_EDGE: Vector3(1.0, 0.0, 0.0), R_ELBOW: Vector3(0.5, 0.0, 0.9), L_ELBOW: Vector3(-0.5, 0.0, 0.9),
+	})
+	_arm_swing = 1.2
+	_air = change(s, {
+		HIPS: Vector3(0.0, 0.0, 0.0), HIPS_TURN: Vector3(-0.30, 0.0, 0.0), TORSO: Vector3(-0.20, 0.0, 0.0), HEAD: Vector3(0.44, 0.0, 0.0), R: Vector3(0.46, 0.44, -0.12), R_BLADE: Vector3(0.40, 0.80, -0.40), L: Vector3(-0.44, 0.52, -0.22), L_EDGE: Vector3(0.0, -0.8, -0.6),
+		FOOT_L: Vector3(-0.14, 0.50, -0.26), FOOT_R: Vector3(0.14, 0.40, 0.16), MISC: Vector3(0.0, -0.2, -0.9),
+	})
+	# Two swipes with the live end, from the shoulder and back out of the turn.
+	var step := change(s, {HIPS: Vector3(0.0, -0.21, -0.16), FOOT_R: Vector3(0.14, 0.0, -0.48), FOOT_L: Vector3(-0.15, 0.0, 0.28), L: Vector3(-0.44, 0.36, 0.0), MISC: Vector3(0.0, -0.8, 0.0)})
+	_moves[&"right"] = [
+		[0.0, null, SMOOTH],
+		[0.03, change(s, {HIPS_TURN: Vector3(-0.10, -0.54, 0.0), TORSO: Vector3(-0.06, -0.48, 0.0), HEAD: Vector3(0.18, 0.90, 0.0), R: Vector3(0.44, 0.44, 0.04), R_BLADE: Vector3(0.46, 0.74, 0.48), R_EDGE: Vector3(0.4, 0.2, -0.9)}), SETTLE],
+		[QUICK_IMPACT, change(step, {HIPS_TURN: Vector3(-0.20, 0.14, 0.0), TORSO: Vector3(-0.26, 0.24, 0.0), HEAD: Vector3(0.42, -0.30, 0.0), R: Vector3(0.10, 0.28, -0.53), R_BLADE: Vector3(0.05, 0.16, -0.98), R_EDGE: Vector3(-0.8, -0.6, 0.0)}), EVEN],
+		[0.125, change(step, {HIPS_TURN: Vector3(-0.20, 0.42, 0.0), TORSO: Vector3(-0.32, 0.66, 0.10), HEAD: Vector3(0.46, -0.84, 0.0), R: Vector3(-0.26, 0.08, -0.34), R_BLADE: Vector3(-0.90, -0.26, -0.30), R_EDGE: Vector3(-0.2, -0.4, 0.9)}), EVEN],
+		[0.185, change(step, {HIPS_TURN: Vector3(-0.20, 0.46, 0.0), TORSO: Vector3(-0.32, 0.76, 0.12), HEAD: Vector3(0.46, -0.90, 0.0), R: Vector3(-0.28, 0.06, -0.24), R_BLADE: Vector3(-0.90, -0.30, 0.26), R_EDGE: Vector3(0.2, -0.4, 0.9)}), SETTLE],
+		[QUICK_DURATION, null, SMOOTH],
+	]
+	var rise := change(s, {HIPS: Vector3(0.0, -0.12, -0.12), FOOT_L: Vector3(-0.13, 0.0, -0.46), FOOT_R: Vector3(0.17, 0.0, 0.26), L: Vector3(-0.30, 0.04, 0.08)})
+	_moves[&"left"] = [
+		[0.0, null, SMOOTH],
+		[0.03, change(s, {HIPS: Vector3(0.0, -0.26, 0.02), HIPS_TURN: Vector3(-0.20, 0.16, 0.0), TORSO: Vector3(-0.36, 0.60, 0.0), HEAD: Vector3(0.46, -0.60, 0.0), R: Vector3(-0.22, -0.06, -0.28), R_BLADE: Vector3(-0.86, -0.30, 0.30), R_EDGE: Vector3(-0.2, 0.7, -0.6)}), SETTLE],
+		[QUICK_IMPACT, change(rise, {HIPS_TURN: Vector3(-0.14, -0.16, 0.0), TORSO: Vector3(-0.12, -0.04, 0.0), HEAD: Vector3(0.24, 0.20, 0.0), R: Vector3(0.14, 0.28, -0.53), R_BLADE: Vector3(-0.16, 0.30, -0.94), R_EDGE: Vector3(0.6, 0.8, 0.0)}), EVEN],
+		[0.125, change(rise, {HIPS: Vector3(0.0, -0.03, -0.10), HIPS_TURN: Vector3(-0.04, -0.48, 0.0), TORSO: Vector3(0.12, -0.50, -0.10), HEAD: Vector3(0.02, 0.80, 0.0), R: Vector3(0.50, 0.62, -0.10), R_BLADE: Vector3(0.72, 0.68, -0.10), R_EDGE: Vector3(0.1, 0.2, 1.0), MISC: Vector3(0.0, -0.4, -0.8)}), EVEN],
+		[0.185, change(rise, {HIPS: Vector3(0.0, -0.04, -0.08), HIPS_TURN: Vector3(-0.04, -0.54, 0.0), TORSO: Vector3(0.14, -0.58, -0.10), HEAD: Vector3(0.0, 0.90, 0.0), R: Vector3(0.48, 0.66, 0.02), R_BLADE: Vector3(0.54, 0.70, 0.46), R_EDGE: Vector3(-0.4, 0.2, 0.9), MISC: Vector3(0.0, -0.3, -0.7)}), SETTLE],
+		[QUICK_DURATION, null, SMOOTH],
+	]
+	# Fencer's lunge: coiled over the back leg, then one straight line from the heel to the prongs.
+	var coil := change(s, {HIPS: Vector3(0.0, -0.26, 0.16), HIPS_TURN: Vector3(-0.10, -0.74, 0.0), TORSO: Vector3(-0.20, -0.34, 0.0), HEAD: Vector3(0.26, 0.96, 0.0), R: Vector3(0.40, 0.08, 0.16), R_BLADE: Vector3(-0.50, 0.10, -0.86), L: Vector3(-0.10, 0.34, -0.50), FOOT_L: Vector3(-0.12, 0.0, -0.26), FOOT_R: Vector3(0.18, 0.0, 0.30)})
+	var lunge := change(s, {HIPS: Vector3(0.0, -0.32, -0.26), HIPS_TURN: Vector3(-0.24, 0.10, 0.0), TORSO: Vector3(-0.30, 0.46, 0.0), HEAD: Vector3(0.48, -0.46, 0.0), R: Vector3(0.06, 0.36, -0.56), R_BLADE: Vector3(-0.30, 0.0, -0.95), L: Vector3(-0.46, 0.40, 0.20), L_EDGE: Vector3(0.0, 0.0, 1.0), FOOT_L: Vector3(-0.14, 0.0, 0.46), FOOT_R: Vector3(0.13, 0.0, -0.64), MISC: Vector3(0.0, -0.8, 0.0)})
+	_moves[&"heavy"] = [
+		[0.0, null, SMOOTH],
+		[0.12, coil, SETTLE],
+		[0.17, change(coil, {HIPS: Vector3(0.0, -0.28, 0.18), R: Vector3(0.40, 0.08, 0.20)}), SMOOTH],
+		[HEAVY_IMPACT, lunge, FAST],
+		[0.42, change(lunge, {HIPS: Vector3(0.0, -0.33, -0.28)}), SETTLE],
+		[0.62, change(s, {HIPS: Vector3(0.0, -0.20, -0.08), TORSO: Vector3(-0.20, 0.0, 0.0), R: Vector3(0.24, 0.20, -0.36), FOOT_R: Vector3(0.14, 0.05, -0.30)}), SMOOTH],
+		[HEAVY_DURATION, null, SMOOTH],
+	]
+	# Rubs the ball of lightning out of his fur and pitches it overarm.
+	_moves[&"orb"] = [
+		[0.0, null, SMOOTH],
+		[0.08, change(s, {HIPS: Vector3(0.0, -0.14, 0.10), HIPS_TURN: Vector3(0.0, 0.30, 0.0), TORSO: Vector3(0.16, 0.60, 0.0), HEAD: Vector3(-0.02, -0.80, 0.0), L: Vector3(-0.40, 0.70, 0.08), L_EDGE: Vector3(0.0, 0.0, -1.0), R: Vector3(0.10, 0.36, -0.48), FOOT_L: Vector3(-0.14, 0.20, -0.20)}), SETTLE],
+		[0.17, change(s, {HIPS: Vector3(0.0, -0.20, -0.20), HIPS_TURN: Vector3(-0.20, -0.30, 0.0), TORSO: Vector3(-0.34, -0.40, 0.0), HEAD: Vector3(0.50, 0.60, 0.0), L: Vector3(-0.04, 0.44, -0.54), L_EDGE: Vector3(0.0, -0.9, -0.4), R: Vector3(0.46, 0.14, 0.10), FOOT_L: Vector3(-0.13, 0.0, -0.52), FOOT_R: Vector3(0.16, 0.0, 0.32), MISC: Vector3(0.0, 0.0, -0.9)}), FAST],
+		[0.26, change(s, {HIPS: Vector3(0.0, -0.21, -0.20), HIPS_TURN: Vector3(-0.22, -0.36, 0.0), TORSO: Vector3(-0.42, -0.54, 0.0), HEAD: Vector3(0.56, 0.76, 0.0), L: Vector3(0.14, 0.10, -0.46), L_EDGE: Vector3(0.0, -0.4, 0.9), R: Vector3(0.46, 0.14, 0.12), FOOT_L: Vector3(-0.13, 0.0, -0.52), FOOT_R: Vector3(0.16, 0.0, 0.32), MISC: Vector3(0.0, 0.0, -0.9)}), SETTLE],
+		[0.45, null, SMOOTH],
+	]
+	# All fours, then a streak.
+	var streak := change(_run, {HIPS: Vector3(0.0, -0.24, -0.10), HIPS_TURN: Vector3(-0.80, 0.0, 0.0), TORSO: Vector3(-0.44, 0.0, 0.0), HEAD: Vector3(1.0, 0.0, 0.0), R: Vector3(0.38, 0.12, 0.28), L: Vector3(-0.38, 0.12, 0.28), R_BLADE: Vector3(0.24, -0.92, 0.30), R_EDGE: Vector3(-1.0, 0.0, 0.0), FOOT_L: Vector3(-0.12, 0.20, 0.50), FOOT_R: Vector3(0.12, 0.05, 0.62), MISC: Vector3(0.0, -1.2, -1.2)})
+	_moves[&"spark"] = [
+		[0.0, null, SMOOTH],
+		[0.05, change(s, {HIPS: Vector3(0.0, -0.36, 0.06), HIPS_TURN: Vector3(-0.60, 0.0, 0.0), TORSO: Vector3(-0.50, 0.0, 0.0), HEAD: Vector3(0.80, 0.0, 0.0), R: Vector3(0.28, 0.06, -0.48), L: Vector3(-0.26, 0.04, -0.50)}), SETTLE],
+		[0.12, streak, FAST],
+		[0.22, change(streak, {FOOT_L: Vector3(-0.12, 0.05, 0.62), FOOT_R: Vector3(0.12, 0.20, 0.50)}), SMOOTH],
+		[0.34, null, SMOOTH],
+	]
+	# Points the plug at the sky, it answers, and he drags the bolt down with him.
+	var sky := change(s, {HIPS: Vector3(0.0, 0.04, 0.0), HIPS_TURN: Vector3(0.10, -0.10, 0.0), TORSO: Vector3(0.24, -0.10, 0.0), HEAD: Vector3(0.40, 0.0, 0.0), R: Vector3(0.26, 0.92, -0.06), R_BLADE: Vector3(0.0, 1.0, 0.0), L: Vector3(-0.48, 0.20, 0.10), MISC: Vector3(0.0, -0.8, -0.8), FOOT_L: Vector3(-0.12, 0.0, -0.08), FOOT_R: Vector3(0.12, 0.0, 0.08)})
+	_moves[&"thunder"] = [
+		[0.0, null, SMOOTH],
+		[0.06, change(s, {HIPS: Vector3(0.0, -0.30, 0.0), TORSO: Vector3(-0.30, 0.0, 0.0), R: Vector3(0.36, -0.10, -0.10), R_BLADE: Vector3(0.10, -0.70, -0.60)}), SETTLE],
+		[0.16, sky, FLOW],
+		[0.23, change(sky, {TORSO: Vector3(0.30, -0.10, 0.0)}), SMOOTH],
+		[0.32, change(lunge, {HIPS: Vector3(0.0, -0.36, -0.16), TORSO: Vector3(-0.52, 0.30, 0.0), HEAD: Vector3(0.66, -0.20, 0.0), R: Vector3(0.10, 0.14, -0.50), R_BLADE: Vector3(-0.10, -0.30, -0.95), FOOT_R: Vector3(0.15, 0.0, -0.46), FOOT_L: Vector3(-0.16, 0.0, 0.34), MISC: Vector3(0.0, 0.0, 0.0)}), FAST],
+		[0.40, change(lunge, {HIPS: Vector3(0.0, -0.34, -0.14), TORSO: Vector3(-0.48, 0.30, 0.0), HEAD: Vector3(0.62, -0.20, 0.0), R: Vector3(0.10, 0.18, -0.50), R_BLADE: Vector3(-0.10, -0.20, -0.95), FOOT_R: Vector3(0.15, 0.0, -0.46), FOOT_L: Vector3(-0.16, 0.0, 0.34), MISC: Vector3(0.0, 0.0, 0.0)}), SETTLE],
+		[0.50, null, SMOOTH],
+	]
+	# Presses the storm together between plug and paw until his fur stands on end, then both arms let it out.
+	var charging := change(s, {HIPS: Vector3(0.0, -0.28, 0.08), HIPS_TURN: Vector3(-0.16, 0.0, 0.0), TORSO: Vector3(-0.36, 0.0, 0.0), HEAD: Vector3(0.36, 0.0, 0.0), R: Vector3(0.20, 0.16, -0.34), R_BLADE: Vector3(-0.90, 0.10, -0.40), L: Vector3(-0.20, 0.16, -0.36), L_EDGE: Vector3(1.0, 0.0, 0.0), R_ELBOW: Vector3(1.0, 0.2, 0.2), L_ELBOW: Vector3(-1.0, 0.2, 0.2), FOOT_L: Vector3(-0.20, 0.0, -0.18), FOOT_R: Vector3(0.20, 0.0, 0.18)})
+	_moves[&"bounce"] = [
+		[0.0, null, SMOOTH],
+		[0.12, change(s, {HIPS: Vector3(0.0, -0.12, 0.0), HIPS_TURN: Vector3(0.0, 0.0, 0.0), TORSO: Vector3(0.18, 0.0, 0.0), HEAD: Vector3(0.0, 0.0, 0.0), R: Vector3(0.52, 0.42, -0.08), R_BLADE: Vector3(0.30, 0.80, -0.50), L: Vector3(-0.52, 0.42, -0.08), L_EDGE: Vector3(0.0, 0.0, -1.0)}), SETTLE],
+		[0.30, charging, SMOOTH],
+		[0.34, change(charging, {HIPS: Vector3(0.0, -0.31, 0.10), R: Vector3(0.17, 0.16, -0.30), L: Vector3(-0.17, 0.16, -0.32)}), SMOOTH],
+		[0.42, change(lunge, {HIPS: Vector3(0.0, -0.22, -0.18), HIPS_TURN: Vector3(-0.20, 0.0, 0.0), TORSO: Vector3(-0.32, 0.0, 0.0), HEAD: Vector3(0.52, 0.0, 0.0), R: Vector3(0.12, 0.38, -0.54), R_BLADE: Vector3(-0.10, 0.10, -0.98), L: Vector3(-0.14, 0.38, -0.54), L_EDGE: Vector3(0.0, -0.3, -1.0), FOOT_R: Vector3(0.16, 0.0, -0.48), FOOT_L: Vector3(-0.17, 0.0, 0.34)}), FAST],
+		[0.50, change(lunge, {HIPS: Vector3(0.0, -0.20, -0.08), HIPS_TURN: Vector3(-0.08, 0.0, 0.0), TORSO: Vector3(-0.10, 0.0, 0.0), HEAD: Vector3(0.24, 0.0, 0.0), R: Vector3(0.18, 0.50, -0.48), R_BLADE: Vector3(0.0, 0.50, -0.86), L: Vector3(-0.20, 0.48, -0.48), L_EDGE: Vector3(0.0, -0.3, -1.0), FOOT_R: Vector3(0.16, 0.0, -0.48), FOOT_L: Vector3(-0.17, 0.0, 0.34)}), SETTLE],
+		[0.75, null, SMOOTH],
+	]
+	# Head first behind the plug, legs kicking, see `_adjust`.
+	var dive := change(_air, {HIPS: Vector3(0.0, 0.10, 0.0), HIPS_TURN: Vector3(-1.42, 0.0, 0.0), TORSO: Vector3(-0.05, 0.0, 0.0), HEAD: Vector3(0.95, 0.0, 0.0), R: Vector3(0.14, 0.92, -0.04), R_BLADE: Vector3(0.0, 1.0, 0.0), L: Vector3(-0.14, 0.90, -0.04), FOOT_L: Vector3(-0.10, 0.90, 0.80), FOOT_R: Vector3(0.10, 0.90, 0.80), MISC: Vector3(0.0, -1.4, -1.4)})
+	_moves[&"ride"] = [[0.0, null, SMOOTH], [0.10, dive, SETTLE], [60.0, dive, EVEN]]
+
+
+func _adjust(pose: PackedVector3Array, _live: PackedVector3Array) -> PackedVector3Array:
+	if _gesture == &"ride":
+		var weight := smoothstep(0.0, 0.10, _gesture_time) * (1.0 - smoothstep(_gesture_length - 0.12, _gesture_length, _gesture_time))
+		pose[HIPS_TURN].z += sin(_idle_time * 9.0) * 0.25 * weight
+		pose[FOOT_L].y += sin(_idle_time * 38.0) * 0.09 * weight
+		pose[FOOT_R].y -= sin(_idle_time * 38.0) * 0.09 * weight
+	elif _gesture == &"bounce":
+		var shake := smoothstep(0.12, 0.32, _gesture_time) * (1.0 - smoothstep(0.42, 0.60, _gesture_time))
+		pose[R] += Vector3(sin(_idle_time * 63.0), sin(_idle_time * 55.0), 0.0) * 0.010 * shake
+		pose[L] += Vector3(sin(_idle_time * 58.0), sin(_idle_time * 67.0), 0.0) * 0.010 * shake
+	return pose
 
 
 func weapon_nodes() -> Array[Node3D]:
@@ -322,11 +401,3 @@ func tail_bends(count: int) -> Array[Basis]:
 	for i in count:
 		bends.append(_share_bend(_tail.rotation, half) if i < half else _share_bend(_tail_tip.rotation, count - half))
 	return bends
-
-
-func held_axis(side: int) -> Vector3:
-	return _hilt(_right_arm, _right_forearm, _weapon.basis) if side == 1 else Vector3.ZERO
-
-
-func hilt_offset(side: int) -> Vector3:
-	return Vector3(0.0, 0.0, -0.046) if side == 1 else Vector3.ZERO

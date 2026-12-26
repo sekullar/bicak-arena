@@ -1,4 +1,4 @@
-extends CharacterModel
+extends ActingModel
 ## Foxi third-person model: slim sly fox trickster with huge fluffy tail, half-mask,
 ## short violet cape with dark lining, bandaged wrists, gold charms, and kusarigama.
 
@@ -14,7 +14,6 @@ var _tail_segs: Array[Node3D] = []
 var _right_hand_anchor: Node3D
 var _left_chain_anchor: Node3D
 var _sickle_root: Node3D
-var _sickle_turn := Vector3.ZERO
 var _hook_state := 0
 var _sickle_pommel: Node3D
 var _weight_pivot: Node3D
@@ -665,131 +664,10 @@ func _local_to_body_root(node: Node3D) -> Transform3D:
 
 
 func _apply_pose(delta: float) -> void:
+	_act(delta)
 	var run_ratio := clampf(_speed / 11.0, 0.0, 1.35)
 	var move_blend := clampf(_speed / 2.0, 0.0, 1.0)
-	_walk_phase += delta * (7.8 + run_ratio * 7.2)
-
-	var stride := sin(_walk_phase) * move_blend
-	var bob := absf(cos(_walk_phase)) * 0.068 * move_blend + sin(_idle_time * 3.6) * 0.014 * (1.0 - move_blend)
-
-	# Grounded agile stance (feet rest right at y = 0.00!).
-	if _on_floor:
-		_hips.position.y = 0.896 + bob
-		_hips.rotation.x = -0.06 - 0.16 * run_ratio
-		_hips.rotation.z = stride * 0.06
-	else:
-		_hips.position.y = 0.96 + sin(_idle_time * 5.0) * 0.02
-		_hips.rotation.x = -0.16
-		_hips.rotation.z = 0.0
-
-	if _on_floor:
-		var idle_weight := 1.0 - move_blend
-		_left_leg.rotation = Vector3(stride * 0.92 + 0.12 * idle_weight, 0.0, -0.06 * idle_weight)
-		_right_leg.rotation = Vector3(-stride * 0.92 - 0.10 * idle_weight, 0.0, 0.06 * idle_weight)
-		_left_shin.rotation.x = -maxf(0.0, -stride) * 1.05 - 0.14 * move_blend - 0.16 * idle_weight
-		_right_shin.rotation.x = -maxf(0.0, stride) * 1.05 - 0.14 * move_blend - 0.10 * idle_weight
-	else:
-		_left_leg.rotation = Vector3(0.68, 0.0, -0.05)
-		_left_shin.rotation.x = -1.08
-		_right_leg.rotation = Vector3(-0.34, 0.0, 0.05)
-		_right_shin.rotation.x = -0.46
-
-	var flinch := (_hit_timer / HIT_FLASH_DURATION) if _hit_timer > 0.0 else 0.0
-	var torso_yaw := -stride * 0.22 + 0.10 * (1.0 - move_blend)
-	var torso_pitch := _look_pitch * 0.26 + flinch * 0.26
-	_head.rotation.x = _look_pitch * 0.56 + flinch * 0.18
-	_head.rotation.y = -0.06 * (1.0 - move_blend)
-
-	var l_arm_rot := Vector3(0.54 - stride * 0.68, 0.22, -0.26)
-	var r_arm_rot := Vector3(0.40 + stride * 0.68, -0.20, 0.28)
-	var l_fore_rot := Vector3(0.86 + maxf(0.0, -stride) * 0.35, 0.0, 0.16)
-	var r_fore_rot := Vector3(0.76 + maxf(0.0, stride) * 0.35, 0.0, -0.14)
-	var sickle_hand_rot := Vector3(-0.92, -0.18, 0.22)
-
-	var fling_t := 0.0
-	var fling_spin := 0.0
-	var fling_bite := 0.0
-
-	if _attack_active:
-		if not _attack_heavy:
-			var side := float(_attack_hand)
-			if _attack_time < 0.032:
-				var w := ease(_attack_time / 0.032, 0.6)
-				torso_yaw += -side * 0.42 * w
-				r_arm_rot = Vector3(lerpf(0.40, 1.15, w), lerpf(-0.20, -0.78 * side, w), lerpf(0.28, 0.72 * side, w))
-				r_fore_rot = Vector3(lerpf(0.76, 0.48, w), 0.0, -0.20 * side)
-				sickle_hand_rot = Vector3(lerpf(-0.92, -1.45, w), -0.35 * side, 0.45 * side)
-			elif _attack_time <= QUICK_IMPACT:
-				var s := ease((_attack_time - 0.032) / (QUICK_IMPACT - 0.032), 0.35)
-				torso_yaw += lerpf(-side * 0.42, side * 0.72, s)
-				torso_pitch += -0.16 * s
-				r_arm_rot = Vector3(lerpf(1.15, 1.48, s), lerpf(-0.78 * side, 0.82 * side, s), lerpf(0.72 * side, -0.38 * side, s))
-				r_fore_rot = Vector3(lerpf(0.48, 0.14, s), 0.0, 0.18 * side)
-				sickle_hand_rot = Vector3(lerpf(-1.45, -1.78, s), lerpf(-0.35 * side, 0.55 * side, s), lerpf(0.45 * side, -0.78 * side, s))
-			else:
-				var r := ease((_attack_time - QUICK_IMPACT) / (QUICK_DURATION - QUICK_IMPACT), 1.75)
-				torso_yaw += lerpf(side * 0.72, 0.0, r)
-				torso_pitch += lerpf(-0.16, 0.0, r)
-				r_arm_rot = Vector3(lerpf(1.48, 0.40, r), lerpf(0.82 * side, -0.20, r), lerpf(-0.38 * side, 0.28, r))
-				r_fore_rot = Vector3(lerpf(0.14, 0.76, r), 0.0, lerpf(0.18 * side, -0.14, r))
-				sickle_hand_rot = Vector3(lerpf(-1.78, -0.92, r), lerpf(0.55 * side, -0.18, r), lerpf(-0.78 * side, 0.22, r))
-				sickle_hand_rot.x -= TAU * smoothstep(0.05, 0.85, r)
-		else:
-			if _attack_time < 0.16:
-				var w := ease(_attack_time / 0.16, 0.58)
-				torso_yaw += -0.65 * w
-				torso_pitch += 0.22 * w
-				r_arm_rot = Vector3(lerpf(0.40, 1.95, w), lerpf(-0.20, -0.52, w), lerpf(0.28, 0.78, w))
-				r_fore_rot = Vector3(lerpf(0.76, 0.32, w), 0.0, -0.25)
-				l_arm_rot = Vector3(lerpf(0.54, 1.38, w), lerpf(0.22, -0.18, w), lerpf(-0.26, -0.08, w))
-				l_fore_rot = Vector3(lerpf(0.86, 0.42, w), 0.0, 0.22)
-				sickle_hand_rot = Vector3(lerpf(-0.92, -1.95, w), -0.10, 0.35)
-			elif _attack_time <= HEAVY_IMPACT:
-				var s := ease((_attack_time - 0.16) / (HEAVY_IMPACT - 0.16), 0.35)
-				torso_yaw += lerpf(-0.65, 0.45, s)
-				torso_pitch += lerpf(0.22, -0.32, s)
-				r_arm_rot = Vector3(lerpf(1.95, 1.52, s), lerpf(-0.52, 0.16, s), lerpf(0.78, 0.08, s))
-				r_fore_rot = Vector3(lerpf(0.32, 0.08, s), 0.0, 0.0)
-				l_arm_rot = Vector3(1.38, -0.18, -0.08)
-				l_fore_rot = Vector3(0.42, 0.0, 0.22)
-				fling_t = s
-				fling_spin = s * PI * 1.15
-			elif _attack_time < 0.44:
-				var h := (_attack_time - HEAVY_IMPACT) / 0.18
-				torso_yaw += lerpf(0.45, -0.22, h)
-				torso_pitch += lerpf(-0.32, 0.24, h)
-				r_arm_rot = Vector3(lerpf(1.52, 1.25, h), lerpf(0.16, -0.18, h), 0.12)
-				r_fore_rot = Vector3(lerpf(0.08, 0.65, h), 0.0, 0.0)
-				l_arm_rot = Vector3(lerpf(1.38, 1.18, h), -0.18, -0.12)
-				l_fore_rot = Vector3(lerpf(0.42, 0.85, h), 0.0, 0.25)
-				fling_t = 1.0 - h * 0.08
-				fling_bite = sin(h * PI)
-				fling_spin = PI * 1.15
-			elif _attack_time < 0.88:
-				var yk := ease((_attack_time - 0.44) / 0.44, 0.65)
-				torso_yaw += lerpf(-0.22, 0.08, yk)
-				torso_pitch += lerpf(0.24, -0.06, yk)
-				r_arm_rot = Vector3(lerpf(1.25, 0.68, yk), lerpf(-0.18, -0.24, yk), lerpf(0.12, 0.34, yk))
-				r_fore_rot = Vector3(lerpf(0.65, 0.92, yk), 0.0, -0.16)
-				l_arm_rot = Vector3(lerpf(1.18, 0.62, yk), lerpf(-0.18, 0.18, yk), -0.22)
-				l_fore_rot = Vector3(lerpf(0.85, 0.90, yk), 0.0, 0.18)
-				fling_t = 0.92 * (1.0 - yk)
-				fling_spin = PI * 1.15 - yk * TAU * 1.25
-			else:
-				var rec := ease((_attack_time - 0.88) / (HEAVY_DURATION - 0.88), 1.6)
-				torso_yaw += lerpf(0.08, 0.0, rec)
-				torso_pitch += lerpf(-0.06, 0.0, rec)
-				r_arm_rot = Vector3(lerpf(0.68, 0.40, rec), lerpf(-0.24, -0.20, rec), lerpf(0.34, 0.28, rec))
-				r_fore_rot = Vector3(lerpf(0.92, 0.76, rec), 0.0, lerpf(-0.16, -0.14, rec))
-				l_arm_rot = Vector3(lerpf(0.62, 0.54, rec), lerpf(0.18, 0.22, rec), lerpf(-0.22, -0.26, rec))
-				l_fore_rot = Vector3(lerpf(0.90, 0.86, rec), 0.0, lerpf(0.18, 0.16, rec))
-
-	_torso.rotation = Vector3(torso_pitch, torso_yaw, 0.0)
-	_left_arm.rotation = l_arm_rot
-	_right_arm.rotation = r_arm_rot
-	_left_forearm.rotation = l_fore_rot
-	_right_forearm.rotation = r_fore_rot
-	_apply_gesture(_torso, [_left_arm, _right_arm], [_left_forearm, _right_forearm], [_left_leg, _right_leg])
+	var torso_yaw := _chest_turn()
 
 	# --- SHORT VIOLET CAPE FLUTTER (negative X lifts +Z cape panel UP and OUT so dark lining shows!) ---
 	var wind_speed := 4.0 + run_ratio * 9.5
@@ -838,31 +716,151 @@ func _apply_pose(delta: float) -> void:
 
 	var right_xf := _local_to_body_root(_right_hand_anchor)
 	var left_xf := _local_to_body_root(_left_chain_anchor)
-	_sickle_turn = sickle_hand_rot
-	var held_sickle_xf := Transform3D(right_xf.basis * Basis.from_euler(sickle_hand_rot), right_xf.origin)
-
-	if fling_t > 0.001:
+	var fling := _fling()
+	if fling.x > 0.001:
 		var aim_dir := Vector3(0.0, sin(_look_pitch), -cos(_look_pitch)).normalized()
-		var target_pos := right_xf.origin + aim_dir * (HEAVY_REACH * fling_t)
 		# Angle sickle forward so the curved blade visibly hooks/bites forward along -Z!
-		var bite_pitch := -1.35 + fling_bite * 0.55 + fling_spin
-		var flung_basis := Basis.from_euler(Vector3(bite_pitch, 0.0, 0.18))
-		_sickle_root.transform = Transform3D(flung_basis, target_pos)
-	else:
-		_sickle_root.transform = held_sickle_xf
+		var flung := Transform3D(Basis.from_euler(Vector3(-1.35 + fling.y, 0.0, 0.18)), right_xf.origin + aim_dir * (HEAVY_REACH * fling.x))
+		_sickle_root.transform = _sickle_root.transform.interpolate_with(flung, smoothstep(0.0, 0.12, fling.x))
 
 	# On its chain in the world, see FoxiKit.
 	_sickle_root.visible = _hook_state == 0 or _attack_active or _gesture_hold >= 0.0
 	var pommel_pos := _sickle_root.transform * _sickle_pommel.position
 	if not _sickle_root.visible:
 		FoxiWeapon.update_chain(_chain_mmi, right_xf.origin, right_xf.origin, Vector3.ZERO, 0.0, 0.05)
-	elif fling_t > 0.02:
-		var sag := Vector3(0.0, -0.05 * (1.0 - fling_t), 0.0)
+	elif fling.x > 0.02:
+		var sag := Vector3(0.0, -0.05 * (1.0 - fling.x), 0.0)
 		FoxiWeapon.update_chain(_chain_mmi, right_xf.origin, pommel_pos, sag, 1.0, 0.060)
 	else:
 		var sag_y := -0.26 - 0.04 * sin(_idle_time * 3.4)
 		var sag_z := 0.08 + 0.12 * run_ratio
 		FoxiWeapon.update_chain(_chain_mmi, left_xf.origin, pommel_pos, Vector3(0.0, sag_y, sag_z), 0.92, 0.048)
+
+
+## How far the sickle is out on its chain during the heavy attack, 0 to 1, and its turn.
+func _fling() -> Vector2:
+	if not _attack_active or not _attack_heavy or _attack_time < 0.16:
+		return Vector2.ZERO
+	if _attack_time <= HEAVY_IMPACT:
+		var s := ease((_attack_time - 0.16) / (HEAVY_IMPACT - 0.16), 0.35)
+		return Vector2(s, s * PI * 1.15)
+	if _attack_time < 0.44:
+		var h := (_attack_time - HEAVY_IMPACT) / (0.44 - HEAVY_IMPACT)
+		return Vector2(1.0 - h * 0.08, PI * 1.15 + sin(h * PI) * 0.55)
+	if _attack_time < 0.88:
+		var back := smoothstep(0.0, 1.0, (_attack_time - 0.44) / 0.44)
+		return Vector2(0.92 * (1.0 - back), PI * 1.15 - back * TAU * 1.25)
+	return Vector2.ZERO
+
+
+## Sly and never square to anyone: chain hand ahead, sickle hidden behind the hip.
+func _make_moves() -> void:
+	_pace = 3.0
+	_life = 1.2
+	_armed[0] = false
+	_right_weapon = _sickle_root
+	_palm = Vector3(0.0, -0.01, -0.03)
+	_whole.append_array([&"vanish", &"shadow"])
+	var s := change(rest(), {
+		HIPS: Vector3(0.0, -0.10, 0.02), HIPS_TURN: Vector3(-0.06, -0.62, 0.0), TORSO: Vector3(-0.10, 0.22, 0.06), HEAD: Vector3(0.12, 0.38, -0.08),
+		L: Vector3(-0.16, 0.10, -0.44), L_EDGE: Vector3(0.3, -1.0, 0.0), R: Vector3(0.40, 0.10, -0.06), R_BLADE: Vector3(0.18, 0.80, -0.56), R_EDGE: Vector3(-0.2, -0.5, -0.8),
+		FOOT_L: Vector3(-0.10, 0.0, -0.28), FOOT_R: Vector3(0.18, 0.0, 0.24), MISC: Vector3(0.0, 0.0, -0.3),
+	})
+	_stance = s
+	_run = change(rest(), {
+		HIPS: Vector3(0.0, -0.07, 0.0), HIPS_TURN: Vector3(-0.22, 0.0, 0.0), TORSO: Vector3(-0.30, 0.0, 0.0), HEAD: Vector3(0.46, 0.0, 0.0),
+		R: Vector3(0.36, 0.06, 0.02), R_BLADE: Vector3(0.30, 0.10, 0.94), R_EDGE: Vector3(0.0, -1.0, 0.0), L: Vector3(-0.28, 0.12, -0.20), L_EDGE: Vector3(1.0, 0.0, 0.0), R_ELBOW: Vector3(0.6, 0.0, 0.8),
+	})
+	_air = change(s, {
+		HIPS: Vector3(0.0, 0.02, 0.0), HIPS_TURN: Vector3(-0.24, -0.30, 0.0), TORSO: Vector3(-0.14, 0.10, 0.0), HEAD: Vector3(0.36, 0.20, 0.0),
+		R: Vector3(0.46, 0.40, 0.02), R_BLADE: Vector3(0.40, 0.80, 0.44), L: Vector3(-0.44, 0.26, -0.24),
+		FOOT_L: Vector3(-0.11, 0.48, -0.22), FOOT_R: Vector3(0.13, 0.20, 0.32), MISC: Vector3(0.0, -0.3, -1.1),
+	})
+	# Hooks from outside and drags it across, the way one reaps.
+	var step := change(s, {HIPS: Vector3(0.0, -0.16, -0.14), FOOT_R: Vector3(0.15, 0.0, -0.46), FOOT_L: Vector3(-0.15, 0.0, 0.26), L: Vector3(-0.40, 0.18, -0.02), MISC: Vector3(0.0, -0.8, 0.0)})
+	_moves[&"right"] = [
+		[0.0, null, SMOOTH],
+		[0.032, change(s, {HIPS_TURN: Vector3(-0.08, -0.70, 0.0), TORSO: Vector3(-0.04, -0.46, 0.0), R: Vector3(0.48, 0.36, 0.04), R_BLADE: Vector3(0.70, 0.60, 0.30), R_EDGE: Vector3(0.5, -0.2, -0.8)}), SETTLE],
+		[QUICK_IMPACT, change(step, {HIPS_TURN: Vector3(-0.14, 0.10, 0.0), TORSO: Vector3(-0.20, 0.26, 0.0), R: Vector3(0.14, 0.30, -0.50), R_BLADE: Vector3(0.40, 0.45, -0.80), R_EDGE: Vector3(-0.9, 0.0, -0.4)}), EVEN],
+		[0.13, change(step, {HIPS_TURN: Vector3(-0.16, 0.40, 0.0), TORSO: Vector3(-0.30, 0.70, 0.10), R: Vector3(-0.28, 0.12, -0.30), R_BLADE: Vector3(-0.60, 0.50, -0.60), R_EDGE: Vector3(-0.6, -0.4, 0.6)}), EVEN],
+		[0.20, change(step, {HIPS_TURN: Vector3(-0.14, 0.44, 0.0), TORSO: Vector3(-0.28, 0.78, 0.12), R: Vector3(-0.30, 0.06, -0.20), R_BLADE: Vector3(-0.80, 0.30, 0.10), R_EDGE: Vector3(-0.1, -0.5, 0.8)}), SETTLE],
+		[QUICK_DURATION, null, SMOOTH],
+	]
+	# The way back rises from the knee and opens the whole chest.
+	var rise := change(s, {HIPS: Vector3(0.0, -0.08, -0.10), FOOT_L: Vector3(-0.13, 0.0, -0.44), FOOT_R: Vector3(0.18, 0.0, 0.24), L: Vector3(-0.22, 0.02, 0.10)})
+	_moves[&"left"] = [
+		[0.0, null, SMOOTH],
+		[0.032, change(s, {HIPS: Vector3(0.0, -0.22, 0.0), HIPS_TURN: Vector3(-0.12, 0.10, 0.0), TORSO: Vector3(-0.34, 0.60, 0.0), R: Vector3(-0.22, -0.10, -0.26), R_BLADE: Vector3(-0.80, -0.20, 0.30), R_EDGE: Vector3(-0.2, 0.7, -0.6)}), SETTLE],
+		[QUICK_IMPACT, change(rise, {HIPS_TURN: Vector3(-0.08, -0.20, 0.0), TORSO: Vector3(-0.06, -0.04, 0.0), R: Vector3(0.16, 0.28, -0.52), R_BLADE: Vector3(-0.20, 0.30, -0.92), R_EDGE: Vector3(0.6, 0.8, 0.0)}), EVEN],
+		[0.13, change(rise, {HIPS: Vector3(0.0, 0.0, -0.10), HIPS_TURN: Vector3(-0.02, -0.50, 0.0), TORSO: Vector3(0.14, -0.50, -0.10), R: Vector3(0.50, 0.66, -0.12), R_BLADE: Vector3(0.70, 0.70, -0.10), R_EDGE: Vector3(0.1, 0.2, 1.0), MISC: Vector3(0.0, -0.4, -0.8)}), EVEN],
+		[0.20, change(rise, {HIPS: Vector3(0.0, -0.01, -0.08), HIPS_TURN: Vector3(-0.02, -0.56, 0.0), TORSO: Vector3(0.16, -0.58, -0.10), R: Vector3(0.48, 0.70, 0.02), R_BLADE: Vector3(0.50, 0.70, 0.50), R_EDGE: Vector3(-0.4, 0.2, 0.9), MISC: Vector3(0.0, -0.3, -0.7)}), SETTLE],
+		[QUICK_DURATION, null, SMOOTH],
+	]
+	# Whirls it once overhead and lets it fly, then hauls the chain in hand over hand with a leaning back.
+	var haul := change(s, {HIPS: Vector3(0.0, -0.18, 0.14), HIPS_TURN: Vector3(0.04, -0.60, 0.0), TORSO: Vector3(0.20, 0.10, 0.0), HEAD: Vector3(0.0, 0.46, 0.0), FOOT_L: Vector3(-0.10, 0.0, -0.40), FOOT_R: Vector3(0.20, 0.0, 0.30), MISC: Vector3(0.0, 0.5, 0.0)})
+	_moves[&"heavy"] = [
+		[0.0, null, SMOOTH],
+		[0.08, change(s, {HIPS_TURN: Vector3(-0.04, -0.70, 0.0), TORSO: Vector3(0.06, -0.50, 0.0), R: Vector3(0.44, 0.60, 0.12), R_BLADE: Vector3(0.60, 0.60, 0.50)}), FLOW],
+		[0.16, change(s, {HIPS: Vector3(0.0, -0.04, 0.04), TORSO: Vector3(0.20, -0.62, 0.0), HEAD: Vector3(0.0, 0.90, 0.0), R: Vector3(0.24, 0.90, 0.06), R_BLADE: Vector3(-0.30, 0.90, 0.30), L: Vector3(-0.06, 0.36, -0.50)}), FLOW],
+		[HEAVY_IMPACT, change(step, {HIPS: Vector3(0.0, -0.18, -0.20), HIPS_TURN: Vector3(-0.18, 0.30, 0.0), TORSO: Vector3(-0.36, 0.40, 0.0), HEAD: Vector3(0.44, -0.60, 0.0), R: Vector3(0.10, 0.42, -0.55), R_BLADE: Vector3(0.0, 0.1, -1.0), L: Vector3(-0.42, 0.16, 0.12)}), FAST],
+		[0.42, change(step, {HIPS: Vector3(0.0, -0.18, -0.18), HIPS_TURN: Vector3(-0.16, 0.26, 0.0), TORSO: Vector3(-0.32, 0.36, 0.0), HEAD: Vector3(0.40, -0.55, 0.0), R: Vector3(0.10, 0.38, -0.53), R_BLADE: Vector3(0.0, 0.1, -1.0), L: Vector3(-0.10, 0.26, -0.46)}), SETTLE],
+		[0.54, change(haul, {TORSO: Vector3(0.26, -0.40, 0.0), R: Vector3(0.44, 0.22, 0.02), R_BLADE: Vector3(0.1, 0.5, -0.8), L: Vector3(0.0, 0.30, -0.54)}), SMOOTH],
+		[0.66, change(haul, {TORSO: Vector3(0.22, 0.50, 0.0), HEAD: Vector3(0.0, 0.10, 0.0), R: Vector3(0.12, 0.30, -0.54), R_BLADE: Vector3(0.0, 0.4, -0.9), L: Vector3(-0.42, 0.16, 0.04)}), FLOW],
+		[0.80, change(haul, {TORSO: Vector3(0.12, -0.30, 0.0), R: Vector3(0.36, 0.38, -0.30), R_BLADE: Vector3(0.1, 0.9, -0.3), L: Vector3(-0.10, 0.10, -0.46)}), FLOW],
+		[0.90, change(s, {HIPS: Vector3(0.0, -0.15, 0.02), TORSO: Vector3(-0.10, -0.10, 0.0), R: Vector3(0.40, 0.14, -0.24), R_BLADE: Vector3(0.2, 0.8, -0.5)}), FLOW],
+		[HEAVY_DURATION, null, FLOW],
+	]
+	# Shoves a second fox out of his chest and leans away from it.
+	_moves[&"decoy"] = [
+		[0.0, null, SMOOTH],
+		[0.12, change(s, {HIPS: Vector3(0.0, -0.20, 0.06), HIPS_TURN: Vector3(-0.14, -0.20, 0.0), TORSO: Vector3(-0.34, 0.10, 0.0), HEAD: Vector3(0.0, 0.10, 0.0), L: Vector3(-0.02, 0.24, -0.24), R: Vector3(0.12, 0.20, -0.24), R_BLADE: Vector3(-0.5, 0.8, -0.2)}), SETTLE],
+		[0.18, change(s, {HIPS: Vector3(0.0, -0.20, 0.06), HIPS_TURN: Vector3(-0.14, -0.20, 0.0), TORSO: Vector3(-0.38, 0.10, 0.0), HEAD: Vector3(-0.04, 0.10, 0.0), L: Vector3(-0.02, 0.24, -0.22), R: Vector3(0.12, 0.20, -0.22), R_BLADE: Vector3(-0.5, 0.8, -0.2)}), SMOOTH],
+		[0.26, change(step, {HIPS: Vector3(0.0, -0.14, -0.10), HIPS_TURN: Vector3(-0.10, -0.10, 0.0), TORSO: Vector3(-0.10, -0.24, 0.0), HEAD: Vector3(0.16, 0.30, 0.0), L: Vector3(-0.12, 0.40, -0.54), L_EDGE: Vector3(0.0, 0.0, -1.0), R: Vector3(0.48, 0.30, 0.06), R_BLADE: Vector3(0.6, 0.7, 0.3)}), FAST],
+		[0.36, change(step, {HIPS: Vector3(0.0, -0.12, 0.04), HIPS_TURN: Vector3(0.04, -0.20, 0.0), TORSO: Vector3(0.10, -0.30, 0.10), HEAD: Vector3(0.0, 0.36, 0.2), L: Vector3(-0.14, 0.38, -0.50), L_EDGE: Vector3(0.0, 0.0, -1.0), R: Vector3(0.48, 0.24, 0.06), R_BLADE: Vector3(0.6, 0.7, 0.3)}), SETTLE],
+		[0.50, null, SMOOTH],
+	]
+	# One hand over the face like a mask, a turn on the heel, gone.
+	var mask := change(s, {HIPS: Vector3(0.0, -0.16, 0.0), HIPS_TURN: Vector3(-0.08, 0.0, 0.0), TORSO: Vector3(-0.20, 0.0, 0.0), HEAD: Vector3(-0.10, 0.0, 0.0), L: Vector3(-0.02, 0.56, -0.28), L_EDGE: Vector3(0.0, 0.0, 1.0), L_ELBOW: Vector3(-1.0, 0.1, -0.2), R: Vector3(0.10, 0.10, 0.28), R_BLADE: Vector3(-0.6, 0.5, 0.5),
+			FOOT_L: Vector3(-0.06, 0.0, -0.10), FOOT_R: Vector3(0.12, 0.0, 0.12)})
+	_moves[&"vanish"] = [
+		[0.0, null, SMOOTH],
+		[0.11, change(mask, {HIPS_TURN: Vector3(-0.08, 0.40, 0.0)}), SETTLE],
+		[0.20, turned(change(mask, {HIPS: Vector3(0.0, -0.22, 0.0), FOOT_R: Vector3(0.14, 0.12, 0.16)}), -1.9), EVEN],
+		[0.29, turned(change(mask, {HIPS: Vector3(0.0, -0.28, 0.0), FOOT_R: Vector3(0.14, 0.10, 0.16)}), -4.3), EVEN],
+		[0.36, turned(change(mask, {HIPS: Vector3(0.0, -0.32, 0.0), TORSO: Vector3(-0.40, 0.0, 0.0)}), -TAU), SETTLE],
+		[0.3601, change(mask, {HIPS: Vector3(0.0, -0.32, 0.0), HIPS_TURN: Vector3(-0.08, 0.0, 0.0), TORSO: Vector3(-0.40, 0.0, 0.0)}), EVEN],
+		[0.45, null, SMOOTH],
+	]
+	# Aims along the chain hand while the sickle circles over the head, see `_adjust`.
+	_moves[&"hook"] = [
+		[0.0, null, SMOOTH],
+		[0.16, change(s, {HIPS: Vector3(0.0, -0.10, 0.04), HIPS_TURN: Vector3(0.0, -0.70, 0.0), TORSO: Vector3(0.10, 0.0, 0.0), HEAD: Vector3(0.0, 0.70, 0.0), L: Vector3(-0.16, 0.40, -0.52), R: Vector3(0.30, 0.86, 0.0), R_BLADE: Vector3(0.4, 0.5, 0.8), FOOT_L: Vector3(-0.10, 0.0, -0.36)}), SETTLE],
+		[0.22, change(s, {HIPS: Vector3(0.0, -0.10, 0.04), HIPS_TURN: Vector3(0.0, -0.70, 0.0), TORSO: Vector3(0.10, 0.0, 0.0), HEAD: Vector3(0.0, 0.70, 0.0), L: Vector3(-0.16, 0.40, -0.52), R: Vector3(0.30, 0.86, 0.0), R_BLADE: Vector3(0.4, 0.5, 0.8), FOOT_L: Vector3(-0.10, 0.0, -0.36)}), EVEN],
+		[0.31, change(step, {HIPS: Vector3(0.0, -0.18, -0.18), HIPS_TURN: Vector3(-0.18, 0.30, 0.0), TORSO: Vector3(-0.34, 0.44, 0.0), HEAD: Vector3(0.40, -0.60, 0.0), R: Vector3(0.08, 0.40, -0.55), R_BLADE: Vector3(0.0, 0.2, -1.0), L: Vector3(-0.42, 0.14, 0.12)}), FAST],
+		[0.44, change(step, {HIPS: Vector3(0.0, -0.18, -0.18), HIPS_TURN: Vector3(-0.18, 0.34, 0.0), TORSO: Vector3(-0.36, 0.50, 0.0), HEAD: Vector3(0.42, -0.66, 0.0), R: Vector3(0.04, 0.34, -0.53), R_BLADE: Vector3(0.0, 0.0, -1.0), L: Vector3(-0.42, 0.10, 0.14)}), SETTLE],
+		[0.60, null, SMOOTH],
+	]
+	# Crosses his arms, tears the shadows open and stands there with everything wide.
+	_moves[&"shadow"] = [
+		[0.0, null, SMOOTH],
+		[0.15, change(s, {HIPS: Vector3(0.0, -0.30, 0.04), HIPS_TURN: Vector3(-0.20, 0.0, 0.0), TORSO: Vector3(-0.44, 0.0, 0.0), HEAD: Vector3(0.20, 0.0, 0.0), L: Vector3(0.18, 0.28, -0.30), R: Vector3(-0.18, 0.34, -0.34), R_BLADE: Vector3(-0.6, 0.7, 0.0), FOOT_L: Vector3(-0.20, 0.0, -0.20), FOOT_R: Vector3(0.20, 0.0, 0.20)}), SETTLE],
+		[0.36, change(s, {HIPS: Vector3(0.0, -0.34, 0.04), HIPS_TURN: Vector3(-0.20, 0.0, 0.0), TORSO: Vector3(-0.52, 0.0, 0.0), HEAD: Vector3(0.10, 0.0, 0.0), L: Vector3(0.20, 0.26, -0.28), R: Vector3(-0.20, 0.32, -0.32), R_BLADE: Vector3(-0.6, 0.7, 0.0), FOOT_L: Vector3(-0.20, 0.0, -0.20), FOOT_R: Vector3(0.20, 0.0, 0.20)}), SMOOTH],
+		[0.47, change(s, {HIPS: Vector3(0.0, -0.06, -0.06), HIPS_TURN: Vector3(0.06, 0.0, 0.0), TORSO: Vector3(0.24, 0.0, 0.0), HEAD: Vector3(0.10, 0.0, 0.0), L: Vector3(-0.60, 0.50, -0.10), L_EDGE: Vector3(0.0, 0.0, -1.0), R: Vector3(0.60, 0.54, -0.10), R_BLADE: Vector3(0.7, 0.7, 0.0), FOOT_L: Vector3(-0.22, 0.0, -0.24), FOOT_R: Vector3(0.22, 0.0, 0.20)}), FAST],
+		[0.62, change(s, {HIPS: Vector3(0.0, -0.10, -0.06), HIPS_TURN: Vector3(0.04, 0.0, 0.0), TORSO: Vector3(0.18, 0.0, 0.0), HEAD: Vector3(0.0, 0.0, 0.0), L: Vector3(-0.60, 0.40, -0.12), L_EDGE: Vector3(0.0, 0.0, -1.0), R: Vector3(0.60, 0.44, -0.12), R_BLADE: Vector3(0.7, 0.7, -0.2), FOOT_L: Vector3(-0.22, 0.0, -0.24), FOOT_R: Vector3(0.22, 0.0, 0.20)}), SETTLE],
+		[0.80, null, SMOOTH],
+	]
+
+
+func _adjust(pose: PackedVector3Array, _live: PackedVector3Array) -> PackedVector3Array:
+	if _gesture == &"hook":
+		var spin := smoothstep(0.08, 0.18, _gesture_time) * (1.0 - smoothstep(0.22, 0.28, _gesture_time))
+		if spin > 0.0:
+			var angle := -_idle_time * 15.0
+			pose[R] += Vector3(cos(angle), 0.0, sin(angle)) * 0.07 * spin
+			pose[R_BLADE] = pose[R_BLADE].lerp(Vector3(cos(angle), 0.25, sin(angle)), spin)
+			pose[R_EDGE] = pose[R_EDGE].lerp(Vector3(sin(angle), 0.0, -cos(angle)), spin)
+			pose[TORSO] += Vector3(sin(angle), 0.0, -cos(angle)) * 0.05 * spin
+	return pose
 
 
 ## 0 while the sickle is in the hand, more while it flies on its chain, see FoxiKit.
@@ -895,11 +893,3 @@ func tail_bends(count: int) -> Array[Basis]:
 	for i in count:
 		bends.append(_share_bend(_tail_segs[mini(i * 3 / count, 2)].rotation, ceili(count / 3.0)))
 	return bends
-
-
-func held_axis(side: int) -> Vector3:
-	return _hilt(_right_arm, _right_forearm, Basis.from_euler(_sickle_turn)) if side == 1 else Vector3.ZERO
-
-
-func hilt_offset(side: int) -> Vector3:
-	return Vector3(0.0, -0.01, -0.03) if side == 1 else Vector3.ZERO
