@@ -34,6 +34,10 @@ var _held_along := Vector3.ZERO
 var _held_radius := -1.0
 var _loose := 1.0
 var _spread := 0.0
+## One smooth skin over all joints, instead of the round parts while the realistic look is on.
+var _skin: Skeleton3D
+var _shape: HandShape
+var _parts: Array[MeshInstance3D] = []
 var _spread_goal := 0.0
 
 
@@ -43,11 +47,13 @@ func build(hand_side: float, add: Callable, palm_material: Material, finger_mate
 	side = hand_side
 	name = "LeftHand" if side < 0.0 else "RightHand"
 	add_child(palm)
-	add.call(palm, ToonMesh.beveled_box(Vector3(0.090, 0.040, 0.088), 0.030), palm_material, "Palm")
+	var part := func(parent: Node3D, mesh: Mesh, material: Material, part_name: String, at := Vector3.ZERO) -> void:
+		_parts.append(add.call(parent, mesh, material, part_name, at))
+	part.call(palm, ToonMesh.beveled_box(Vector3(0.090, 0.040, 0.088), 0.030), palm_material, "Palm")
 	# Ball of the thumb and heel of the hand.
-	add.call(palm, _ball(0.021), palm_material, "ThumbBall", Vector3(-side * 0.029, -0.010, 0.012))
-	add.call(palm, _ball(0.018), palm_material, "Heel", Vector3(side * 0.024, -0.009, 0.020))
-	add.call(palm, _ball(0.027), palm_material, "Wrist", Vector3(0.0, 0.0, 0.044))
+	part.call(palm, _ball(0.021), palm_material, "ThumbBall", Vector3(-side * 0.029, -0.010, 0.012))
+	part.call(palm, _ball(0.018), palm_material, "Heel", Vector3(side * 0.024, -0.009, 0.020))
+	part.call(palm, _ball(0.027), palm_material, "Wrist", Vector3(0.0, 0.0, 0.044))
 	for i in 4:
 		var joints: Array[Node3D] = []
 		var parent: Node3D = self
@@ -63,7 +69,7 @@ func build(hand_side: float, add: Callable, palm_material: Material, finger_mate
 			if bone == 2 and claws:
 				break
 			var radius := 0.0122 - 0.0012 * bone - (0.0012 if i == 3 else 0.0)
-			add.call(joint, _bone(length, radius), tip_material if bone == 2 else finger_material, "Bone")
+			part.call(joint, _bone(length, radius), tip_material if bone == 2 else finger_material, "Bone")
 		tips.append(joints[2])
 		_joints.append(joints)
 	var base := self as Node3D
@@ -74,9 +80,34 @@ func build(hand_side: float, add: Callable, palm_material: Material, finger_mate
 		base.add_child(joint)
 		_thumb.append(joint)
 		var length := 0.040 if bone == 0 else 0.032
-		add.call(joint, _bone(length, 0.0138 - 0.0014 * bone), finger_material if bone == 0 else tip_material, "ThumbBone")
+		part.call(joint, _bone(length, 0.0138 - 0.0014 * bone), finger_material if bone == 0 else tip_material, "ThumbBone")
 		at_thumb = Vector3(0.0, 0.0, -length)
 		base = joint
+	_build_skin(add, [palm_material, finger_material, tip_material], claws)
+	_bend()
+
+
+func _build_skin(add: Callable, materials: Array[Material], claws: bool) -> void:
+	_shape = load("res://art/weapons/hands/%s_%s.res" % ["claws" if claws else "plain", "left" if side < 0.0 else "right"])
+	_skin = Skeleton3D.new()
+	_skin.name = "Skin"
+	add_child(_skin)
+	var binds := Skin.new()
+	for i in _shape.rests.size():
+		_skin.add_bone("bone_%d" % i)
+		binds.add_bind(i, _shape.rests[i].affine_inverse())
+	for i in _shape.meshes.size():
+		var mesh: MeshInstance3D = add.call(_skin, _shape.meshes[i], materials[i], "Skin%d" % i)
+		mesh.skin = binds
+		mesh.skeleton = NodePath("..")
+	Graphics.changed.connect(_choose_look)
+	_choose_look()
+
+
+func _choose_look() -> void:
+	_skin.visible = Graphics.high
+	for mesh in _parts:
+		mesh.visible = not Graphics.high
 	_bend()
 
 
@@ -150,6 +181,14 @@ func _bend() -> void:
 		_joints[i][1].basis = Basis(Vector3.RIGHT, -bend.y)
 		_joints[i][2].basis = Basis(Vector3.RIGHT, -bend.z)
 	_bend_thumb(minf(clampf(_curl[0], 0.0, 1.0), _thumb_limit + _loose if _loose < 1.0 else 1.0))
+	if _skin != null and _skin.visible:
+		for i in 4:
+			var pose := Transform3D.IDENTITY
+			for bone in 3:
+				pose *= (_joints[i][bone] as Node3D).transform
+				_skin.set_bone_pose(1 + i * 3 + bone, pose)
+		_skin.set_bone_pose(13, _thumb[0].transform)
+		_skin.set_bone_pose(14, _thumb[0].transform * _thumb[1].transform)
 
 
 func _bend_thumb(grip: float) -> void:

@@ -346,6 +346,7 @@ func _show_map_name() -> void:
 	var info: Dictionary = MapList.MAPS[_match.arena.map_index]
 	var label: Label = $Hints/MapName
 	label.text = info.name
+	UiStyle.style_headline(label, 60, UiStyle.TEXT_WHITE, 8)
 	label.modulate = Color(info.color).lightened(0.25)
 	var tween := label.create_tween()
 	tween.tween_interval(2.0)

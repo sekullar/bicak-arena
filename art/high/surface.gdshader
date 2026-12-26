@@ -39,6 +39,8 @@ uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 varying vec3 v_pos;
 varying vec3 v_normal;
 varying vec3 v_local_pos;
+// Where the surface lies on its material; skin that bends takes the material along.
+varying vec3 v_cloth_pos;
 
 // Light that runs over the body while it uses its power.
 uniform vec4 aura_color : source_color = vec4(1.0);
@@ -48,6 +50,7 @@ void vertex() {
 	v_pos = VERTEX;
 	v_normal = NORMAL;
 	v_local_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
+	v_cloth_pos = CUSTOM0.w > 1.5 ? CUSTOM0.xyz : VERTEX;
 }
 
 // Distance to the nearest joint and a random value for the slab.
@@ -67,7 +70,7 @@ void fragment() {
 	vec3 normal = normalize(v_normal);
 	vec3 weight = pow(abs(normal), vec3(6.0));
 	weight /= weight.x + weight.y + weight.z;
-	vec3 at = v_pos * (own && metal < 0.5 ? weave_scale : surface_scale);
+	vec3 at = v_cloth_pos * (own && metal < 0.5 ? weave_scale : surface_scale);
 	vec4 on_x = texture(surface_details, vec3(at.zy, layer));
 	vec4 on_y = texture(surface_details, vec3(at.xz, layer));
 	vec4 on_z = texture(surface_details, vec3(at.xy, layer));
