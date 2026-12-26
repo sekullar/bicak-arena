@@ -17,8 +17,8 @@ OUT = BUILD / "release"
 ENGINE = os.environ.get("GODOT") or str(next(Path(os.environ["LOCALAPPDATA"], "Microsoft/WinGet/Packages").glob("GodotEngine*/Godot_v*_console.exe")))
 
 PLAY = """3. Birlikte oynamak için herkes aynı Wi-Fi'da olsun.
-   Bir kişi "Oyun Kur"a basar. Diğerleri menüdeki
-   "AYNI AĞDAKİ OYUNLAR" listesinden katılır.
+   Bir kişi menüden "Oyun kur"a girip oyunu başlatır.
+   Diğerleri "Oyuna katıl" sayfasındaki listeden katılır.
    Windows ve Mac birlikte oynayabilir.
    Herkes gelene kadar ısınma sürer; oyunu kuran ENTER'a basınca maç başlar.
    Liste boş kalırsa oyunu kuranın ekranındaki adresi yazıp "Katıl"a bas.
@@ -33,7 +33,7 @@ X ulti, F silahı incele, B karakter değiştir, Tab skor, H yeteneklerin, Esc m
 Antrenmanda ve F1 geliştirici modunda: F2 serbest kamera; antrenmanda ayrıca
 F3 botları dondurur, F4 botları siler ya da geri getirir.
 Karakter laflarının sesi Esc menüsünden kısılır ya da kapatılır.
-Oyun takılırsa menüdeki GRAFİK düğmesinden kaliteyi ya da çözünürlüğü düşür.
+Oyun takılırsa menüdeki "Görüntü"den kaliteyi ya da çözünürlüğü düşür.
 F10, FPS'i ve oyunu neyin yavaşlattığını gösterir. MacBook'ta oyun 30 FPS'te
 kalıyorsa Düşük Güç Modu'nu kapat ya da aynı yerden VSync'i kapat.
 Sarsıntı Esc menüsünden kısılır.

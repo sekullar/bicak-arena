@@ -3,3 +3,4 @@ build/
 *.tmp
 override.cfg
 __pycache__/
+oldVersiyon/
