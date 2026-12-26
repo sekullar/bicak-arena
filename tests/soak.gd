@@ -17,6 +17,8 @@ func _ready() -> void:
 	var rounds := [0]
 	game.match_restarted.connect(func() -> void: rounds[0] += 1)
 	var falls := [0]
+	var deaths := [0]
+	game.fighter_died.connect(func(_victim: Fighter, _attacker: Fighter) -> void: deaths[0] += 1)
 	game.fighter_died.connect(func(victim: Fighter, _attacker: Fighter) -> void: falls[0] += int(victim.death_cause == Match.FELL))
 	var dead_since: Dictionary[int, float] = {}
 	var nodes := 0
@@ -38,6 +40,6 @@ func _ready() -> void:
 					and game.clock() - fighter.change_at > 12.0:
 				print("FAIL does not change: ", fighter.stats.display_name, " ", fighter.statuses.keys(), " idle ", main.get_node("Abilities").is_idle(fighter), " strike ", fighter.strike_at - game.clock())
 				failures += 1
-	print("SOAK map %s mode %s: %d rounds, falls %d, nodes %d -> %d, %s" % [arguments[0], arguments[1], rounds[0], falls[0], nodes, get_tree().get_node_count(),
+	print("SOAK map %s mode %s: %d rounds, deaths %d, falls %d, nodes %d -> %d, %s" % [arguments[0], arguments[1], rounds[0], deaths[0], falls[0], nodes, get_tree().get_node_count(),
 			", ".join(game.ranking().map(func(f: Fighter) -> String: return "%s %d/%d" % [f.stats.display_name, f.kills, f.deaths]))])
 	get_tree().quit(failures)
