@@ -100,6 +100,9 @@ func finish(me: Fighter, _action: int) -> void:
 
 
 func validate(fighter: Fighter, action: int, _at: Vector3, _yaw: float, _pitch: float) -> bool:
+	# Nothing to land from; a body moved on this peer has already ended the flight in `begin`.
+	if action == Abilities.Action.LAND and not fighter.has_status(&"crow") and not match_.simulates(fighter):
+		return false
 	return action != Abilities.Action.SOUL_STEP or (fighter.has_status(&"soul") and _souls.has(fighter.id))
 
 
@@ -268,7 +271,7 @@ func _release_crow(fighter: Fighter, at: Vector3, yaw: float, pitch: float) -> v
 	# One crow per ultimate, however often a client asks.
 	if match_.clock() < fighter.get_meta("next_crow", 0.0):
 		return
-	fighter.set_meta("next_crow", match_.clock() + SOUL_WINDUP)
+	fighter.set_meta("next_crow", match_.clock() + SOUL_WINDUP + 0.3)
 	var eye := at + Vector3.UP * Match.EYE_HEIGHT
 	var direction := Melee.aim_direction(yaw, pitch)
 	_crow_flies.rpc(fighter.id, eye, direction, _crow_target(fighter, eye, direction))

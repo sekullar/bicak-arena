@@ -27,7 +27,7 @@ enum Contact { NONE, FIGHTER, WALL }
 ## RACE: every kill turns you into the next character; who has won with all of them wins.
 enum Mode { FREE, RACE }
 
-const PROTOCOL := 25
+const PROTOCOL := 26
 const MAX_PLAYERS := 12
 const MAX_NAME_LENGTH := 16
 ## A silent line is given up between these times; short Wi-Fi gaps must not end the game.
@@ -87,6 +87,7 @@ var winner_name := ""
 var decoy_contact: Callable
 var decoys: Array[Decoy] = []
 var combos: Combos
+var referee := Referee.new()
 
 var _clock := 0.0
 var _view_time := 0.0
@@ -102,6 +103,10 @@ var _lost_scores: Dictionary[int, Vector2i] = {}
 func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.peer_connected.connect(_be_patient)
+	# Same name on every peer, it sends messages.
+	referee.name = "Referee"
+	referee.match_ = self
+	add_child(referee)
 
 
 #region Session
@@ -250,6 +255,9 @@ func _register(protocol: int, player_name: String, character: int, token: int) -
 	if protocol != PROTOCOL:
 		_reject.rpc_id(id, "Oyun sürümleri farklı. İkiniz de aynı sürümü kullanın.")
 		return
+	if referee.is_banned(id):
+		referee.turn_away(id, "Oyunu kuran seni yasakladı.")
+		return
 	# The same friend is back before the old line was given up.
 	for other: Fighter in fighters.values():
 		if other.get_meta("token", 0) == token:
@@ -268,11 +276,17 @@ func _register(protocol: int, player_name: String, character: int, token: int) -
 				other.alive, other.kills, other.deaths, other.life, other.global_position)
 	_admit(id, player_name, character, _lost_scores.get(token, Vector2i.ZERO)).set_meta("token", token)
 	_lost_scores.erase(token)
+	referee.welcome(fighters[id])
 
 
 @rpc("authority", "reliable")
 func _load_map(map: int) -> void:
 	arena.load_map(map)
+
+
+## Host: sends a player back to the menu with a reason.
+func reject(id: int, reason: String) -> void:
+	_reject.rpc_id(id, reason)
 
 
 @rpc("authority", "reliable")
@@ -308,6 +322,11 @@ func _sync_fighter(id: int, player_name: String, character: int, health: int, al
 		active = true
 		registered.emit()
 	roster_changed.emit()
+
+
+## Host only.
+func remove_fighter(id: int) -> void:
+	_remove_fighter.rpc(id)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -368,7 +387,7 @@ func _submit_state(life: int, at: Vector3, speed: Vector3, yaw: float, pitch: fl
 		return
 	if not (at.is_finite() and speed.is_finite() and is_finite(yaw) and is_finite(pitch)):
 		return
-	if at.length() > Arena.HALF_SIZE * 3.0:
+	if at.length() > Arena.HALF_SIZE * 3.0 or not referee.allows_place(fighter, at):
 		return
 	fighter.global_position = at
 	fighter.velocity = speed.limit_length(200.0)
@@ -465,6 +484,11 @@ func _strike(at: Vector3, yaw: float, pitch: float, view_time: float) -> void:
 
 
 func _begin_attack(fighter: Fighter, heavy: bool) -> void:
+	if fighter.donkey:
+		referee.bray(fighter)
+		return
+	if referee.is_held(fighter):
+		return
 	# Packets bunch up, so allow a swing to arrive slightly early.
 	if over or not fighter.alive or fighter.is_disabled() or _clock < fighter.attack_ready_at - 0.1:
 		return
@@ -766,6 +790,16 @@ func _transformed(id: int, character: int, health: int) -> void:
 	fighter.character = character
 	fighter.stats = CHARACTERS[character]
 	fighter.health = health
+	change_body(fighter)
+
+
+## Where this peer sees the fighter.
+func seen_position(fighter: Fighter) -> Vector3:
+	return fighter.visual.global_position if fighter.visual != null else fighter.global_position
+
+
+## Every peer: goes on in another shape, in the same place. Whatever was under way ends.
+func change_body(fighter: Fighter) -> void:
 	fighter.clear_effects()
 	fighter.weapon_timer.reset()
 	fighter.attack_ready_at = 0.0
@@ -774,9 +808,11 @@ func _transformed(id: int, character: int, health: int) -> void:
 	fighter.ability_ready_at = [0.0, 0.0, 0.0]
 	# The body of others only stands where it was last shown.
 	var place := fighter.visual.global_transform if fighter.visual != null else fighter.global_transform
-	fighter.setup_visual(id != multiplayer.get_unique_id())
+	fighter.setup_visual(fighter.id != multiplayer.get_unique_id())
 	if fighter.visual != null:
 		fighter.visual.global_transform = place
+		if not fighter.alive:
+			fighter.visual.hide()
 	fighter_transformed.emit(fighter)
 
 

@@ -7,10 +7,13 @@ signal resumed
 signal left
 
 const OPEN_SECONDS := 0.2
-const PAGES: Array[String] = ["Ses", "Görüntü", "Kontroller"]
+const PAGES: Array[String] = ["Ses", "Görüntü", "Kontroller", "Yönetim"]
+## Only for the host during a match.
+const ADMIN := 3
 
 ## Sliders by name: Shake, Voice, Announcer, Music, Sensitivity.
 var sliders: Dictionary[String, HSlider] = {}
+var admin := AdminPage.new()
 var sensitivity_number := SpinBox.new()
 var _values: Dictionary[String, Label] = {}
 var _blur := ColorRect.new()
@@ -66,7 +69,7 @@ func _ready() -> void:
 	_holder.offset_right = -70.0
 	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_holder)
-	for page: Control in [_build_sound(), _build_picture(), _build_controls()]:
+	for page: Control in [_build_sound(), _build_picture(), _build_controls(), admin]:
 		page.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		page.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		page.offset_transform_enabled = true
@@ -197,6 +200,10 @@ func open(in_match := true) -> void:
 		return
 	_resume.text = "Devam" if in_match else "‹  Geri"
 	_leave.visible = in_match
+	var hosting := in_match and multiplayer.is_server()
+	_page_buttons[ADMIN].visible = hosting
+	if _pages[ADMIN].visible and not hosting:
+		show_page(0)
 	show()
 	for row in find_children("*", "DisplayOptions", true, false):
 		row.refresh()

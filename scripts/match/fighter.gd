@@ -4,6 +4,7 @@ extends PlayerMotor
 ## `visual`, which is played back from recent snapshots.
 
 const HISTORY_SECONDS := 1.0
+const DONKEY_MODEL := "res://art/characters/donkey_model.tscn"
 
 var id := 0
 var player_name := ""
@@ -18,6 +19,9 @@ var deaths := 0
 var life := 0
 var look_yaw := 0.0
 var look_pitch := 0.0
+
+## Punished: neither weapon nor abilities, see Referee.
+var donkey := false
 
 ## Set for bots on the host.
 var brain: BotBrain
@@ -143,10 +147,10 @@ func setup_visual(show_model: bool) -> void:
 	visual.top_level = true
 	visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(visual)
-	model = (load(stats.model_path) as PackedScene).instantiate()
+	model = (load(DONKEY_MODEL if donkey else stats.model_path) as PackedScene).instantiate()
 	model.thrifty = true
 	visual.add_child(model)
-	tag = make_tag(player_name)
+	tag = make_tag(("Eşek " if donkey else "") + player_name)
 	visual.add_child(tag)
 	visual.global_position = global_position
 

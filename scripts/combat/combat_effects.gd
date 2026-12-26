@@ -39,6 +39,7 @@ const SOUNDS := {
 	&"kill": [
 		preload("res://audio/kill_1.wav"),
 	],
+	&"bray": [preload("res://audio/bray_1.wav")],
 	&"wind_small": [preload("res://audio/wind_small_1.wav")],
 	&"wind_big": [preload("res://audio/wind_big_1.wav")],
 	&"wind_burst": [preload("res://audio/wind_burst_1.wav")],

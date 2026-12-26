@@ -3,6 +3,7 @@ extends Node
 ## Turns keyboard and mouse into commands for the local fighter and drives the
 ## first-person camera and weapon.
 
+const DONKEY_VIEW := "res://art/weapons/donkey_viewmodel.tscn"
 const SETTINGS_PATH := "user://kontrol.cfg"
 ## Radians per pixel of mouse movement at sensitivity 1.
 const TURN_PER_PIXEL := 0.0022
@@ -45,6 +46,8 @@ var _jump_queued := false
 var _dip := 0.0
 var _roll := 0.0
 var _shake := 0.0
+## A donkey cannot bray all the time.
+var _bray_left := 0.0
 var _shake_time := 0.0
 ## Springy camera offset (pitch, yaw, roll) and its speed.
 var _kick := Vector3.ZERO
@@ -62,7 +65,7 @@ func _ready() -> void:
 	match_.fighter_respawned.connect(_on_respawned)
 	match_.fighter_died.connect(_on_died)
 	match_.fighter_transformed.connect(func(fighter: Fighter) -> void:
-		if fighter == _fighter:
+		if fighter == _fighter and fighter.alive:
 			turn_scale = 1.0
 			_take_weapon())
 	load_settings()
@@ -157,6 +160,13 @@ func _run_weapon(delta: float) -> void:
 		quick = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		heavy = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	var timer := _fighter.weapon_timer
+	if _fighter.donkey:
+		_bray_left = maxf(_bray_left - delta, 0.0)
+		if (quick or heavy) and _bray_left <= 0.0:
+			_bray_left = Referee.BRAY_PAUSE + 0.1
+			match_.start_attack(false)
+			_viewmodel.play_attack(false)
+		return
 	if heavy and heavy_override.is_valid() and heavy_override.call(_fighter):
 		timer.advance(delta)
 		return
@@ -378,7 +388,7 @@ func _enter_arena() -> void:
 
 func _take_weapon() -> void:
 	_drop_viewmodel()
-	_viewmodel = (load(_fighter.stats.viewmodel_path) as PackedScene).instantiate()
+	_viewmodel = (load(DONKEY_VIEW if _fighter.donkey else _fighter.stats.viewmodel_path) as PackedScene).instantiate()
 	_viewmodel.scale = Vector3.ONE * VIEWMODEL_SCALE
 	camera.add_child(_viewmodel)
 	_viewmodel.play_equip()

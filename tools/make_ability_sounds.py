@@ -205,3 +205,27 @@ save("shade_throw", mix((1, fade(noise(0.45, 120, 1500), 0.02, 0.4, 2.0)), (0.7,
 save("shade_step", mix((1, load("shadow_walk_1", 2.2)), (0.8, load("wind_burst_1", 1.9)), (0.5, fade(noise(0.4, 40, 260), 0.01, 0.35))), 0.7)
 save("sharpen", mix((0.8, fade(noise(0.5, 3500, 12000), 0.25, 0.1)), (0.8, delayed(0.30, clang(2100, 0.7)))), 0.6)
 save("umbra", mix((1, fade(noise(1.0, 40, 420), 0.35, 0.5)), (0.5, fade(growl(1.0, 45, 70), 0.3, 0.5)), (0.6, delayed(0.35, load("wind_burst_1", 1.1)))), 0.75)
+
+
+def bray():
+    """A donkey: three times a squeezed hee while breathing in and a hoarse haw while breathing out."""
+    parts = []
+    at = 0.0
+    for turn in range(3):
+        for low, high, seconds, rough, level in ((430, 640, 0.17, 38, 0.75), (250, 190, 0.27, 29, 1.0)):
+            n = int(RATE * seconds)
+            t = np.arange(n) / RATE
+            drift = np.interp(t, np.linspace(0, seconds, 12), rng.uniform(0.96, 1.04, 12))
+            pitch = np.linspace(low, high, n) * drift * (1 + 0.035 * np.sin(2 * np.pi * rough * t))
+            phase = np.cumsum(pitch) / RATE
+            # The throat lets some overtones through better than others.
+            voice = sum(np.sin(2 * np.pi * k * phase + k) * sum(np.exp(-((k * (low + high) / 2 - f) / w) ** 2) * a
+                        for f, w, a in ((700, 350, 1.0), (1400, 450, 0.8), (2700, 700, 0.35))) for k in range(1, 18))
+            voice = np.tanh(voice / np.abs(voice).max() * 2.5) * (0.75 + 0.25 * np.sin(2 * np.pi * rough * t))
+            voice = voice + (0.45 if low > 300 else 0.2) * noise(seconds, 900, 5000)
+            parts.append((level * (1 - 0.12 * turn), delayed(at, fade(voice, 0.02, 0.07))))
+            at += seconds + 0.012
+    return mix(*parts)
+
+
+save("bray", bray(), 0.85)

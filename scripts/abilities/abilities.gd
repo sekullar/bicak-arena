@@ -233,6 +233,7 @@ func _ready() -> void:
 	match_.match_restarted.connect(_clear)
 	match_.roster_changed.connect(_send_rules)
 	match_.fighter_transformed.connect(_forget)
+	match_.referee.lenient = func() -> bool: return dev_mode
 
 
 func _clear() -> void:
@@ -252,6 +253,7 @@ func _clear() -> void:
 	for fighter: Fighter in match_.fighters.values():
 		fighter.clear_effects()
 		fighter.cooldowns = [0.0, 0.0, 0.0]
+		fighter.ability_ready_at = [0.0, 0.0, 0.0]
 
 
 ## What a fighter began as another character ends with the change.
@@ -306,7 +308,7 @@ func queue(me: Fighter, action: int, left: float, hold: bool, longest: float) ->
 ## Starts the ability in `slot` for a fighter simulated on this peer. With `hold`
 ## a chargeable ability waits for `release`.
 func use(me: Fighter, slot: int, hold := false) -> bool:
-	if match_.over or not me.alive or me.is_disabled() or me.is_forced():
+	if match_.over or not me.alive or me.donkey or me.is_disabled() or me.is_forced():
 		return false
 	var kit := _kit_of(me)
 	var free := dev_mode and me.brain == null
@@ -550,7 +552,7 @@ func _request(action: int, at: Vector3, yaw: float, pitch: float, target: Vector
 
 
 func _accept(fighter: Fighter, action: int, at: Vector3, yaw: float, pitch: float, target: Vector3) -> void:
-	if match_.over or not fighter.alive or fighter.is_disabled():
+	if match_.over or not fighter.alive or fighter.donkey or fighter.is_disabled() or match_.referee.is_held(fighter):
 		return
 	var free := dev_mode and fighter.brain == null
 	var kit := _kit_of(fighter)
@@ -559,12 +561,19 @@ func _accept(fighter: Fighter, action: int, at: Vector3, yaw: float, pitch: floa
 	if action in FOLLOW_UPS:
 		if fighter.character != FOLLOW_UPS[action] or (action == Action.CHARGE and not fighter.has_status(&"reveal")):
 			return
+		if action == Action.CHARGE and not match_.simulates(fighter):
+			# One charge for each reveal.
+			if not fighter.charge_ready:
+				match_.referee.report(fighter)
+				return
+			fighter.charge_ready = false
 	else:
 		var slot: int = LOADOUT[fighter.character].find(action)
 		if slot < 0:
 			return
 		if slot == ULTIMATE:
 			if not free and fighter.ultimate_charge < ULTIMATE_COST[fighter.character] * CHARGE_PER_POINT:
+				match_.referee.report(fighter)
 				return
 			fighter.ultimate_charge = 0
 			ultimate_used.emit(fighter)
@@ -573,11 +582,15 @@ func _accept(fighter: Fighter, action: int, at: Vector3, yaw: float, pitch: floa
 		else:
 			# A little slack for packets that arrive bunched up.
 			if not free and match_.clock() < fighter.ability_ready_at[slot] - 0.2:
+				if match_.clock() < fighter.ability_ready_at[slot] - 1.0:
+					match_.referee.report(fighter)
 				return
 			fighter.ability_ready_at[slot] = match_.clock() + combos.cooldown(fighter.character, slot)
 	fighter.protected_until = 0.0
 
-	if action == Action.RAGE:
+	if action == Action.REVEAL:
+		fighter.charge_ready = true
+	elif action == Action.RAGE:
 		combos.rage_started(fighter)
 	if kit != null:
 		kit.accept(fighter, action, at, yaw, pitch)
@@ -814,8 +827,15 @@ func _request_dash(direction: Vector3, power: float) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	var fighter: Fighter = match_.fighters.get(1 if id == 0 else id)
 	if fighter != null and fighter.alive and fighter.character == 0:
-		_dashed.rpc(fighter.id, direction, clampf(power, 0.0, 1.0))
-		combos.dashed(fighter)
+		_dash(fighter, direction, clampf(power, 0.0, 1.0))
+
+
+## Host: the second half of a dash that was accepted, once.
+func _dash(fighter: Fighter, direction: Vector3, power: float) -> void:
+	if not match_.simulates(fighter) and not fighter.has_status(&"crouch"):
+		return
+	_dashed.rpc(fighter.id, direction, power)
+	combos.dashed(fighter)
 
 
 @rpc("authority", "call_local", "reliable")

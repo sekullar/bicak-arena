@@ -289,7 +289,9 @@ func _request_hook(at: Vector3, yaw: float, pitch: float) -> void:
 		return
 	if at.distance_to(fighter.global_position) > Match.MAX_CLAIM_DISTANCE:
 		at = fighter.global_position
-	_throw_hook(fighter, at, yaw, pitch)
+	# One throw for each hook that was accepted.
+	if match_.simulates(fighter) or fighter.has_status(&"aim"):
+		_throw_hook(fighter, at, yaw, pitch)
 
 
 func _throw_hook(fighter: Fighter, at: Vector3, yaw: float, pitch: float) -> void:

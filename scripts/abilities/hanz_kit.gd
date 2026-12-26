@@ -89,6 +89,8 @@ func can_use(me: Fighter, action: int) -> bool:
 
 
 func validate(fighter: Fighter, action: int, at: Vector3, yaw: float, pitch: float, slack := 4.0) -> bool:
+	if action == Abilities.Action.LOWER and not fighter.has_status(&"guard") and not match_.simulates(fighter):
+		return false
 	return action != Abilities.Action.DRAGON or _prey(fighter, at, yaw, pitch, slack) != null
 
 

@@ -53,7 +53,7 @@ func watch(game: Match, abilities: Abilities) -> void:
 	_match = game
 	game.fighter_died.connect(func(victim: Fighter, _attacker: Fighter) -> void: note("%s öldü" % victim.stats.display_name))
 	game.fighter_respawned.connect(func(fighter: Fighter) -> void: note("%s doğdu" % fighter.stats.display_name))
-	game.fighter_transformed.connect(func(fighter: Fighter) -> void: note("%s karakterine geçildi" % fighter.stats.display_name))
+	game.fighter_transformed.connect(func(fighter: Fighter) -> void: note("%s karakterine geçildi" % ("Eşek" if fighter.donkey else fighter.stats.display_name)))
 	game.match_restarted.connect(func() -> void: note("yeni maç başladı"))
 	abilities.performed.connect(func(fighter: Fighter, action: int) -> void:
 		var slot: int = Abilities.LOADOUT[fighter.character].find(action)

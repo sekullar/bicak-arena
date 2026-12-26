@@ -19,6 +19,7 @@ const KEYS := {
 	"free_camera": KEY_F2,
 	"freeze_bots": KEY_F3,
 	"remove_bots": KEY_F4,
+	"admin_page": KEY_F5,
 	"start_match": KEY_ENTER,
 	"swap_character": KEY_B,
 	"release_mouse": KEY_ESCAPE,

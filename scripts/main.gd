@@ -22,6 +22,7 @@ var _lobby := LobbyBanner.new()
 var _help := HelpPanel.new()
 var _updater := Updater.new()
 var _tools := DevTools.new()
+var _notice := Notice.new()
 var _own_address := ""
 var _address := ""
 var _retry_left := 0.0
@@ -84,6 +85,8 @@ func _ready() -> void:
 	_lan.describe = _describe_game
 	add_child(_lan)
 	_hud.add_child(_lobby)
+	_hud.add_child(_notice)
+	_pause.admin.match_ = _match
 	_updater.may_restart = func() -> bool: return _menu.visible and _connecting_left <= 0.0 and _retry_left <= 0.0
 	add_child(_updater)
 	_hud.add_child(_help)
@@ -105,6 +108,9 @@ func _ready() -> void:
 			_show_own_status(fighter))
 	_match.fighter_died.connect(_on_fighter_died)
 	_match.fighter_respawned.connect(_on_fighter_respawned)
+	_match.referee.caught.connect(func(fighter: Fighter) -> void:
+		_notice.say("%s hile deniyor, %s  •  Yönetim: F5" % [fighter.player_name, "eşek oldu" if fighter.donkey else "engellendi"], 6.0))
+	_match.referee.cursed.connect(_on_cursed)
 	_match.fighter_transformed.connect(func(fighter: Fighter) -> void:
 		if fighter == _match.local_fighter():
 			_show_own_status(fighter))
@@ -182,6 +188,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("release_mouse"):
 		_set_paused(not _pause.visible)
+	elif event.is_action_pressed("admin_page") and multiplayer.is_server() and not event.is_echo():
+		var closing: bool = _pause.visible and _pause.admin.visible
+		_pause.show_page(PauseMenu.ADMIN)
+		_set_paused(not closing)
 	elif event.is_action_pressed("start_match"):
 		_match.begin()
 	elif event.is_action_pressed("scoreboard"):
@@ -339,6 +349,7 @@ func _leave(message: String, is_error: bool) -> void:
 	Engine.time_scale = 1.0
 	_local.detach()
 	_lobby.clear()
+	_notice.clear()
 	_match.stop()
 	_hud.podium.close()
 	_help.hide()
@@ -462,6 +473,13 @@ func _on_fighter_died(victim: Fighter, attacker: Fighter) -> void:
 		else:
 			_hud.show_killer("%s (%s)" % [attacker.player_name, attacker.stats.display_name], "%s  •  %d canı kaldı" % [
 					"Boşluğa attı" if victim.death_cause == Match.FELL else victim.death_cause, attacker.health])
+
+
+func _on_cursed(fighter: Fighter) -> void:
+	if fighter == _match.local_fighter():
+		_notice.say("EŞEK OLDUN  •  Sol tık: anır" if fighter.donkey else "Yine insansın, uslu dur", 8.0 if fighter.donkey else 3.0)
+	elif fighter.donkey:
+		_notice.say("%s eşek oldu" % fighter.player_name, 4.0)
 
 
 func _on_fighter_respawned(fighter: Fighter) -> void:
