@@ -91,7 +91,7 @@ func _ensure_built() -> void:
 		_original_materials.append(mesh_node.material_override)
 		# Buckles and buttons lie in the shadow of the body anyway; each one would be drawn again for it.
 		if mesh_node.mesh != null and mesh_node.mesh.get_aabb().get_longest_axis_size() * mesh_node.scale.x < SHADOW_SIZE:
-			mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mesh_node.set_meta(&"small", true)
 
 	_build_confetti()
 	_apply_highlight_state()
@@ -182,7 +182,10 @@ func _pause_between() -> float:
 			or camera.is_position_in_frustum(at - camera.global_basis.x * 1.5)):
 		# Its shadow may still be seen.
 		return 0.03 if far < 12.0 else 0.10
-	return 0.0 if far < 18.0 else (0.022 if far < 35.0 else 0.033)
+	if far < 9.0:
+		return 0.0
+	# Only fast screens skip anything below 18 metres.
+	return 0.009 if far < 18.0 else (0.022 if far < 35.0 else 0.033)
 
 
 func _follow_quality() -> void:
@@ -651,7 +654,7 @@ func _apply_highlight_state() -> void:
 		_cloak_material = ShaderMaterial.new()
 		_cloak_material.shader = preload("res://art/toon/cloak.gdshader")
 	for i in _meshes.size():
-		_meshes[i].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _cloaked \
+		_meshes[i].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _cloaked or _meshes[i].has_meta(&"small") \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if _highlighted:
 			_meshes[i].material_override = _highlight_material

@@ -192,14 +192,18 @@ func _test_bots_play() -> void:
 			fighter.brain = BotBrain.new()
 		_abilities._bot_wait[fighter.id] = randf_range(0.5, 2.0)
 	var seen := {}
-	for i in 120:
+	var wanted: Array[StringName] = [&"phase", &"crow", &"flurry", &"soul_crow"]
+	# Bots choose by chance, so they get time, but only as much as they need.
+	for i in 360:
+		if seen.has_all(wanted):
+			break
 		await _wait(0.5)
 		for fighter: Fighter in _match.fighters.values():
 			fighter.ultimate_charge = maxi(fighter.ultimate_charge, 200)
 			for status: StringName in fighter.statuses:
 				seen[status] = true
 	print("statuses seen in the bot fight: ", seen.keys())
-	_check(seen.has(&"phase") and seen.has(&"crow") and seen.has(&"flurry") and seen.has(&"soul_crow"), "bots play Morvi")
+	_check(seen.has_all(wanted), "bots play Morvi")
 
 
 ## Shadow walks and flights in every direction from every spawn point.

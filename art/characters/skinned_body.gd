@@ -32,7 +32,9 @@ var _hand_frame: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var _tail := PackedVector3Array()
 var _apron := Vector3.ZERO
 var _moved: Array[Array] = []
+## Parts of the old body and the joints they belong to. Out of the scene, so that no joint has to move them along.
 var _hidden: Array[MeshInstance3D] = []
+var _homes: Array[Node] = []
 
 var _columns := 0
 var _rows := 0
@@ -40,6 +42,10 @@ var _rows := 0
 var _rest := PackedVector3Array()
 ## Per column: where cloth escapes from the body, relative to the chest.
 var _escape := PackedVector3Array()
+## Lengths of the cloth: to the place above, to the column beside, and to the second place above.
+var _long := PackedFloat32Array()
+var _wide := PackedFloat32Array()
+var _two := PackedFloat32Array()
 ## The joint that carries the cloth.
 var _held_by := "torso"
 var _points := PackedVector3Array()
@@ -81,7 +87,9 @@ func wear(on: CharacterModel, key: String, keep: Array[Node3D], look: Dictionary
 			kept = kept or node != null and (node == part or node.is_ancestor_of(part))
 		if not kept:
 			_hidden.append(part)
+			_homes.append(part.get_parent())
 			part.visible = false
+			part.get_parent().remove_child(part)
 	model._hips.get_parent().add_child(self)
 	_find_joints()
 	var binds := _bind(at)
@@ -117,13 +125,21 @@ func wear(on: CharacterModel, key: String, keep: Array[Node3D], look: Dictionary
 
 ## Shows the old body again.
 func take_off() -> void:
-	for part in _hidden:
-		if is_instance_valid(part):
-			part.visible = true
+	for i in _hidden.size():
+		_homes[i].add_child(_hidden[i])
+		_hidden[i].visible = true
+	_hidden.clear()
 	for entry in _moved:
 		(entry[0] as Node3D).position = entry[1]
 	get_parent().remove_child(self)
 	queue_free()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for part in _hidden:
+			if is_instance_valid(part):
+				part.free()
 
 
 ## A copy that stays in the pose of this moment.
@@ -296,6 +312,11 @@ func _lay_cape(at: Dictionary[String, Vector3], binds: Dictionary[String, Transf
 	for c in _columns:
 		for r in _rows:
 			_rest.append((at["cape_%d_%d" % [c, r]] if r < _rows - 1 else at["capeend_%d" % c]) - at[_held_by])
+	for i in _rest.size():
+		var r := i % _rows
+		_long.append(_rest[i].distance_to(_rest[i - 1]) if r > 0 else 0.0)
+		_wide.append(_rest[i].distance_to(_rest[i - _rows]) if i >= _rows else 0.0)
+		_two.append(_rest[i].distance_to(_rest[i - 2]) * 0.72 if r > 1 else 0.0)
 	for c in _columns:
 		var out := Vector3.BACK
 		if at.has("skirt"):
@@ -350,66 +371,84 @@ func _hang(delta: float, hips: Transform3D, torso: Transform3D) -> void:
 
 
 func _swing(chest: Transform3D, stand: Basis) -> void:
-	var wind := stand * Vector3(sin(_clock * 1.7) * 0.5, 0.0, 0.6 + 0.5 * sin(_clock * 2.6))
+	# Copies, as reading a field of the object again and again is slow.
+	var points := _points
+	var last := _last
+	var rows := _rows
+	var count := points.size()
+	var push := (Vector3.DOWN * 11.0 + stand * Vector3(sin(_clock * 1.7) * 0.5, 0.0, 0.6 + 0.5 * sin(_clock * 2.6))) * STEP * STEP
+	var aside := stand.x * 0.5 * STEP * STEP
 	var stiff := 0.06 if _held_by == "hips" else 0.012
-	for i in _points.size():
-		if i % _rows == 0:
-			_last[i] = _points[i]
-			_points[i] = chest * _rest[i]
+	for i in count:
+		var at := points[i]
+		if i % rows == 0:
+			last[i] = at
+			points[i] = chest * _rest[i]
 			continue
-		var pace := (_points[i] - _last[i]) * 0.955
-		pace = pace.limit_length(0.30)
-		_last[i] = _points[i]
-		_points[i] += pace + (Vector3.DOWN * 11.0 + wind + stand.x * sin(_clock * 3.1 + i * 1.7) * 0.5) * STEP * STEP
+		var pace := ((at - last[i]) * 0.955).limit_length(0.30)
+		last[i] = at
 		# A little of its sewn shape; a stiff skirt keeps more of it.
-		_points[i] = _points[i].lerp(chest * _rest[i], stiff)
+		points[i] = (at + pace + push + aside * sin(_clock * 3.1 + i * 1.7)).lerp(chest * _rest[i], stiff)
 	var escape := PackedVector3Array()
 	for c in _columns:
 		escape.append(stand.z if _escape[c] == Vector3.BACK else (chest.basis * _escape[c]).normalized())
+	var capsules := _thick.size()
+	var from := PackedVector3Array()
+	var line := PackedVector3Array()
+	for b in capsules:
+		var way := _bodies[b * 2 + 1] - _bodies[b * 2]
+		from.append(_bodies[b * 2])
+		# Divided by the square of its length, so that the product is the share of the way.
+		line.append(way)
+		line.append(way / way.length_squared())
 	for round in 3:
-		for c in _columns:
-			for r in range(1, _rows):
-				var i := c * _rows + r
-				var way := _points[i] - _points[i - 1]
-				_points[i] = _points[i - 1] + way.normalized() * _rest[i].distance_to(_rest[i - 1])
-				if c > 0:
-					var other := i - _rows
-					var gap := _points[i] - _points[other]
-					var wanted := _rest[i].distance_to(_rest[other])
-					var length := maxf(gap.length(), 0.001)
-					# Cloth folds together easily, but does not stretch.
-					var fix := gap * (length - wanted) / length * (0.5 if length > wanted else 0.12)
-					_points[i] -= fix
-					_points[other] += fix
-					if length < wanted * 0.55:
-						var apart := gap / length * (wanted * 0.55 - length) * 0.4
-						_points[i] += apart
-						_points[other] -= apart
-				# Heavy cloth does not fold back onto itself.
-				if r > 1:
-					var bow := _points[i] - _points[i - 2]
-					var least := _rest[i].distance_to(_rest[i - 2]) * 0.72
-					if bow.length() < least:
-						_points[i] += bow.normalized() * (least - bow.length()) * 0.8
-		for i in _points.size():
-			if i % _rows == 0:
+		for i in count:
+			var r := i % rows
+			if r == 0:
 				continue
-			for b in _thick.size():
-				var from := _bodies[b * 2]
-				var line := _bodies[b * 2 + 1] - from
-				var on := from + line * clampf((_points[i] - from).dot(line) / line.length_squared(), 0.0, 1.0)
-				var out := _points[i] - on
-				var way: Vector3 = escape[i / _rows]
-				var side := out.dot(way)
+			var above := points[i - 1]
+			var at := above + (points[i] - above).normalized() * _long[i]
+			if i >= rows:
+				var other := i - rows
+				var gap := at - points[other]
+				var wanted := _wide[i]
+				var length := maxf(gap.length(), 0.001)
+				# Cloth folds together easily, but does not stretch.
+				var fix := gap * ((length - wanted) / length * (0.5 if length > wanted else 0.12))
+				if length < wanted * 0.55:
+					fix -= gap * ((wanted * 0.55 - length) * 0.4 / length)
+				at -= fix
+				points[other] += fix
+			# Heavy cloth does not fold back onto itself.
+			if r > 1:
+				var bow := at - points[i - 2]
+				var length := bow.length()
+				if length < _two[i]:
+					at += bow.normalized() * ((_two[i] - length) * 0.8)
+			points[i] = at
+		for i in count:
+			if i % rows == 0:
+				continue
+			var at := points[i]
+			var way := escape[i / rows]
+			for b in capsules:
+				var on := from[b] + line[b * 2] * clampf((at - from[b]).dot(line[b * 2 + 1]), 0.0, 1.0)
+				var out := at - on
+				var thick := _thick[b]
+				var far := out.length_squared()
 				# It always escapes backwards, or outwards from a skirt.
-				if out.length() < _thick[b] or side < 0.0 and out.length() < _thick[b] * 1.6:
-					out -= way * minf(side, 0.0)
-					out += way * 0.05
-					_points[i] = on + out.normalized() * _thick[b]
+				if far >= thick * thick * 2.56:
+					continue
+				var side := out.dot(way)
+				if far < thick * thick or side < 0.0:
+					at = on + (out + way * (0.05 - minf(side, 0.0))).normalized() * thick
+			points[i] = at
 	# The way around the body must not pull the cloth apart.
-	for i in _points.size():
-		if i % _rows > 0:
-			_points[i] = _points[i - 1] + (_points[i] - _points[i - 1]).limit_length(_rest[i].distance_to(_rest[i - 1]) * 1.2)
+	for i in count:
+		if i % rows > 0:
+			points[i] = points[i - 1] + (points[i] - points[i - 1]).limit_length(_long[i] * 1.2)
+	_points = points
+	_last = last
 
 
 ## Trunk and legs as capsules in the world.

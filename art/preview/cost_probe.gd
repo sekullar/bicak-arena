@@ -1,118 +1,100 @@
 extends Node
-## Finds out which scripts cost time: runs a full match and switches off one kind of node after the other.
-## Run in a window or headless, without --fixed-fps. The table shows milliseconds per frame and what each kind saves.
+## What every part of the game costs per frame with 12 fighters in view: the frame time without it.
+## Run in a window, without --fixed-fps. Argument: number of the map.
 
-var _nodes := {}
+var _main: Node
 
 
 func _ready() -> void:
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = 0
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	add_child(main)
-	main._on_practice_requested("Sen", 1, 0)
-	var game: Match = main.get_node("Match")
+	Graphics.display.vsync = false
+	Graphics.display.limit = 0
+	Graphics.display.apply()
+	_main = load("res://scenes/main.tscn").instantiate()
+	add_child(_main)
+	var arguments := OS.get_cmdline_user_args()
+	_main._on_practice_requested("Sen", 1, int(arguments[0]) if not arguments.is_empty() else 0)
+	var game: Match = _main.get_node("Match")
 	for i in 8:
 		game._admit(-100 - i, "Kalabalık", i % Match.CHARACTERS.size())
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var index := 0
 	for fighter: Fighter in game.fighters.values():
 		fighter.brain = null
-		fighter.teleport(Vector3(0, 0, 14) if fighter == game.local_fighter() else Vector3(-10 + index * 2, 0, -2 + index % 3))
-		index += 1
-	await get_tree().create_timer(2.0).timeout
-	_collect(get_tree().root)
-	var all := await _measure()
-	print("all %.2f ms , draw calls %d" % [all, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
-	if OS.get_cmdline_user_args().has("parts"):
-		var parts: Array = []
-		for child in main.get_children():
-			parts.append([str(child.name), [child]])
-			if child.name in ["Match", "Hud", "LocalPlayer", "Abilities", "Hints", "Menus"]:
-				for grandchild in child.get_children():
-					if grandchild is not Fighter:
-						parts.append(["%s/%s" % [child.name, grandchild.name], [grandchild]])
-		parts.append(["fighters", game.fighters.values()])
-		parts.append(["models", game.fighters.values().map(func(fighter: Fighter) -> Node: return fighter.model).filter(func(model: Node) -> bool: return model != null)])
-		var found: Array = []
-		for part: Array in parts:
-			var nodes: Array = []
-			for i in part[1].size():
-				if is_instance_valid(part[1][i]):
-					nodes.append(part[1][i])
-			var modes: Array = []
-			var before := await _measure()
-			for i in nodes.size():
-				modes.append(nodes[i].process_mode if is_instance_valid(nodes[i]) else 0)
-				if is_instance_valid(nodes[i]):
-					nodes[i].process_mode = Node.PROCESS_MODE_DISABLED
-			var after := await _measure()
-			for i in nodes.size():
-				if is_instance_valid(nodes[i]):
-					nodes[i].process_mode = modes[i]
-			found.append([before - after, part[0]])
-		found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-		for row: Array in found.slice(0, 16):
-			print("%6.2f ms  %s" % row)
+		if fighter == game.local_fighter():
+			fighter.teleport(Vector3(0, 0, 14))
+		else:
+			fighter.teleport(Vector3(-10 + index * 2, 0, -2 + index % 3))
+			index += 1
+	_main.get_node("LocalPlayer")._yaw = 0.0
+	if arguments.has("models"):
+		await _open_models(game)
 		get_tree().quit()
 		return
-	var game_only := all
-	# The whole: every script, all bodies out of sight, the physics.
-	for part: String in ["scripts", "bodies", "hud", "physics"]:
-		match part:
-			"scripts": main.process_mode = Node.PROCESS_MODE_DISABLED
-			"bodies":
-				for fighter: Fighter in game.fighters.values():
-					if fighter.model != null:
-						fighter.model.hide()
-			"hud":
-				for layer: Node in main.find_children("*", "CanvasLayer", true, false):
-					(layer as CanvasLayer).hide()
-			"physics": Engine.physics_ticks_per_second = 5
-		var left := await _measure()
-		print("%6.2f ms  saved by also switching off: %s (%d draw calls)" % [game_only - left, part, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
-		game_only = left
-	print("%6.2f ms  left" % game_only)
-	get_tree().quit()
-	return
-	var rows: Array = []
-	for kind: String in _nodes:
-		for node: Variant in _nodes[kind]:
-			if is_instance_valid(node):
-				node.set_process(false)
-		var without := await _measure()
-		for node: Variant in _nodes[kind]:
-			if is_instance_valid(node):
-				node.set_process(true)
-		rows.append([all - without, kind, _nodes[kind].size()])
-	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	for row: Array in rows:
-		print("%6.2f ms  %3d x %s" % [row[0], row[2], row[1]])
+	if arguments.has("short"):
+		await get_tree().create_timer(3.0).timeout
+		for i in 4:
+			await _measure("everything")
+		get_tree().quit()
+		return
+	for second in 9:
+		await _measure("second %d" % (second + 1))
+	var models := game.fighters.values().filter(func(f: Fighter) -> bool: return f.model != null).map(func(f: Fighter) -> Node: return f.model)
+	# Twice, as the computer has its moods.
+	for round_ in 2:
+		await _measure("everything")
+		await _without("without the models (script and bones)", models)
+		await _measure("everything")
+		await _without("without Hud, Hints, Menus", [_main.get_node("Hud"), _main.get_node("Hints"), _main.get_node("Menus")])
+		await _without("without Abilities", [_main.get_node("Abilities")])
+		await _without("without CombatEffects, voices, music", ["CombatEffects", "VoiceLines", "Music", "Announcer"].map(func(n: String) -> Node: return _main.get_node(n)))
+		await _without("without LocalPlayer", [_main.get_node("LocalPlayer")])
+		await _measure("everything")
+	for part: Node in models + [game, _main.get_node("Hud"), _main.get_node("Hints")]:
+		part.hide()
+		if part is not CharacterModel:
+			await _measure("also hidden: " + part.name)
 	get_tree().quit()
 
 
-func _collect(node: Node) -> void:
-	if node.is_processing() and node.get_script() != null and node != self:
-		var kind: String = node.get_script().resource_path.get_file()
-		if kind.ends_with("_model.gd"):
-			kind = "all models"
-		if not _nodes.has(kind):
-			_nodes[kind] = []
-		_nodes[kind].append(node)
-	for child in node.get_children():
-		_collect(child)
+## The parts of a body one after another, each on top of the ones before.
+func _open_models(game: Match) -> void:
+	await get_tree().create_timer(3.0).timeout
+	var models := game.fighters.values().filter(func(f: Fighter) -> bool: return f.model != null).map(func(f: Fighter) -> CharacterModel: return f.model)
+	for round_ in 2:
+		await _measure("everything")
+		for model: CharacterModel in models:
+			model.set_process(false)
+		await _measure("bodies stand still")
+		for step in 3:
+			var move := func() -> void:
+				var delta := get_process_delta_time()
+				for model: CharacterModel in models:
+					model._apply_pose(delta)
+					if step > 0 and model._fx != null:
+						model._fx.advance(delta)
+					if step > 1 and model._sculpture != null:
+						model._sculpture.follow(delta)
+			get_tree().process_frame.connect(move)
+			await _measure(["+ pose", "+ effects", "+ bones and capes"][step])
+			get_tree().process_frame.disconnect(move)
+		for model: CharacterModel in models:
+			model.set_process(true)
 
 
-## Middle of the frame times, in milliseconds.
-func _measure() -> float:
-	var times: Array[int] = []
-	for i in 3:
+func _without(label: String, nodes: Array) -> void:
+	var before := nodes.map(func(node: Node) -> int: return node.process_mode)
+	for node: Node in nodes:
+		node.process_mode = Node.PROCESS_MODE_DISABLED
+	await _measure(label)
+	for i in nodes.size():
+		nodes[i].process_mode = before[i]
+
+
+func _measure(label: String) -> void:
+	await get_tree().create_timer(0.2).timeout
+	var start := Time.get_ticks_usec()
+	var frames := 0
+	while Time.get_ticks_usec() - start < 700_000:
 		await get_tree().process_frame
-	var last := Time.get_ticks_usec()
-	for i in 31:
-		await get_tree().process_frame
-		var now := Time.get_ticks_usec()
-		times.append(now - last)
-		last = now
-	times.sort()
-	return times[15] / 1000.0
+		frames += 1
+	print("COST %5.2f ms  %s" % [(Time.get_ticks_usec() - start) / 1000.0 / frames, label])
