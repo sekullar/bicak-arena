@@ -251,6 +251,17 @@ func _axe_basis(up: Vector3, edge: Vector3) -> Basis:
 	return Basis(y.cross(z), y, z) * Basis(Vector3.UP, -deg_to_rad(AXE_TURN))
 
 
+func _regrips(side: float) -> Array:
+	match _gesture:
+		&"inspect":
+			return [0.30, 2.70] if side > 0.0 else [0.95, 2.95]
+		&"roar":
+			return [0.02, 0.50]
+		&"charge":
+			return [0.03]
+	return []
+
+
 ## Down to the rock, up over the head, then forward with the throw.
 func _lift_hand(side: float) -> Vector3:
 	var ground := _held_point(0 if side < 0.0 else 1, Vector3(0.34 * side, -0.62, -0.72))
@@ -275,8 +286,10 @@ func _gesture_camera(time: float) -> Vector3:
 				[0.26, Vector3(-18.0, 0.0, 1.5), Vector3.ZERO], [0.62, Vector3(5.0, 0.0, 0.0), Vector3.ZERO, HOLD],
 				[0.82, Vector3(-6.0, 0.0, 0.0), Vector3.ZERO, HOLD], [_gesture_length, Vector3.ZERO, Vector3.ZERO, HOLD]]
 		&"roar":
-			var shake := 1.0 - smoothstep(0.4, _gesture_length, time)
-			return Vector3(4.0 * sin(minf(time / _gesture_length, 1.0) * PI), 0.0, sin(time * 55.0) * 0.8 * shake)
+			var shake := smoothstep(0.14, 0.22, time) * (1.0 - smoothstep(0.34, 0.60, time))
+			return sample_keys([[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.13, Vector3(-6.0, 0.0, 0.0), Vector3.ZERO, HOLD],
+				[0.25, Vector3(6.5, 0.0, 0.0), Vector3.ZERO], [0.46, Vector3(4.5, 0.0, 0.0), Vector3.ZERO],
+				[_gesture_length, Vector3.ZERO, Vector3.ZERO, HOLD]], time)[0] + Vector3(sin(time * 61.0), 0.0, sin(time * 55.0)) * shake
 		&"charge":
 			return Vector3(-3.0, 0.0, sin(time * 24.0) * 2.0) * _gesture_weight()
 		_:
@@ -350,13 +363,34 @@ func _apply_pose(delta: float) -> void:
 		var shown := _inspect_pose(_gesture_time)
 		pos = pos.lerp(shown[0], weight)
 		rot = rot.lerp(shown[1], weight)
+		# The upper hand slides to the head to turn it, and once more to weigh it.
+		right_grip += 0.15 * _part(_gesture_time, 0.25, 0.60) * (1.0 - _part(_gesture_time, 1.40, 1.66)) \
+				+ 0.10 * _part(_gesture_time, 2.62, 2.85) * (1.0 - _part(_gesture_time, 3.10, 3.45))
 	elif _gesture == &"roar":
-		var shiver := Vector3(sin(_gesture_time * 70.0), cos(_gesture_time * 83.0), 0.0) * 0.012
-		pos = pos.lerp(Vector3(0.12, -0.12, -0.58) + shiver, weight)
-		rot = rot.lerp(Vector3(0.15, 0.0, -1.25), weight)
+		# Sinks into himself, then throws the axe up in front of his face and shakes it with all his rage.
+		var pose := act_keys([
+			[0.0, REST_POS, REST_ROT, HOLD],
+			[0.12, Vector3(0.20, -0.72, -0.42), Vector3(-0.40, -0.10, -0.80), HOLD],
+			[0.24, Vector3(0.10, -0.12, -0.60), Vector3(0.32, 0.06, -1.36)],
+			[0.32, Vector3(0.12, -0.17, -0.55), Vector3(0.14, 0.00, -1.20)],
+			[0.46, Vector3(0.13, -0.15, -0.54), Vector3(0.18, 0.00, -1.24)],
+			[_gesture_length, REST_POS, REST_ROT, HOLD],
+		], _gesture_time, 0.036)
+		var rage := smoothstep(0.17, 0.26, _gesture_time) * (1.0 - smoothstep(0.36, 0.56, _gesture_time))
+		pos = pose[0] + Vector3(sin(_gesture_time * 70.0), cos(_gesture_time * 83.0), 0.0) * 0.022 * rage
+		rot = pose[1] + Vector3(0.0, sin(_gesture_time * 61.0), sin(_gesture_time * 74.0)) * 0.055 * rage
 	elif _gesture == &"charge":
-		pos = pos.lerp(Vector3(0.40, -0.52, -0.36), weight)
-		rot = rot.lerp(Vector3(-0.55, -0.35, -1.15), weight)
+		# Horns down, the axe couched like a ram, every hoof beat runs through it.
+		var pose := act_keys([
+			[0.0, REST_POS, REST_ROT, HOLD],
+			[0.08, Vector3(0.32, -0.38, -0.38), Vector3(0.10, -0.20, -0.70), HOLD],
+			[0.18, Vector3(0.24, -0.46, -0.56), Vector3(-0.50, -0.05, -1.02)],
+			[_gesture_length - 0.17, Vector3(0.23, -0.45, -0.58), Vector3(-0.52, -0.05, -1.05)],
+			[_gesture_length, REST_POS, REST_ROT, HOLD],
+		], _gesture_time, 0.03)
+		var gallop := _gesture_time * 24.0
+		pos = pose[0] + Vector3(sin(gallop) * 0.022, -absf(cos(gallop)) * 0.045, sin(gallop * 2.0) * 0.020) * weight
+		rot = pose[1] + Vector3(cos(gallop * 2.0) * 0.07, 0.0, sin(gallop) * 0.10) * weight
 	elif _gesture == &"lift":
 		# The axe goes aside, both hands dig into the ground.
 		pos = pos.lerp(Vector3(0.75, -1.35, 0.10), weight)
@@ -374,8 +408,15 @@ func _apply_pose(delta: float) -> void:
 	var tossed := clampf((_axe.position - Vector3(0.0, -0.02, 0.0)).length() * 9.0, 0.0, 1.0) if _gesture == &"inspect" else 0.0
 	for side: float in [-1.0, 1.0]:
 		var fist := _left_fist if side < 0.0 else _right_fist
-		var free := Transform3D(Basis.from_euler(Vector3(0.35, 0.25 * side, -1.45 * side)), _lift_hand(side))
-		_hold(fist, maxf(lifting * 0.55, tossed))
+		# Digs the fingers under the rock, turns the palms to the sky with it and snaps the wrists after the throw.
+		var beat := _gesture_time - (0.0 if side > 0.0 else 0.025)
+		var heave := smoothstep(0.26, 0.60, beat)
+		var fling := smoothstep(0.70, 0.79, beat)
+		var turn := Vector3(0.35, 0.25 * side, -1.45 * side).lerp(Vector3(0.85, 0.10 * side, -1.80 * side), heave)
+		turn = turn.lerp(Vector3(-0.35, 0.20 * side, -0.70 * side), fling)
+		var free := Transform3D(Basis.from_euler(turn), _lift_hand(side))
+		var dug := smoothstep(0.10, 0.24, beat) * (1.0 - smoothstep(0.68, 0.74, beat))
+		_hold(fist, maxf(lifting * lerpf(1.0, 0.45, dug), tossed))
 		_place_hand(fist, _left_arm if side < 0.0 else _right_arm,
 				holder * Vector3(0.0, LEFT_GRIP if side < 0.0 else right_grip, 0.0), holder.basis.y, SHAFT_RADIUS,
 				free, lifting, Vector3(lerpf(0.48, 0.95, carry) * side, -0.44, 0.22), Vector3(side, -0.6, 0.0))

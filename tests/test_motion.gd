@@ -152,6 +152,16 @@ func _check(stats: CharacterStats) -> void:
 	_expect(_twist < 0.75, "%s wrists never flip (%.2f rad in a frame)" % [who, _twist])
 	_expect(jump < 0.16, "%s hands never jump (%.3f)" % [who, jump])
 
+	print("%s: largest hand step %.3f, turn %.2f at %s" % [who, jump, _twist, _twist_at])
+
+	# Running, a jump and a stop.
+	_twist = 0.0
+	for leg: Array in [[4.0, true, true], [1.0, false, true], [2.0, true, false]]:
+		var speed := 12.0 if leg[2] else 0.0
+		weapon.set_motion(speed, leg[1], Vector3(0.0, 0.0, -speed), leg[2])
+		_run(weapon, leg[0])
+	_expect(_twist < 0.75, "%s wrists never flip on the run (%.2f rad in a frame)" % [who, _twist])
+
 	# Sprinting, then a sudden stop, turns and a landing at 10 frames per second.
 	for i in 40:
 		weapon.set_motion(13.0, i % 7 > 2, Vector3(6.0 * sin(i), -15.0 if i % 2 else 9.0, -13.0), true)
@@ -163,7 +173,6 @@ func _check(stats: CharacterStats) -> void:
 	weapon.set_motion(0.0, true)
 	_run(weapon, 2.0)
 	_expect(weapon._sway_at.length() < 0.004 and weapon._sway_turn.length() < 0.01, who + " sway settles")
-	print("%s: largest hand step %.3f, turn %.2f at %s" % [who, jump, _twist, _twist_at])
 	weapon.free()
 
 

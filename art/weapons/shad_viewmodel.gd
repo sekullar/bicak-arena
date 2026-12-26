@@ -96,6 +96,51 @@ func _blade_edges_for_hand(hand_xf: Transform3D) -> PackedVector3Array:
 	return PackedVector3Array([blade * Vector3(0.0, ShadWeapon.TIP, -0.06), blade * Vector3(0.0, 0.18, 0.0)])
 
 
+func _get_inspect_duration() -> float:
+	return 3.6
+
+
+## Holds one blade before the hood, drags the other along its whole edge, and lets both whirl away.
+func _inspect_hands(time: float) -> Array[Vector3]:
+	return act_pair([
+		[0.0, REST_POS, REST_ROT, HOLD],
+		[0.12, Vector3(0.37, -0.34, -0.42), Vector3(0.08, 0.20, 0.15), HOLD],
+		[0.48, Vector3(0.12, -0.24, -0.46), Vector3(0.62, 0.20, 0.60)],
+		[0.85, Vector3(0.10, -0.23, -0.45), Vector3(0.66, 0.10, 0.86)],
+		[1.20, Vector3(0.10, -0.22, -0.46), Vector3(0.62, 0.06, 0.80)],
+		[1.70, Vector3(0.13, -0.24, -0.45), Vector3(0.60, 0.08, 0.92), HOLD],
+		[1.86, Vector3(0.50, -0.20, -0.42), Vector3(0.36, -0.55, -0.72)],
+		[2.15, Vector3(0.44, -0.27, -0.43), Vector3(0.20, -0.25, -0.35)],
+		[2.75, Vector3(0.39, -0.24, -0.45), Vector3(0.28, 0.05, 0.05)],
+		[3.02, Vector3(0.34, -0.31, -0.44), Vector3(0.14, 0.26, 0.26)],
+		[3.6, REST_POS, REST_ROT, HOLD],
+	], [
+		[0.0, REST_POS, REST_ROT, HOLD],
+		[0.42, Vector3(0.40, -0.33, -0.42), Vector3(0.12, 0.10, 0.10)],
+		[0.72, Vector3(0.36, -0.30, -0.42), Vector3(0.15, 0.20, 0.20), HOLD],
+		[1.00, Vector3(0.06, -0.12, -0.50), Vector3(0.52, 0.10, 0.92)],
+		[1.35, Vector3(0.13, -0.20, -0.48), Vector3(0.55, 0.08, 0.92)],
+		[1.72, Vector3(0.22, -0.30, -0.45), Vector3(0.60, 0.05, 0.96), HOLD],
+		[1.94, Vector3(0.50, -0.24, -0.42), Vector3(0.30, -0.50, -0.68)],
+		[2.26, Vector3(0.43, -0.26, -0.43), Vector3(0.22, -0.25, -0.32)],
+		[2.88, Vector3(0.38, -0.25, -0.45), Vector3(0.28, 0.05, 0.05)],
+		[3.14, Vector3(0.34, -0.31, -0.44), Vector3(0.14, 0.26, 0.26)],
+		[3.6, REST_POS, REST_ROT, HOLD],
+	], time)
+
+
+func _inspect_spin(time: float) -> Vector2:
+	var right := 1.0 - pow(1.0 - clampf((time - 1.88) / 0.95, 0.0, 1.0), 2.0)
+	var left := 1.0 - pow(1.0 - clampf((time - 1.98) / 0.95, 0.0, 1.0), 2.0)
+	return Vector2(left, right) * TAU * 3.0
+
+
+func _regrips(side: float) -> Array:
+	if _gesture == &"inspect":
+		return [1.05, 2.98] if side > 0.0 else [0.55, 3.10]
+	return super(side)
+
+
 func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 	var right: Array = []
 	var left: Array = []
@@ -137,21 +182,25 @@ func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 				[0.55, REST_POS, REST_ROT, HOLD],
 			]
 		&"umbra":
-			var strain := Vector3(sin(_idle_time * 78.0), cos(_idle_time * 69.0), 0.0) * 0.004
+			# Gathers the dark between the crossed blades, drives it into the floor and drags the dome up out of it.
 			right = [
 				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.14, Vector3(0.10, -0.18, -0.46) + strain, Vector3(0.55, 0.06, 0.80), HOLD],
-				[0.32, Vector3(0.10, -0.17, -0.44) + strain, Vector3(0.60, 0.06, 0.84), HOLD],
-				[0.44, Vector3(0.50, -0.26, -0.38), Vector3(-0.35, 0.25, -0.30), HOLD],
-				[0.70, Vector3(0.50, -0.26, -0.38), Vector3(-0.35, 0.25, -0.30), HOLD],
+				[0.12, Vector3(0.09, -0.15, -0.48), Vector3(0.52, 0.06, 0.78)],
+				[0.32, Vector3(0.13, -0.09, -0.38), Vector3(0.80, 0.06, 0.96), HOLD],
+				[0.42, Vector3(0.38, -0.40, -0.52), Vector3(-0.62, 0.20, -0.10)],
+				[0.49, Vector3(0.42, -0.36, -0.46), Vector3(-0.48, 0.20, -0.22)],
+				[0.72, Vector3(0.52, -0.14, -0.44), Vector3(0.40, -0.10, -0.50)],
 				[0.90, REST_POS, REST_ROT, HOLD],
 			]
 			left = right
 		_:
 			return hands
-	var r := sample_keys(right, time)
-	var l := sample_keys(left, time)
-	return [l[0] * Vector3(-1.0, 1.0, 1.0), l[1] * Vector3(1.0, -1.0, -1.0), r[0], r[1]]
+	var shown := act_pair(right, left, time, 0.018)
+	if _gesture == &"umbra":
+		var strain := smoothstep(0.08, 0.30, time) * (1.0 - smoothstep(0.32, 0.38, time)) + 0.7 * _toss(time, 0.48, 0.80)
+		shown[0] += Vector3(sin(time * 78.0), cos(time * 69.0), 0.0) * 0.008 * strain
+		shown[2] += Vector3(cos(time * 74.0), sin(time * 81.0), 0.0) * 0.008 * strain
+	return shown
 
 
 func _gesture_camera(time: float) -> Vector3:
@@ -165,7 +214,9 @@ func _gesture_camera(time: float) -> Vector3:
 		&"umbra":
 			return Vector3(2.0, 0.0, 0.0) * sin(PI * clampf(time / 0.35, 0.0, 1.0)) + Vector3(-4.0, 0.0, 0.0) * sin(PI * clampf((time - 0.32) / 0.45, 0.0, 1.0))
 		&"inspect":
-			return Vector3.ZERO
+			return sample_keys([[0.0, Vector3.ZERO, Vector3.ZERO, HOLD], [0.60, Vector3(-0.8, -1.4, -1.2), Vector3.ZERO],
+				[1.10, Vector3(1.0, 0.6, 0.8), Vector3.ZERO], [1.70, Vector3(-1.6, 1.4, 1.6), Vector3.ZERO, HOLD],
+				[1.90, Vector3(-2.4, 0.0, -0.8), Vector3.ZERO], [2.9, Vector3.ZERO, Vector3.ZERO, HOLD]], time)[0]
 	return super(time)
 
 

@@ -141,6 +141,9 @@ func _left_fingers() -> void:
 			spread = 1.2
 		&"inspect":
 			# Points at the prongs, gets a shock and shakes it off.
+			var blown := _part(time, 2.45, 2.65) * (1.0 - _part(time, 3.0, 3.3))
+			for i in 5:
+				goal[i] = lerpf(goal[i], 0.12 + 0.05 * sin(time * 9.0 - i), blown)
 			var pointing := _part(time, 0.7, 1.1) * (1.0 - _part(time, 1.62, 1.68))
 			goal[1] = lerpf(goal[1], 0.02, pointing)
 			for i: int in [0, 2, 3, 4]:
@@ -258,33 +261,42 @@ func _camera_pose(time: float) -> Vector3:
 #region Gestures
 
 func _get_inspect_duration() -> float:
-	return 3.3
+	return 3.7
 
 
-## Flips the plug, looks at both sides, touches it with a finger and gets a shock.
+## Flips the plug, looks at both sides, touches it with a finger, gets a shock, shakes it off and blows on the paw.
 func _inspect_hands(time: float) -> Array[Vector3]:
-	var right := sample_keys([
+	var shown := act_pair([
 		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.28, Vector3(0.20, -0.22, -0.46), Vector3(0.40, 0.25, 0.20), HOLD],
-		[0.85, Vector3(0.17, -0.23, -0.48), Vector3(0.42, 0.10, 0.10), HOLD],
-		[1.62, Vector3(0.16, -0.22, -0.48), Vector3(0.44, 0.02, 0.14), HOLD],
-		[1.74, Vector3(0.26, -0.24, -0.44), Vector3(0.30, 0.10, -0.12), HOLD],
-		[2.30, Vector3(0.28, -0.23, -0.45), Vector3(0.36, 0.55, 0.15), HOLD],
-		[3.3, REST_POS, REST_ROT, HOLD],
-	], time)
-	var left := sample_keys([
+		[0.14, Vector3(0.32, -0.34, -0.43), Vector3(0.05, 0.22, 0.20), HOLD],
+		[0.36, Vector3(0.20, -0.18, -0.46), Vector3(0.48, 0.25, 0.20)],
+		[0.62, Vector3(0.18, -0.20, -0.47), Vector3(0.42, 0.20, 0.15)],
+		[0.80, Vector3(0.17, -0.27, -0.48), Vector3(0.30, 0.12, 0.10)],
+		[1.05, Vector3(0.16, -0.22, -0.48), Vector3(0.44, -0.08, 0.12)],
+		[1.62, Vector3(0.16, -0.21, -0.47), Vector3(0.46, 0.06, 0.16), HOLD],
+		[1.74, Vector3(0.30, -0.27, -0.40), Vector3(0.14, 0.05, -0.22)],
+		[1.96, Vector3(0.27, -0.24, -0.45), Vector3(0.32, 0.25, 0.02)],
+		[2.50, Vector3(0.32, -0.29, -0.45), Vector3(0.20, 0.35, 0.24)],
+		[3.7, REST_POS, REST_ROT, HOLD],
+	], [
 		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.70, Vector3(0.34, -0.26, -0.44), Vector3(0.35, 0.20, 0.10), HOLD],
-		[1.20, Vector3(0.18, -0.16, -0.46), Vector3(0.45, 0.75, 0.25), HOLD],
+		[0.55, Vector3(0.36, -0.29, -0.44), Vector3(0.22, 0.20, 0.14)],
+		[1.12, Vector3(0.20, -0.17, -0.46), Vector3(0.45, 0.72, 0.22)],
+		[1.26, Vector3(0.17, -0.14, -0.47), Vector3(0.45, 0.82, 0.25)],
+		[1.40, Vector3(0.19, -0.15, -0.46), Vector3(0.45, 0.78, 0.22)],
 		[1.60, Vector3(0.105, -0.10, -0.47), Vector3(0.45, 0.92, 0.25), HOLD],
-		[1.72, Vector3(0.42, -0.10, -0.40), Vector3(0.95, 0.20, 0.35), HOLD],
-		[2.35, Vector3(0.40, -0.17, -0.41), Vector3(0.80, 0.20, 0.30), HOLD],
-		[3.3, REST_POS, REST_ROT, HOLD],
+		[1.72, Vector3(0.44, -0.04, -0.38), Vector3(1.02, 0.15, 0.35)],
+		[1.90, Vector3(0.41, -0.14, -0.41), Vector3(0.80, 0.20, 0.30)],
+		[2.30, Vector3(0.38, -0.18, -0.42), Vector3(0.78, 0.25, 0.30)],
+		[2.62, Vector3(0.11, -0.19, -0.33), Vector3(0.80, 0.95, 0.75)],
+		[3.02, Vector3(0.10, -0.18, -0.34), Vector3(0.86, 0.90, 0.70), HOLD],
+		[3.7, REST_POS, REST_ROT, HOLD],
 	], time)
-	# Shakes the burnt fingers.
-	var pain := _part(time, 1.70, 1.80) * (1.0 - _part(time, 2.2, 2.6))
-	left[1] += Vector3(0.0, 0.0, 0.32 * sin(time * 34.0)) * pain
-	return [left[0] * Vector3(-1.0, 1.0, 1.0), left[1] * Vector3(1.0, -1.0, -1.0), right[0], right[1]]
+	# Shakes the burnt fingers out of the wrist.
+	var pain := _part(time, 1.70, 1.80) * (1.0 - _part(time, 2.1, 2.45))
+	shown[1] += Vector3(0.10 * sin(time * 31.0), 0.0, 0.36 * sin(time * 34.0)) * pain
+	shown[0] += Vector3(0.022 * sin(time * 34.0 + 0.8), 0.0, 0.0) * pain
+	return shown
 
 
 func _inspect_spin(time: float) -> Vector2:
@@ -310,59 +322,87 @@ func _extra_gesture(time: float, hands: Array[Vector3]) -> Array[Vector3]:
 				[0.45, REST_POS, REST_ROT, HOLD],
 			]
 		&"spark":
+			# Pulled forward by the plug, the free arm streams behind.
 			right = [
 				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.05, Vector3(0.18, -0.24, -0.60), Vector3(-0.26, 0.16, 0.05)],
-				[0.15, Vector3(0.20, -0.25, -0.56), Vector3(-0.22, 0.16, 0.08), HOLD],
+				[0.04, Vector3(0.30, -0.30, -0.36), Vector3(0.10, 0.20, 0.20), HOLD],
+				[0.11, Vector3(0.14, -0.20, -0.68), Vector3(-0.34, 0.12, 0.00)],
+				[0.20, Vector3(0.17, -0.23, -0.60), Vector3(-0.22, 0.16, 0.08)],
 				[0.34, REST_POS, REST_ROT, HOLD],
 			]
 			left = [
 				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.12, Vector3(0.56, -0.32, -0.30), Vector3(0.10, -0.30, 0.50), HOLD],
+				[0.05, Vector3(0.24, -0.20, -0.52), Vector3(0.30, 0.30, 0.20)],
+				[0.15, Vector3(0.52, -0.30, -0.36), Vector3(-0.10, -0.45, 0.10)],
+				[0.22, Vector3(0.50, -0.26, -0.38), Vector3(0.05, -0.40, 0.20)],
 				[0.34, REST_POS, REST_ROT, HOLD],
 			]
 		&"thunder":
+			# Dips, stabs the plug into the sky, and both hands haul the lightning down.
 			right = [
 				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.14, Vector3(0.24, -0.04, -0.46), Vector3(0.70, 0.05, 0.05), HOLD],
-				[0.19, Vector3(0.24, -0.03, -0.46), Vector3(0.73, 0.05, 0.05)],
-				[0.29, Vector3(0.14, -0.26, -0.54), Vector3(-0.55, 0.20, 0.15), HOLD],
+				[0.05, Vector3(0.32, -0.38, -0.42), Vector3(-0.05, 0.20, 0.22), HOLD],
+				[0.13, Vector3(0.23, 0.02, -0.46), Vector3(0.74, 0.05, 0.05)],
+				[0.19, Vector3(0.23, 0.00, -0.44), Vector3(0.80, 0.05, 0.02), HOLD],
+				[0.28, Vector3(0.12, -0.28, -0.58), Vector3(-0.62, 0.20, 0.18)],
+				[0.35, Vector3(0.15, -0.23, -0.54), Vector3(-0.42, 0.20, 0.16)],
 				[0.50, REST_POS, REST_ROT, HOLD],
 			]
 			left = [
 				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.16, Vector3(0.38, -0.32, -0.40), Vector3(0.10, 0.15, 0.30), HOLD],
+				[0.07, Vector3(0.38, -0.34, -0.40), Vector3(0.10, 0.20, 0.25)],
+				[0.18, Vector3(0.30, -0.08, -0.44), Vector3(0.95, 0.10, 0.10), HOLD],
+				[0.29, Vector3(0.32, -0.34, -0.52), Vector3(-0.35, 0.10, 0.25)],
+				[0.37, Vector3(0.36, -0.29, -0.47), Vector3(-0.05, 0.20, 0.28)],
 				[0.50, REST_POS, REST_ROT, HOLD],
 			]
 		&"bounce":
-			var shiver := Vector3(sin(_idle_time * 85.0), cos(_idle_time * 73.0), 0.0) * 0.004
+			# Rubs the charge out of the prongs in small circles, winds up and lets the plug drag him along.
 			right = [
 				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.14, Vector3(0.22, -0.20, -0.44) + shiver, Vector3(0.42, 0.10, 0.25), HOLD],
-				[0.34, Vector3(0.24, -0.18, -0.38) + shiver, Vector3(0.52, 0.10, 0.22), HOLD],
-				[0.42, Vector3(0.18, -0.24, -0.61) + shiver, Vector3(-0.28, 0.16, 0.05), HOLD],
-				[0.50, Vector3(0.18, -0.24, -0.60) + shiver, Vector3(-0.27, 0.16, 0.05), HOLD],
+				[0.12, Vector3(0.21, -0.19, -0.46), Vector3(0.44, 0.10, 0.25)],
+				[0.27, Vector3(0.23, -0.17, -0.42), Vector3(0.52, 0.10, 0.20)],
+				[0.35, Vector3(0.27, -0.21, -0.31), Vector3(0.42, 0.14, 0.12), HOLD],
+				[0.42, Vector3(0.14, -0.20, -0.68), Vector3(-0.32, 0.14, 0.03)],
+				[0.50, Vector3(0.16, -0.22, -0.63), Vector3(-0.25, 0.16, 0.05)],
 				[0.75, REST_POS, REST_ROT, HOLD],
 			]
 			left = [
 				[0.0, REST_POS, REST_ROT, HOLD],
-				[0.14, Vector3(0.18, -0.16, -0.46) - shiver, Vector3(0.55, 0.60, 0.50), HOLD],
-				[0.34, Vector3(0.20, -0.14, -0.40) - shiver, Vector3(0.65, 0.60, 0.50), HOLD],
-				[0.42, Vector3(0.52, -0.26, -0.38) - shiver, Vector3(0.10, -0.25, 0.60), HOLD],
-				[0.50, Vector3(0.52, -0.26, -0.38) - shiver, Vector3(0.10, -0.25, 0.60), HOLD],
+				[0.12, Vector3(0.17, -0.13, -0.46), Vector3(0.55, 0.65, 0.45)],
+				[0.27, Vector3(0.17, -0.12, -0.42), Vector3(0.62, 0.65, 0.50)],
+				[0.35, Vector3(0.22, -0.20, -0.33), Vector3(0.70, 0.55, 0.55), HOLD],
+				[0.43, Vector3(0.50, -0.20, -0.44), Vector3(0.10, -0.35, 0.30)],
+				[0.50, Vector3(0.52, -0.26, -0.38), Vector3(0.10, -0.25, 0.55)],
 				[0.75, REST_POS, REST_ROT, HOLD],
 			]
 		_:
 			return hands
-	var r := sample_keys(right, time)
-	var l := sample_keys(left, time)
-	return [l[0] * Vector3(-1.0, 1.0, 1.0), l[1] * Vector3(1.0, -1.0, -1.0), r[0], r[1]]
+	var shown := act_pair(right, left, time)
+	if _gesture == &"bounce":
+		var rub := smoothstep(0.08, 0.16, time) * (1.0 - smoothstep(0.28, 0.34, time))
+		var shake := smoothstep(0.08, 0.30, time) * (1.0 - smoothstep(0.50, 0.62, time))
+		var shiver := Vector3(sin(_idle_time * 85.0), cos(_idle_time * 73.0), 0.0) * 0.006 * shake
+		shown[0] += Vector3(cos(time * 42.0), sin(time * 42.0), 0.0) * 0.026 * rub - shiver
+		shown[2] += Vector3(-cos(time * 42.0), -sin(time * 42.0), 0.0) * 0.010 * rub + shiver
+	return shown
+
+
+func _regrips(_side: float) -> Array:
+	match _gesture:
+		&"inspect":
+			return [0.95, 2.05]
+		&"orb":
+			return [0.24]
+	return []
 
 
 func _gesture_camera(time: float) -> Vector3:
 	match _gesture:
 		&"inspect":
-			return Vector3(1.8, 0.0, -1.2) * sin(PI * clampf((time - 1.62) / 0.35, 0.0, 1.0))
+			return Vector3(3.2, 0.6, -1.8) * sin(PI * clampf((time - 1.62) / 0.35, 0.0, 1.0)) \
+					+ Vector3(-1.4, 0.8, 0.6) * sin(PI * clampf((time - 2.4) / 1.1, 0.0, 1.0)) \
+					+ Vector3(-0.8, -0.8, -0.8) * sin(PI * clampf((time - 0.9) / 0.75, 0.0, 1.0))
 		&"orb":
 			return Vector3(-3.0 * sin(PI * clampf((time - 0.10) / 0.30, 0.0, 1.0)), 0.0, 0.0)
 		&"spark":

@@ -52,41 +52,88 @@ func _get_equip_duration() -> float:
 
 
 func _get_inspect_duration() -> float:
-	return 3.3
+	return 3.5
 
 
-## Right dagger flips, left dagger flips, then both edges scrape along each other.
+## A dagger that dips while the arm pumps would point along the forearm, where the wrist has nowhere to turn.
+func _carry_hand(side: float) -> Array[Vector3]:
+	var carry := super(side)
+	carry[1].x = maxf(carry[1].x, 0.0) * 0.8 + maxf(-carry[1].x, 0.0) * 0.15
+	return carry
+
+
+## Right dagger flips, left dagger flips, then both edges scrape along each other and part, one after the other.
 func _inspect_hands(time: float) -> Array[Vector3]:
-	var right := sample_keys([
+	return act_pair([
 		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.30, Vector3(0.17, -0.20, -0.46), Vector3(0.45, 0.40, 0.55), HOLD],
-		[0.95, Vector3(0.19, -0.17, -0.45), Vector3(0.55, 0.55, 0.85), HOLD],
-		[1.25, Vector3(0.36, -0.32, -0.42), Vector3(0.20, 0.10, 0.10), HOLD],
-		[1.72, Vector3(0.095, -0.19, -0.48), Vector3(0.56, 0.06, 0.84), HOLD],
-		[2.16, Vector3(0.20, -0.25, -0.48), Vector3(0.62, 0.02, 1.02), HOLD],
-		[2.32, Vector3(0.52, -0.20, -0.42), Vector3(0.32, -0.62, -0.80), HOLD],
-		[2.55, Vector3(0.46, -0.24, -0.44), Vector3(0.28, -0.35, -0.40)],
-		[3.3, REST_POS, REST_ROT, HOLD],
-	], time)
-	var left := sample_keys([
+		[0.10, Vector3(0.36, -0.33, -0.42), Vector3(0.10, 0.20, 0.12), HOLD],
+		[0.32, Vector3(0.17, -0.19, -0.46), Vector3(0.48, 0.40, 0.55)],
+		[0.62, Vector3(0.19, -0.16, -0.45), Vector3(0.52, 0.50, 0.75)],
+		[0.95, Vector3(0.20, -0.19, -0.45), Vector3(0.45, 0.45, 0.70)],
+		[1.25, Vector3(0.37, -0.32, -0.42), Vector3(0.20, 0.10, 0.10), HOLD],
+		[1.72, Vector3(0.095, -0.17, -0.48), Vector3(0.56, 0.06, 0.84)],
+		[1.94, Vector3(0.120, -0.23, -0.46), Vector3(0.60, 0.05, 0.94)],
+		[2.16, Vector3(0.21, -0.27, -0.45), Vector3(0.62, 0.02, 1.02), HOLD],
+		[2.31, Vector3(0.53, -0.18, -0.42), Vector3(0.34, -0.62, -0.80)],
+		[2.55, Vector3(0.47, -0.25, -0.44), Vector3(0.24, -0.35, -0.40)],
+		[2.95, Vector3(0.38, -0.23, -0.45), Vector3(0.30, 0.05, 0.05)],
+		[3.12, Vector3(0.35, -0.30, -0.45), Vector3(0.16, 0.26, 0.26)],
+		[3.5, REST_POS, REST_ROT, HOLD],
+	], [
 		[0.0, REST_POS, REST_ROT, HOLD],
-		[0.35, Vector3(0.38, -0.33, -0.42), Vector3(0.12, 0.15, 0.10), HOLD],
-		[0.80, Vector3(0.36, -0.32, -0.42), Vector3(0.15, 0.20, 0.15), HOLD],
-		[1.05, Vector3(0.17, -0.18, -0.46), Vector3(0.45, 0.45, 0.70), HOLD],
-		[1.48, Vector3(0.18, -0.17, -0.45), Vector3(0.55, 0.50, 0.80), HOLD],
-		[1.72, Vector3(0.095, -0.19, -0.45), Vector3(0.56, 0.06, 0.84), HOLD],
-		[2.16, Vector3(0.20, -0.25, -0.45), Vector3(0.62, 0.02, 1.02), HOLD],
-		[2.32, Vector3(0.52, -0.20, -0.42), Vector3(0.32, -0.62, -0.80), HOLD],
-		[2.55, Vector3(0.46, -0.24, -0.44), Vector3(0.28, -0.35, -0.40)],
-		[3.3, REST_POS, REST_ROT, HOLD],
+		[0.35, Vector3(0.39, -0.34, -0.42), Vector3(0.12, 0.15, 0.10)],
+		[0.82, Vector3(0.37, -0.35, -0.41), Vector3(0.08, 0.16, 0.10), HOLD],
+		[1.05, Vector3(0.17, -0.17, -0.46), Vector3(0.48, 0.45, 0.70)],
+		[1.28, Vector3(0.18, -0.15, -0.45), Vector3(0.54, 0.48, 0.80)],
+		[1.48, Vector3(0.18, -0.18, -0.45), Vector3(0.52, 0.40, 0.78)],
+		[1.72, Vector3(0.095, -0.21, -0.45), Vector3(0.56, 0.06, 0.84)],
+		[1.94, Vector3(0.140, -0.18, -0.46), Vector3(0.58, 0.05, 0.90)],
+		[2.18, Vector3(0.20, -0.25, -0.45), Vector3(0.62, 0.02, 1.02), HOLD],
+		[2.38, Vector3(0.50, -0.22, -0.42), Vector3(0.28, -0.58, -0.76)],
+		[2.66, Vector3(0.44, -0.23, -0.44), Vector3(0.28, -0.30, -0.36)],
+		[3.08, Vector3(0.37, -0.24, -0.45), Vector3(0.30, 0.08, 0.08)],
+		[3.24, Vector3(0.35, -0.30, -0.45), Vector3(0.16, 0.26, 0.26)],
+		[3.5, REST_POS, REST_ROT, HOLD],
 	], time)
-	return [left[0] * Vector3(-1.0, 1.0, 1.0), left[1] * Vector3(1.0, -1.0, -1.0), right[0], right[1]]
 
 
 ## Turns of the left and the right dagger around the finger.
 func _inspect_spin(time: float) -> Vector2:
-	var last := 1.0 - pow(1.0 - clampf((time - 2.35) / 0.75, 0.0, 1.0), 2.0)
-	return Vector2(2.0 * _part(time, 0.95, 1.50) + last * 2.0, 3.0 * _part(time, 0.28, 0.98) + last * 2.0) * TAU
+	var last_right := 1.0 - pow(1.0 - clampf((time - 2.33) / 0.72, 0.0, 1.0), 2.0)
+	var last_left := 1.0 - pow(1.0 - clampf((time - 2.42) / 0.76, 0.0, 1.0), 2.0)
+	return Vector2(2.0 * _part(time, 0.95, 1.50) + last_left * 2.0, 3.0 * _part(time, 0.28, 0.98) + last_right * 2.0) * TAU
+
+
+func _regrips(side: float) -> Array:
+	match _gesture:
+		&"inspect":
+			return [1.10, 3.08] if side > 0.0 else [0.45, 3.20]
+		&"soul_crow", &"umbra":
+			return [0.20, 0.62]
+		&"command", &"shade":
+			return [0.26] if side < 0.0 else [0.02]
+	return []
+
+
+## The daggers grind along each other, closer and closer to the chest, until they are torn apart.
+func _rip_pose(side: float, time: float) -> Array[Vector3]:
+	var pose := act_keys([
+		[0.0, REST_POS, REST_ROT, HOLD],
+		[0.07, Vector3(0.40, -0.35, -0.40), Vector3(0.10, 0.10, 0.10), HOLD],
+		[0.19, Vector3(0.080, -0.15, -0.50), Vector3(0.50, 0.04, 0.74)],
+		[0.32, Vector3(0.105, -0.20, -0.44), Vector3(0.58, 0.06, 0.88)],
+		[0.44, Vector3(0.125, -0.25, -0.37), Vector3(0.66, 0.06, 1.02), HOLD],
+		[0.55, Vector3(0.60, -0.10, -0.46), Vector3(0.38, -0.66, -0.88)],
+		[0.63, Vector3(0.56, -0.20, -0.42), Vector3(0.22, -0.52, -0.72)],
+		[0.80, REST_POS, REST_ROT, HOLD],
+	], time - (0.0 if side > 0.0 else 0.012 * sin(PI * clampf(time / 0.8, 0.0, 1.0))), 0.016)
+	var strain := smoothstep(0.10, 0.42, time) * (1.0 - smoothstep(0.44, 0.52, time))
+	pose[0] += Vector3(sin(time * 92.0), cos(time * 79.0), 0.0) * 0.007 * strain
+	pose[1].z += sin(time * 34.0) * 0.05 * strain
+	if side < 0.0:
+		# One in front of the other.
+		pose[0].z += 0.03 * (1.0 - smoothstep(0.44, 0.55, time))
+	return [pose[0] * Vector3(side, 1.0, 1.0), pose[1] * Vector3(1.0, side, side)]
 
 
 
@@ -541,12 +588,12 @@ func _gesture_camera(time: float) -> Vector3:
 		&"inspect":
 			keys = [
 				[0.0, Vector3.ZERO, Vector3.ZERO, HOLD],
-				[0.60, Vector3(-0.8, -1.2, -2.0), Vector3.ZERO, HOLD],
-				[1.25, Vector3(-0.8, 1.2, 2.0), Vector3.ZERO, HOLD],
-				[1.80, Vector3(1.4, 0.0, 0.0), Vector3.ZERO, HOLD],
-				[2.18, Vector3(1.0, 0.0, 0.0), Vector3.ZERO, HOLD],
-				[2.34, Vector3(-2.6, 0.0, 0.0), Vector3.ZERO, HOLD],
-				[2.90, Vector3.ZERO, Vector3.ZERO, HOLD],
+				[0.60, Vector3(-0.8, -1.2, -2.0), Vector3.ZERO],
+				[1.25, Vector3(-0.8, 1.2, 2.0), Vector3.ZERO],
+				[1.80, Vector3(1.4, 0.2, 0.4), Vector3.ZERO],
+				[2.18, Vector3(1.8, 0.0, 0.0), Vector3.ZERO, HOLD],
+				[2.36, Vector3(-2.8, 0.0, -0.5), Vector3.ZERO],
+				[3.10, Vector3.ZERO, Vector3.ZERO, HOLD],
 			]
 		&"phase":
 			keys = [
@@ -601,11 +648,9 @@ func _draw_gesture_trail() -> void:
 	elif _gesture == &"soul_crow" and time > 0.46 and time < 0.80:
 		draw_slash(_gesture_trail, _gesture_trail_mat, func(at: float) -> Array[PackedVector3Array]:
 			var edges: Array[PackedVector3Array] = []
-			var rip := smoothstep(0.45, 0.56, at)
 			for side: float in [-1.0, 1.0]:
-				var from := Vector3(side * 0.095, -0.19, -0.45 if side < 0.0 else -0.48)
-				var turn := Vector3(0.56, side * 0.06, side * 0.84).lerp(Vector3(0.32, -side * 0.72, -side * 0.96), rip)
-				edges.append(_blade_edges_for_hand(Transform3D(Basis.from_euler(turn), from.lerp(Vector3(side * 0.58, -0.18, -0.42), rip))))
+				var pose := _rip_pose(side, at)
+				edges.append(_blade_edges_for_hand(Transform3D(Basis.from_euler(pose[1]), pose[0])))
 			return edges, 0.45, minf(time, 0.56), 1.0 - clampf((time - 0.56) / TRAIL_LINGER, 0.0, 1.0), _trail_color)
 
 
@@ -714,27 +759,12 @@ func _apply_pose(delta: float) -> void:
 				r_pos = r_pos.lerp(fr[0], w)
 				r_rot = r_rot.lerp(fr[1], w)
 			&"soul_crow":
-				# Daggers rise and cross into a bold glowing X centered in front of the eyes, held until 0.45s, then ripped apart!
-				var w := _gesture_weight(0.08, 0.14)
-				var rise := smoothstep(0.00, 0.18, t)
-				var rip := smoothstep(0.45, 0.56, t)
-				var hold_tremor := Vector3(sin(_idle_time * 82.0), cos(_idle_time * 74.0), 0.0) * 0.004 * rise * (1.0 - rip)
-
-				# Clawed hands hold the handles at lower-left & lower-right while curved blades intersect at their midpoints into a bold X!
-				var x_l_pos := Vector3(-0.095, -0.19, -0.45) + hold_tremor
-				var x_r_pos := Vector3( 0.095, -0.19, -0.48) - hold_tremor
-				var x_l_rot := Vector3(0.56, -0.06, -0.84)
-				var x_r_rot := Vector3(0.56,  0.06,  0.84)
-
-				var rip_l_pos := Vector3(-0.58, -0.18, -0.42)
-				var rip_r_pos := Vector3( 0.58, -0.18, -0.42)
-				var rip_l_rot := Vector3(0.32,  0.72,  0.96)
-				var rip_r_rot := Vector3(0.32, -0.72, -0.96)
-
-				l_pos = l_pos.lerp(x_l_pos.lerp(rip_l_pos, rip), w)
-				r_pos = r_pos.lerp(x_r_pos.lerp(rip_r_pos, rip), w)
-				l_rot = l_rot.lerp(x_l_rot.lerp(rip_l_rot, rip), w)
-				r_rot = r_rot.lerp(x_r_rot.lerp(rip_r_rot, rip), w)
+				var rl := _rip_pose(-1.0, t)
+				var rr := _rip_pose(1.0, t)
+				l_pos = rl[0]
+				l_rot = rl[1]
+				r_pos = rr[0]
+				r_rot = rr[1]
 			_:
 				var hands := _extra_gesture(t, [l_pos, l_rot, r_pos, r_rot])
 				l_pos = hands[0]

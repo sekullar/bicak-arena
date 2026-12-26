@@ -45,7 +45,7 @@ func _get_inspect_duration() -> float:
 
 ## Windmills the scythe in front, then runs a palm along the edge.
 func _inspect_pose(time: float) -> Array[Vector3]:
-	return sample_keys([
+	return act_keys([
 		[0.0, REST_POS, REST_ROT, HOLD],
 		[0.30, Vector3(0.24, -0.34, -0.62), Vector3(0.00, 0.00, 0.10), HOLD],
 		[0.85, Vector3(0.16, -0.24, -0.66), Vector3(0.00, 0.00, 0.10)],
@@ -54,8 +54,16 @@ func _inspect_pose(time: float) -> Array[Vector3]:
 		[2.45, Vector3(0.32, -0.21, -0.57), Vector3(0.08, 0.20, 1.28), HOLD],
 		[2.70, Vector3(0.40, -0.30, -0.50), Vector3(0.10, -0.30, -0.95), HOLD],
 		[3.4, REST_POS, REST_ROT, HOLD],
-	], time)
+	], time, 0.05)
 
+
+func _regrips(side: float) -> Array:
+	match _gesture:
+		&"inspect":
+			return [1.36, 2.72] if side > 0.0 else []
+		&"slam", &"erupt":
+			return [0.02, 0.50]
+	return []
 
 
 func set_burning(on: bool) -> void:
@@ -518,6 +526,13 @@ func _apply_pose(delta: float) -> void:
 					var near := _part(gt, 1.40, 1.70) * (1.0 - _part(gt, 2.42, 2.62))
 					left_target_pos = Vector3(-0.40, -0.34, -0.46).lerp(blade * on_blade, near)
 					left_target_rot = Vector3(0.30, -0.30, -0.20).lerp(Vector3(0.65, -0.62, -0.35), near)
+					# The idle hand sways with the wheel, and flicks the embers off after the edge.
+					var idle := 1.0 - near
+					left_target_pos += Vector3(sin(gt * 4.4) * 0.030, cos(gt * 5.1) * 0.025, 0.0) * idle
+					left_target_rot += Vector3(sin(gt * 5.1) * 0.12, 0.0, cos(gt * 4.4) * 0.18) * idle
+					var flick := _toss(gt, 2.44, 2.80)
+					left_target_pos += Vector3(-0.08, 0.10, 0.02) * flick
+					left_target_rot += Vector3(0.45, 0.30, 0.50) * flick
 					left_elbow = Vector3(-0.85, -0.75, 0.10)
 			&"erupt":
 				# Pound shaft butt straight down (0..0.22s), then burst both arms wide outward!

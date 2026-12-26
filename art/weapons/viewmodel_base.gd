@@ -332,6 +332,11 @@ func _hold(hand: ViewHand, open := 0.0) -> void:
 		var loose := sin(PI * clampf(_attack_time / impact, 0.0, 1.0))
 		for i in 5:
 			goal[i] += clench - 0.07 * i * loose
+	if _gesture != &"":
+		for moment: float in _regrips(hand.side):
+			for i in 5:
+				var near := (_gesture_time - moment - i * 0.045) / 0.075
+				goal[i] -= 0.55 * exp(-near * near)
 	for i in 5:
 		goal[i] = lerpf(goal[i], 0.10 + 0.05 * i, open)
 	hand.set_goal(goal, open)
@@ -357,6 +362,28 @@ func _place_hand(hand: ViewHand, arm: Arm, at: Vector3, along: Vector3, radius: 
 	hand.transform = Transform3D(pose.basis.orthonormalized().scaled(Vector3.ONE * size), pose.origin)
 	hand.hold_on(at, along.normalized(), radius, freedom * 2.0)
 	arm.pose(hand.wrist(), shoulder, elbow_hint)
+
+
+## Pose of a hand in a gesture. The arm leads, the wrist drags behind it and arrives last.
+static func act_keys(keys: Array, time: float, drag := 0.028) -> Array[Vector3]:
+	var length: float = keys[keys.size() - 1][0]
+	var pose := sample_keys(keys, time)
+	pose[1] = sample_keys(keys, time - drag * sin(PI * clampf(time / length, 0.0, 1.0)))[1]
+	return pose
+
+
+## Both hands from keys for the right one: the left mirrors them `later`, so that they never move as one.
+## Returns position and rotation of the left, then of the right hand.
+static func act_pair(right: Array, left: Array, time: float, later := 0.0) -> Array[Vector3]:
+	var length: float = left[left.size() - 1][0]
+	var r := act_keys(right, time)
+	var l := act_keys(left, time - later * sin(PI * clampf(time / length, 0.0, 1.0)))
+	return [l[0] * Vector3(-1.0, 1.0, 1.0), l[1] * Vector3(1.0, -1.0, -1.0), r[0], r[1]]
+
+
+## Moments at which a gesture renews the grip of one hand: the fingers lift one after the other and close again.
+func _regrips(_side: float) -> Array:
+	return []
 
 
 ## Tilts the plane of a quick cut, so that consecutive cuts differ.
