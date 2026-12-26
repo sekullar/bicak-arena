@@ -1,0 +1,41 @@
+Ability symbols from https://game-icons.net, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Changed: the black background was removed.
+
+- windy_c.svg: "whirlwind" by Lorc
+- windy_q.svg: "wind-slap" by Lorc
+- windy_e.svg: "sprint" by Lorc
+- windy_x.svg: "tornado" by Lorc
+- bulli_c.svg: "charging-bull" by Delapouite
+- bulli_q.svg: "mailed-fist" by Lorc
+- bulli_e.svg: "rock" by Lorc
+- bulli_x.svg: "quake-stomp" by Lorc
+- foxi_c.svg: "fox-head" by Lorc
+- foxi_q.svg: "hidden" by Lorc
+- foxi_e.svg: "harpoon-chain" by Lorc
+- foxi_x.svg: "two-shadows" by Lorc
+- fismo_c.svg: "volcano" by Lorc
+- fismo_q.svg: "fire-shield" by Lorc
+- fismo_e.svg: "scythe" by Lorc
+- fismo_x.svg: "fire-ray" by Lorc
+- morvi_c.svg: "spectre" by Lorc
+- morvi_q.svg: "raven" by Lorc
+- morvi_e.svg: "blade-fall" by Lorc
+- morvi_x.svg: "crow-dive" by Lorc
+- drak_c.svg: "circle-claws" by Lorc
+- drak_q.svg: "bat-wing" by Lorc
+- drak_e.svg: "fluffy-cloud" by Lorc
+- drak_x.svg: "pretty-fangs" by Lorc
+- zappi_c.svg: "unstable-orb" by Lorc
+- zappi_q.svg: "thunderball" by Lorc
+- zappi_e.svg: "lightning-storm" by Lorc
+- zappi_x.svg: "focused-lightning" by Lorc
+- hanz_c.svg: "quick-slash" by Lorc
+- hanz_q.svg: "sword-clash" by Lorc
+- hanz_e.svg: "crossed-slashes" by Lorc
+- hanz_x.svg: "sea-dragon" by Lorc
+- shad_c.svg: "spinning-blades" by Lorc
+- shad_q.svg: "shadow-follower" by Lorc
+- shad_e.svg: "relic-blade" by Lorc
+- shad_x.svg: "running-ninja" by DarkZaitzev
+- morvi_c_again.svg: "soul" by Delapouite
+- shad_q_again.svg: "hooded-figure" by DarkZaitzev

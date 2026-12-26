@@ -53,7 +53,7 @@ func _ready() -> void:
 	main._leave("", false)
 	await _wait(10)
 	await _shoot(arguments[0] + "_menu.jpg")
-	main.get_node("Menus/MainMenu")._open_guide()
+	main.get_node("Menus/MainMenu").open_page(1)
 	await _wait(60)
 	await _shoot(arguments[0] + "_guide.jpg")
 	get_tree().quit()

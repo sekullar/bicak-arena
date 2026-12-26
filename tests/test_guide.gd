@@ -14,30 +14,49 @@ func _ready() -> void:
 	var screen: CharacterScreen = menu._screen
 	await _wait(0.3)
 	await _shot(folder, "menu")
-	menu._char_cards[2].pressed.emit()
-	_check(menu._selected_character == 2 and not screen.visible, "one press only selects")
-	menu._char_cards[2].pressed.emit()
-	_check(screen.visible and not menu._content.visible and screen._title.text == "FOXI", "the second opens the page", screen._title.text)
+	_check(menu._page == menu.Page.HOME and not screen.visible, "starts on the first page")
+	menu.open_page(menu.Page.CHARACTERS)
+	await _wait(0.3)
+	screen.tiles[2].pressed.emit()
+	_check(menu._selected_character == 2 and screen._title.text == "FOXI" and screen.tiles[2].chosen, "a face chooses", screen._title.text)
 	for index in Match.CHARACTERS.size():
-		screen._show(index)
+		screen.pick(index)
+		var icons := {}
 		for slot in 4:
-			screen.play(slot)
+			screen.show_ability(slot)
+			menu.play(slot)
+			icons[AbilityIcons.of(index, slot).resource_path] = true
 			await _wait(0.1)
-		await _wait(0.6)
-		var needed: Vector2 = screen.get_child(0).get_child(0).get_combined_minimum_size()
-		_check(needed.x <= 1210.0 and needed.y <= 690.0, "page of %s fits" % Match.CHARACTERS[index].display_name, needed)
-		_check(screen._sheet.get_child_count() == (8 if index >= 7 else 9) and screen._studio.model != null, "with model, abilities and combos")
+			var text: Label = screen._ability_text
+			_check(text.size.y <= text.custom_minimum_size.y + 1.0, "text of ability %d fits" % slot, text.size.y)
+		await _wait(0.5)
+		var end: float = screen._right.position.y + screen._right.get_combined_minimum_size().y
+		_check(end <= screen.tiles[0].global_position.y - 4.0, "page of %s fits" % Match.CHARACTERS[index].display_name, end)
+		_check(screen._right.size.x <= 413.0 and screen._left.size.x <= 341.0, "also sideways", [screen._right.size.x, screen._left.size.x])
+		_check(icons.size() == 4 and screen._combos.get_child_count() == CharacterGuide.combos(index).size() and menu._stage.model != null,
+				"with model, symbols and combos")
 		await _shot(folder, "sayfa%d" % index)
 	_press("ui_page_down", true)
 	await _wait(0.1)
-	_check(screen._character == 0, "goes round", screen._character)
+	_check(menu._selected_character == 0, "goes round", menu._selected_character)
+	screen.step(5)
 	_press("ui_cancel", true)
 	await _wait(0.1)
-	_check(not screen.visible and menu._content.visible and menu._selected_character == 2, "Esc goes back and changes nothing")
-	menu._guide_btn.pressed.emit()
-	screen._step(3)
-	screen._choose.pressed.emit()
-	_check(not screen.visible and menu._selected_character == 5, "chosen on the page", menu._selected_character)
+	_check(not screen.visible and menu._page == menu.Page.HOME and menu._selected_character == 5, "Esc goes back with the choice")
+	menu._name_input.text = "  "
+	menu._open_match(false)
+	menu._start.pressed.emit()
+	_check(menu._page == menu.Page.HOME and menu._message_panel.visible and not main.get_node("Match").active, "without a name back to the name")
+	menu._name_input.text = "Ben"
+	for page in 4:
+		menu.open_page(page)
+		await _wait(0.1)
+		var column: Control = menu._pages[page].get_child(0)
+		var needed: float = column.offset_top + column.get_combined_minimum_size().y - column.offset_bottom
+		_check(needed <= 720.0, "page %d fits the window" % page, needed)
+	menu.set_busy(true)
+	_check(screen.tiles[0].disabled and menu._start.disabled and menu._back.disabled, "nothing to press while connecting")
+	menu.set_busy(false)
 
 	main._on_practice_requested("Ben", 5)
 	await _wait(0.5)

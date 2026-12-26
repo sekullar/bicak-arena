@@ -83,21 +83,9 @@ func _gap(height: float) -> Control:
 func _add_word(text: String, action: Callable, font_size := 38) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	button.custom_minimum_size.x = 250.0
-	button.add_theme_font_override("font", UiStyle.HEAVY_FONT)
-	button.add_theme_font_size_override("font_size", font_size)
-	var empty := UiStyle.make_strip(Color.TRANSPARENT, Color.TRANSPARENT, 16, 3)
-	var lit := UiStyle.make_strip(Color(1.0, 1.0, 1.0, 0.10), UiStyle.TEXT_WHITE, 16, 3)
-	var chosen := UiStyle.make_strip(Color(UiStyle.DANGER, 0.82), Color.TRANSPARENT, 16, 3)
-	button.add_theme_stylebox_override("normal", empty)
-	button.add_theme_stylebox_override("hover", lit)
-	button.add_theme_stylebox_override("focus", lit)
-	button.add_theme_stylebox_override("pressed", chosen)
-	button.add_theme_stylebox_override("hover_pressed", chosen)
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, UiStyle.TEXT_WHITE)
+	UiStyle.apply_word_theme(button, font_size)
 	button.pressed.connect(action)
 	_column.add_child(button)
 	return button

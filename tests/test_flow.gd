@@ -25,6 +25,7 @@ func _ready() -> void:
 	name_field.text = "Deneme"
 	for round_ in 2:
 		_press(menu, "Antrenman")
+		_press(menu, "Antrenmana gir")
 		await _wait(30)
 		_check(not menu.visible and game.fighters.size() == 4, "practice starts", game.fighters.size())
 		_check(game.local_fighter() != null and game.local_fighter().player_name == "Deneme", "name is used")
@@ -33,6 +34,7 @@ func _ready() -> void:
 		_check(menu.visible and game.fighters.is_empty(), "leaves to the menu")
 
 	_press(menu, "Oyun Kur")
+	_press(menu, "Oyunu başlat")
 	await _wait(30)
 	_check(multiplayer.multiplayer_peer is ENetMultiplayerPeer and game.fighters.size() == 1, "hosting starts")
 	_check(game.warmup and not main.get_node("Abilities").dev_mode, "waits for friends, without dev mode")

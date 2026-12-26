@@ -108,6 +108,36 @@ static func apply_choice_theme(btn: Button) -> void:
 		btn.add_theme_color_override(state, INK)
 
 
+## A big leaning word as an entry of a menu; pressed ones are the open page.
+static func apply_word_theme(btn: Button, font_size: int) -> void:
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.add_theme_font_override("font", HEAVY_FONT)
+	btn.add_theme_font_size_override("font_size", font_size)
+	var lit := make_strip(Color(1.0, 1.0, 1.0, 0.10), TEXT_WHITE, 16, 3)
+	var chosen := make_strip(Color(DANGER, 0.82), Color.TRANSPARENT, 16, 3)
+	var states := {"normal": make_strip(Color.TRANSPARENT, Color.TRANSPARENT, 16, 3), "hover": lit, "focus": lit,
+			"pressed": chosen, "hover_pressed": chosen}
+	states["disabled"] = states.normal
+	for state: String in states:
+		btn.add_theme_stylebox_override(state, states[state])
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		btn.add_theme_color_override(state, TEXT_WHITE)
+
+
+## The one red strip on a page that goes on.
+static func apply_go_theme(btn: Button, font_size: int) -> void:
+	apply_word_theme(btn, font_size)
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var states := {"normal": DANGER.darkened(0.14), "hover": DANGER.lightened(0.08), "focus": DANGER.darkened(0.14),
+			"pressed": DANGER.darkened(0.3), "disabled": Color(0.24, 0.25, 0.28, 0.85)}
+	for state: String in states:
+		var strip := make_strip(states[state], Color.TRANSPARENT, 26, 6)
+		if state == "focus":
+			strip.border_color = TEXT_WHITE
+			strip.set_border_width_all(2)
+		btn.add_theme_stylebox_override(state, strip)
+
+
 static func apply_slider_theme(slider: HSlider) -> void:
 	var states := {"slider": Color(1.0, 1.0, 1.0, 0.14), "grabber_area": TEXT_WHITE, "grabber_area_highlight": GOLD}
 	for state: String in states:

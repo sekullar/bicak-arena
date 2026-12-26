@@ -98,6 +98,16 @@ func _ensure_built() -> void:
 	_apply_pose(0.0)
 
 
+## False while the sculpted body is still being loaded.
+func is_dressed() -> bool:
+	return not Graphics.high or _sculpture != null or not SkinnedBody.exists(_skin_key())
+
+
+## Middle of the face, for portraits.
+func head_position() -> Vector3:
+	return _head.global_position + _head.global_basis.y * 0.16
+
+
 func _process(delta: float) -> void:
 	if not _built:
 		return
