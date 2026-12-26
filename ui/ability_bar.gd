@@ -108,47 +108,29 @@ class AbilitySlot extends Control:
 		var pulse := 0.5 + 0.5 * sin(pulse_phase)
 		var on_cd := (not is_ultimate) and cooldown_left > 0.001 and cooldown_total > 0.001
 		var ready_highlight := (is_ultimate and ult_ready) or (not is_ultimate and is_active)
+		var bright := accent_color.lightened(0.3) if accent_color.get_luminance() < 0.3 else accent_color
 
-		# Outer radiant glow halo when active or ultimate ready.
+		# A leaning pane of dark glass; the line below carries the colour.
+		var line := Color(bright, 0.9)
+		var pane := Color(0.03, 0.035, 0.05, 0.36)
 		if is_ultimate and ult_ready:
-			var glow_col := Color(UiStyle.GOLD.r, UiStyle.GOLD.g, UiStyle.GOLD.b, 0.30 + 0.24 * pulse)
-			_draw_rounded_box(rect.grow(5.0 + 2.0 * pulse), 16.0, glow_col)
-			var glow_col2 := Color(glow_color.r, glow_color.g, glow_color.b, 0.26 + 0.18 * pulse)
-			_draw_rounded_box(rect.grow(2.5), 14.0, glow_col2)
+			line = UiStyle.GOLD.lerp(Color.WHITE, 0.4 * pulse)
+			pane = Color(UiStyle.GOLD.darkened(0.45), 0.42 + 0.14 * pulse)
+			UiStyle.draw_strip(self, rect.grow(3.0), Color(UiStyle.GOLD, 0.10 + 0.12 * pulse))
 		elif is_active:
-			var glow_col := Color(glow_color.r, glow_color.g, glow_color.b, 0.34 + 0.22 * pulse)
-			_draw_rounded_box(rect.grow(4.0 + 1.5 * pulse), 15.0, glow_col)
-
-		# Chunky bottom ink drop-lip matching UiStyle panels.
-		var shadow_rect := Rect2(rect.position + Vector2(0.0, 4.0), rect.size)
-		_draw_rounded_box(shadow_rect, 12.0, UiStyle.INK)
-
-		# Main card border & interior background.
-		var border_col := UiStyle.INK
+			line = glow_color.lerp(Color.WHITE, 0.3 * pulse)
+			pane = Color(accent_color.darkened(0.3), 0.5)
+			UiStyle.draw_strip(self, rect.grow(3.0), Color(glow_color, 0.12 + 0.12 * pulse))
+		elif on_cd or is_ultimate:
+			line = Color(1.0, 1.0, 1.0, 0.22)
 		if denied_flash > 0.01:
-			border_col = UiStyle.DANGER
-		elif flash_timer > 0.01:
-			border_col = UiStyle.GOLD.lerp(Color.WHITE, clampf(flash_timer * 2.5, 0.0, 1.0))
-		elif is_ultimate and ult_ready:
-			border_col = UiStyle.GOLD.lerp(Color.WHITE, 0.25 + 0.35 * pulse)
-		elif is_active:
-			border_col = glow_color.lerp(Color.WHITE, 0.25 * pulse)
-
-		_draw_rounded_box(rect, 12.0, border_col)
-
+			line = line.lerp(UiStyle.DANGER, denied_flash)
+		UiStyle.draw_strip(self, rect, pane)
 		var inner := rect.grow(-3.0)
-		var bg_col := Color(0.14, 0.19, 0.31, 0.96)
-		if on_cd:
-			bg_col = Color(0.09, 0.11, 0.18, 0.94)
-		elif is_ultimate and ult_ready:
-			bg_col = Color(0.24, 0.22, 0.18, 0.98).lerp(accent_color.darkened(0.35), 0.38)
-		elif is_active:
-			bg_col = accent_color.darkened(0.52)
-		_draw_rounded_box(inner, 9.0, bg_col)
-
-		# Top glossy cartoon sheen strip inside the slot.
-		var sheen := Rect2(inner.position + Vector2(4.0, 3.0), Vector2(inner.size.x - 8.0, inner.size.y * 0.24))
-		_draw_rounded_box(sheen, 5.0, Color(1.0, 1.0, 1.0, 0.10 if not on_cd else 0.04))
+		if not is_ultimate:
+			var foot := Rect2(rect.position.x, rect.end.y - 4.0, rect.size.x - rect.size.y * UiStyle.LEAN, 4.0)
+			UiStyle.draw_strip(self, foot, Color(1.0, 1.0, 1.0, 0.16))
+			UiStyle.draw_strip(self, foot, line, 0.0, 1.0 - clampf(cooldown_left / cooldown_total, 0.0, 1.0) if on_cd else 1.0)
 
 		# Draw custom cartoon vector icon centered in the slot.
 		if plain:
@@ -156,108 +138,57 @@ class AbilitySlot extends Control:
 			return
 		var icon_center := inner.get_center() + Vector2(0.0, -3.0 if is_ultimate else 2.0)
 		var icon_radius := minf(inner.size.x, inner.size.y) * (0.31 if is_ultimate else 0.34)
-		var icon_alpha := 0.38 if on_cd else (0.58 if (is_ultimate and not ult_ready) else 1.0)
+		var icon_alpha := 0.3 if on_cd else (0.58 if (is_ultimate and not ult_ready) else 1.0)
 		_draw_ability_icon(icon_center, icon_radius, icon_alpha, ready_highlight)
 
 		# Radial cooldown sweep + bold centered seconds readout (slots 0..2).
 		if on_cd:
-			var frac := clampf(cooldown_left / cooldown_total, 0.0, 1.0)
-			_draw_radial_sweep(inner, frac)
 			var cd_text := "%.1f" % cooldown_left if cooldown_left < 3.0 else "%d" % int(ceilf(cooldown_left))
 			_draw_outlined_text(
 				inner.get_center() + Vector2(0.0, 10.0),
 				cd_text,
-				24,
+				30,
 				UiStyle.TEXT_WHITE,
-				5
+				6,
+				UiStyle.HEAVY_FONT
 			)
 
 		# Segmented ultimate charge bar along bottom of X slot.
 		if is_ultimate:
-			_draw_ultimate_segments(inner, pulse)
+			_draw_ultimate_segments(rect, pulse)
 
 		# Ready flash pop overlay.
 		if flash_timer > 0.01:
 			var fa := clampf(flash_timer / 0.34, 0.0, 1.0)
-			_draw_rounded_box(inner, 9.0, Color(1.0, 0.96, 0.72, fa * 0.58))
+			UiStyle.draw_strip(self, rect, Color(1.0, 0.97, 0.85, fa * 0.6))
 
 		# Denied brief red flash overlay.
 		if denied_flash > 0.01:
-			_draw_rounded_box(inner, 9.0, Color(1.0, 0.18, 0.22, denied_flash * 0.42))
+			UiStyle.draw_strip(self, rect, Color(UiStyle.DANGER, denied_flash * 0.42))
 
 		# Key letter badge (C, Q, E, X) at top-left corner of slot.
 		_draw_keycap(rect.position + Vector2(3.0, 3.0), ready_highlight)
 
 	func _draw_keycap(pos: Vector2, lit: bool) -> void:
-		var cap := Rect2(pos, Vector2(22.0, 21.0))
-		_draw_rounded_box(cap, 6.0, UiStyle.INK)
-		var fill := UiStyle.GOLD if (is_ultimate and ult_ready) else (accent_color if lit else Color(0.20, 0.26, 0.40, 1.0))
-		_draw_rounded_box(cap.grow(-2.0), 4.0, fill)
-		var text_col := UiStyle.INK if (is_ultimate and ult_ready) else UiStyle.TEXT_WHITE
-		var outline_w := 0 if (is_ultimate and ult_ready) else 3
-		_draw_outlined_text(cap.get_center() + Vector2(0.0, 4.5), key_letter, 13, text_col, outline_w)
+		var tint := UiStyle.GOLD if (is_ultimate and ult_ready) else (glow_color if lit else UiStyle.TEXT_WHITE)
+		_draw_outlined_text(pos + Vector2(20.0, 14.0), key_letter, 18, tint, 4)
 
-	func _draw_radial_sweep(inner: Rect2, frac: float) -> void:
-		var center := inner.get_center()
-		var max_r := inner.size.length() * 0.52
-		var steps := maxi(int(ceilf(frac * 28.0)), 3)
-		var start_a := -PI * 0.5
-		var end_a := start_a + frac * TAU
-
-		var pts := PackedVector2Array()
-		pts.append(center)
-		for i in steps + 1:
-			var a := lerpf(start_a, end_a, float(i) / float(steps))
-			var pt := center + Vector2(cos(a), sin(a)) * max_r
-			pt.x = clampf(pt.x, inner.position.x, inner.end.x)
-			pt.y = clampf(pt.y, inner.position.y, inner.end.y)
-			pts.append(pt)
-		draw_colored_polygon(pts, Color(0.04, 0.05, 0.10, 0.68))
-
-		# Bright sweep clock-hand line along the cooldown front.
-		var edge_pt := center + Vector2(cos(end_a), sin(end_a)) * (minf(inner.size.x, inner.size.y) * 0.48)
-		edge_pt.x = clampf(edge_pt.x, inner.position.x + 2.0, inner.end.x - 2.0)
-		edge_pt.y = clampf(edge_pt.y, inner.position.y + 2.0, inner.end.y - 2.0)
-		draw_line(center, edge_pt, accent_color.lightened(0.25), 2.5, true)
-
-	func _draw_ultimate_segments(inner: Rect2, pulse: float) -> void:
-		var seg_area := Rect2(
-			Vector2(inner.position.x + 5.0, inner.end.y - 14.0),
-			Vector2(inner.size.x - 10.0, 10.0)
-		)
+	func _draw_ultimate_segments(rect: Rect2, pulse: float) -> void:
 		var total := maxi(ult_needed, 1)
 		var filled := clampi(ult_points, 0, total)
-
-		if total <= 10:
-			var gap := 3.0
-			var seg_w := (seg_area.size.x - gap * float(total - 1)) / float(total)
-			for i in total:
-				var sx := seg_area.position.x + float(i) * (seg_w + gap)
-				var s_rect := Rect2(Vector2(sx, seg_area.position.y), Vector2(seg_w, seg_area.size.y))
-				_draw_rounded_box(s_rect, 3.0, UiStyle.INK)
-				var is_filled := ult_ready or i < filled
-				var col := Color(0.20, 0.24, 0.34, 1.0)
-				if ult_ready:
-					col = UiStyle.GOLD.lerp(Color.WHITE, 0.20 + 0.35 * pulse)
-				elif is_filled:
-					col = accent_color.lerp(UiStyle.GOLD, 0.45)
-				_draw_rounded_box(s_rect.grow(-1.5), 2.0, col)
-		else:
-			_draw_rounded_box(seg_area, 4.0, UiStyle.INK)
-			var track := seg_area.grow(-1.5)
-			_draw_rounded_box(track, 3.0, Color(0.20, 0.24, 0.34, 1.0))
-			var ratio := 1.0 if ult_ready else clampf(float(filled) / float(total), 0.0, 1.0)
-			if ratio > 0.005:
-				var fill_rect := Rect2(track.position, Vector2(track.size.x * ratio, track.size.y))
-				var col := UiStyle.GOLD.lerp(Color.WHITE, 0.2 + 0.3 * pulse) if ult_ready else accent_color.lerp(UiStyle.GOLD, 0.45)
-				_draw_rounded_box(fill_rect, 3.0, col)
-
-		# Compact top-right counter (e.g. "4/6") or "HAZIR" tag when ultimate is ready.
-		var badge_pos := Vector2(inner.end.x - 19.0, inner.position.y + 15.0)
+		var foot := Rect2(rect.position.x, rect.end.y - 6.0, rect.size.x - rect.size.y * UiStyle.LEAN, 6.0)
+		UiStyle.draw_strip(self, foot, Color(1.0, 1.0, 1.0, 0.16))
+		var share := 1.0 if ult_ready else float(filled) / total
+		var bright := accent_color.lightened(0.3) if accent_color.get_luminance() < 0.3 else accent_color
+		UiStyle.draw_strip(self, foot, UiStyle.GOLD.lerp(Color.WHITE, 0.5 * pulse) if ult_ready else bright, 0.0, share)
+		if total <= 12 and not ult_ready:
+			for i in range(1, total):
+				var x := foot.position.x + foot.size.x * i / total
+				draw_line(Vector2(x + 1.0, foot.position.y), Vector2(x, foot.end.y), Color(0.0, 0.0, 0.0, 0.6), 2.0)
 		if ult_ready:
-			_draw_outlined_text(badge_pos + Vector2(-9.0, 0.0), "HAZIR", 11, UiStyle.GOLD, 4)
+			_draw_outlined_text(Vector2(rect.end.x - 26.0, rect.position.y + 17.0), "HAZIR", 15, UiStyle.GOLD, 4)
 		else:
-			_draw_outlined_text(badge_pos, "%d/%d" % [filled, total], 12, UiStyle.TEXT_MUTED, 3)
+			_draw_outlined_text(Vector2(rect.end.x - 20.0, rect.position.y + 17.0), "%d/%d" % [filled, total], 15, UiStyle.TEXT_MUTED, 3)
 
 	func _draw_ability_icon(center: Vector2, r: float, alpha: float, lit: bool) -> void:
 		var primary := accent_color.lightened(0.18 if lit else 0.05)
@@ -1301,14 +1232,12 @@ class AbilitySlot extends Control:
 		_box_style.corner_radius_bottom_right = cr
 		draw_style_box(_box_style, rect)
 
-	func _draw_outlined_text(pos: Vector2, text: String, font_size: int, color: Color, outline: int) -> void:
-		var font := ThemeDB.fallback_font
-		if font == null:
-			return
+	func _draw_outlined_text(pos: Vector2, text: String, font_size: int, color: Color, outline: int,
+			font: Font = get_theme_default_font()) -> void:
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		var draw_pos := Vector2(pos.x - text_size.x * 0.5, pos.y)
 		if outline > 0:
-			draw_string_outline(font, draw_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline, UiStyle.INK)
+			draw_string_outline(font, draw_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline, Color(0.0, 0.0, 0.0, 0.5))
 		draw_string(font, draw_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
@@ -1346,9 +1275,7 @@ func _ensure_built() -> void:
 	_dev_tag.offset_right = 58.0
 	_dev_tag.offset_top = -30.0
 	_dev_tag.offset_bottom = -4.0
-	_dev_tag.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		Color(0.24, 0.16, 0.08, 0.96), UiStyle.GOLD, 8, 2, 2, 10, 2
-	))
+	_dev_tag.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(_dev_tag)
 
 	var dev_lbl := Label.new()
@@ -1357,19 +1284,16 @@ func _ensure_built() -> void:
 	UiStyle.style_label(dev_lbl, 12, UiStyle.GOLD, 3)
 	_dev_tag.add_child(dev_lbl)
 
-	# Chunky HUD-matched bar frame.
 	_frame_panel = PanelContainer.new()
 	_frame_panel.name = "BarFrame"
 	_frame_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_frame_panel.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_BG, UiStyle.INK, 16, 3, 6, 8, 5
-	))
+	_frame_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(_frame_panel)
 
 	var hbox := HBoxContainer.new()
 	hbox.name = "SlotsRow"
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", 0)
 	_frame_panel.add_child(hbox)
 
 	_slots.clear()

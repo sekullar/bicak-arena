@@ -286,6 +286,16 @@ func jolt() -> float:
 	return _shake * _shake
 
 
+## Yaw and pitch of the view.
+func look() -> Vector2:
+	return Vector2(_yaw, _pitch)
+
+
+## How the view trembles at the moment, up to about 1 per axis, before the wish of the player for less.
+func tremble() -> Vector3:
+	return _wave(0.0) * _shake * _shake
+
+
 func _process(delta: float) -> void:
 	if _fighter == null:
 		return
@@ -304,8 +314,8 @@ func _process(delta: float) -> void:
 	_advance_kick(delta)
 	var shake := _shake * _shake * MAX_SHAKE * Graphics.shake
 	var trembling := Vector3(randf_range(-shake, shake), randf_range(-shake, shake), randf_range(-shake, shake))
+	_shake_time += delta
 	if Graphics.high:
-		_shake_time += delta
 		trembling = _wave(0.0) * _shake * _shake * WIDE_SHAKE * Graphics.shake
 		camera.global_position += _wave(40.0) * _shake * _shake * EYE_SHAKE * Graphics.shake
 	var motion := _kick + Vector3(sin(_dizzy_time * 3.1) * 0.07, sin(_dizzy_time * 2.3) * 0.10,

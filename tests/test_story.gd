@@ -116,10 +116,10 @@ func _test_every_kill(me: Fighter, victim: Fighter) -> void:
 	var music: Music = _main.get_node("Music")
 	_check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(maxf(music.volume, 0.01)) - Music.DUCK_DB) < 0.1, "music steps back", AudioServer.get_bus_volume_db(music_bus))
 	var before := announcer.volume
-	var slider: HSlider = _main.get_node("Menus/Pause/Box/Announcer")
+	var slider: HSlider = _main.get_node("Menus/Pause").sliders.Announcer
 	var bus := AudioServer.get_bus_index(Announcer.BUS)
 	slider.value = 0.5
-	_check(absf(AudioServer.get_bus_volume_db(bus) + 6.0) < 0.1 and _main.get_node("Menus/Pause/Box/AnnouncerLabel").text == "Anons: %50", "announcer has its own volume", AudioServer.get_bus_volume_db(bus))
+	_check(absf(AudioServer.get_bus_volume_db(bus) + 6.0) < 0.1 and _main.get_node("Menus/Pause").text_of("Announcer") == "%50", "announcer has its own volume", AudioServer.get_bus_volume_db(bus))
 	var settings := ConfigFile.new()
 	settings.load(VoiceLines.SETTINGS_PATH)
 	_check(settings.get_value("ses", "anons") == 0.5 and settings.has_section_key("ses", "anons"), "which is remembered")

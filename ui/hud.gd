@@ -1,9 +1,10 @@
 extends CanvasLayer
-## Cartoon FPS Arena HUD. Leaves bottom-centre clear for four future ability slots.
+## What a player sees over the match. Everything but the crosshair hangs on springs, see HudMotion.
 
 const MAX_KILL_FEED := 5
 const KILL_FEED_LIFETIME := 5.5
-const KILL_FEED_FADE := 1.2
+const KILL_FEED_FADE := 0.6
+const KILL_FEED_ENTER := 0.22
 const HIT_DURATION := 0.22
 const KILL_HIT_DURATION := 0.34
 const DAMAGE_DURATION := 0.85
@@ -14,104 +15,156 @@ class ReticleCanvas extends Control:
 	var hit_duration := 0.22
 	var hit_killed := false
 	var damage_arcs: Array[Dictionary] = []
-	var damage_flash := 0.0
 
 	func _draw() -> void:
 		var center := size * 0.5
 
-		# Subtle red screen-edge vignette on recent damage.
-		if damage_flash > 0.01:
-			var border := 26.0
-			var col := Color(0.98, 0.16, 0.20, damage_flash * 0.28)
-			draw_rect(Rect2(0.0, 0.0, size.x, border), col)
-			draw_rect(Rect2(0.0, size.y - border, size.x, border), col)
-			draw_rect(Rect2(0.0, border, border, size.y - border * 2.0), col)
-			draw_rect(Rect2(size.x - border, border, border, size.y - border * 2.0), col)
-
-		# Directional damage curved chevron arcs around crosshair (0 = front/top, + = right).
-		var arc_radius := 98.0
+		# Where damage came from: a thin blade on a circle (0 = front/top, + = right).
 		for entry in damage_arcs:
-			var alpha: float = clampf(float(entry["timer"]) / DAMAGE_DURATION, 0.0, 1.0)
-			var screen_angle: float = float(entry["angle"]) - PI * 0.5
-			var spread := 0.36
-			var inner_r := arc_radius - 6.0
-			var outer_r := arc_radius + 7.0
-			var pts := PackedVector2Array([
-				center + Vector2(cos(screen_angle - spread), sin(screen_angle - spread)) * (inner_r + 3.0),
-				center + Vector2(cos(screen_angle - spread * 0.48), sin(screen_angle - spread * 0.48)) * outer_r,
-				center + Vector2(cos(screen_angle), sin(screen_angle)) * (outer_r + 11.0),
-				center + Vector2(cos(screen_angle + spread * 0.48), sin(screen_angle + spread * 0.48)) * outer_r,
-				center + Vector2(cos(screen_angle + spread), sin(screen_angle + spread)) * (inner_r + 3.0),
-				center + Vector2(cos(screen_angle), sin(screen_angle)) * (inner_r + 1.0),
-			])
-			draw_colored_polygon(pts, Color(1.0, 0.16, 0.22, alpha * 0.94))
-			var outline_pts := PackedVector2Array(pts)
-			outline_pts.append(pts[0])
-			draw_polyline(outline_pts, Color(0.08, 0.05, 0.10, alpha * 0.96), 2.8, true)
+			var share: float = clampf(float(entry["timer"]) / DAMAGE_DURATION, 0.0, 1.0)
+			var middle: float = float(entry["angle"]) - PI * 0.5
+			var radius := 96.0 + 16.0 * pow(share, 4.0)
+			var points := PackedVector2Array()
+			for i in 13:
+				var part := i / 6.0 - 1.0
+				points.append(center + Vector2.from_angle(middle + part * 0.42) * (radius + 9.0 * (1.0 - part * part)))
+			for i in range(11, 0, -1):
+				var part := i / 6.0 - 1.0
+				points.append(center + Vector2.from_angle(middle + part * 0.42) * radius)
+			draw_colored_polygon(points, Color(UiStyle.DANGER, share * 0.9))
 
-		# Chunky cartoon crosshair (thick dark ink outline + bright white inner ticks).
-		var gap := 6.0
-		var tick := 9.0
+		# Four thin ticks and a dot, dark behind so that they stay visible on snow.
 		var dirs: Array[Vector2] = [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]
 		for d in dirs:
-			var p0 := center + d * gap
-			var p1 := center + d * (gap + tick)
-			draw_line(p0 - d * 1.5, p1 + d * 1.5, UiStyle.INK, 6.0, true)
+			draw_line(center + d * 5.0, center + d * 14.0, Color(0.0, 0.0, 0.0, 0.45), 4.0, true)
 		for d in dirs:
-			var p0 := center + d * gap
-			var p1 := center + d * (gap + tick)
-			draw_line(p0, p1, Color.WHITE, 2.8, true)
-		draw_circle(center, 3.3, UiStyle.INK)
-		draw_circle(center, 1.8, Color.WHITE)
+			draw_line(center + d * 6.0, center + d * 13.0, Color(1.0, 1.0, 1.0, 0.92), 1.8, true)
+		draw_circle(center, 2.4, Color(0.0, 0.0, 0.0, 0.45), true, -1.0, true)
+		draw_circle(center, 1.3, Color.WHITE, true, -1.0, true)
 
-		# Hit / Kill marker diagonal X ticks.
 		if hit_timer > 0.0:
 			var t := clampf(hit_timer / maxf(hit_duration, 0.01), 0.0, 1.0)
-			var pop := (1.0 - t) * (10.0 if hit_killed else 5.0)
-			var h_gap := (10.0 if hit_killed else 8.0) + pop
-			var h_len := 15.0 if hit_killed else 11.0
-			var h_col := Color(1.0, 0.20, 0.24, t) if hit_killed else Color(1.0, 0.94, 0.35, t)
-			var ink_col := Color(UiStyle.INK.r, UiStyle.INK.g, UiStyle.INK.b, t)
-			var diags: Array[Vector2] = [
-				Vector2(1.0, 1.0).normalized(),
-				Vector2(-1.0, 1.0).normalized(),
-				Vector2(1.0, -1.0).normalized(),
-				Vector2(-1.0, -1.0).normalized(),
-			]
-			for dg in diags:
-				var a := center + dg * h_gap
-				var b := center + dg * (h_gap + h_len)
-				draw_line(a - dg * 1.5, b + dg * 1.5, ink_col, 6.5 if hit_killed else 5.5, true)
-				draw_line(a, b, h_col, 3.5 if hit_killed else 2.8, true)
+			var gap := (9.0 if hit_killed else 8.0) + (1.0 - t) * (12.0 if hit_killed else 5.0)
+			var length := 17.0 if hit_killed else 10.0
+			var color := Color(1.0, 0.16, 0.18, t) if hit_killed else Color(1.0, 1.0, 1.0, t)
+			for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				var way := d.normalized()
+				draw_line(center + way * (gap - 1.0), center + way * (gap + length + 1.0), Color(0.0, 0.0, 0.0, t * 0.5), 4.6, true)
+				draw_line(center + way * gap, center + way * (gap + length), color, 2.6 if hit_killed else 2.0, true)
 
 
+## Name, number and bar of the own health, without a box around them.
+class HealthCanvas extends Control:
+	const BAR := Rect2(0.0, 74.0, 330.0, 11.0)
+	const FLASH := 0.35
+
+	var title := ""
+	var color := UiStyle.TEAL
+	var current := 100
+	var maximum := 100
+	var shield := 0
+	## Shares of the bar as drawn: they flow after the real value.
+	var shown := 1.0
+	var trail := 1.0
+	var number := 100.0
+	var flash := 0.0
+	var gain := 0.0
+	var _trail_wait := 0.0
+	var _pulse := 0.0
+
+	func share() -> float:
+		return clampf(float(current) / maxf(maximum, 1.0), 0.0, 1.0)
+
+	func change(to: int, of: int, other_body: bool) -> void:
+		if other_body:
+			shown = clampf(float(to) / of, 0.0, 1.0)
+			trail = shown
+			number = to
+			flash = 0.0
+			gain = 0.0
+		elif to < current:
+			flash = 1.0
+			_trail_wait = 0.35
+		elif to > current:
+			gain = 1.0
+		current = to
+		maximum = of
+		queue_redraw()
+
+	func advance(delta: float) -> void:
+		var wanted := share()
+		var danger := wanted > 0.0 and wanted <= 0.3
+		if is_equal_approx(shown, wanted) and is_equal_approx(trail, wanted) and flash <= 0.0 and gain <= 0.0 \
+				and is_equal_approx(number, current) and not danger:
+			return
+		var rate := 1.0 - exp(-14.0 * delta)
+		shown = wanted if absf(shown - wanted) < 0.002 else lerpf(shown, wanted, rate)
+		number = float(current) if absf(number - current) < 0.5 else lerpf(number, current, rate)
+		_trail_wait -= delta
+		if trail < shown:
+			trail = shown
+		elif _trail_wait <= 0.0:
+			trail = move_toward(trail, wanted, delta * (0.15 + (trail - wanted) * 4.0))
+		flash = maxf(flash - delta / FLASH, 0.0)
+		gain = maxf(gain - delta * 2.0, 0.0)
+		_pulse += delta * 6.0
+		queue_redraw()
+
+	func _draw() -> void:
+		var small := get_theme_default_font()
+		var ratio := share()
+		var low := ratio <= 0.3
+		var bright := color.lightened(0.2) if color.get_luminance() < 0.3 else color
+		var fill := UiStyle.DANGER.lightened(0.18 * (0.5 + 0.5 * sin(_pulse))) if low else bright
+		_text(small, Vector2(18.0, 14.0), title, 19, bright)
+		var big := UiStyle.HEAVY_FONT
+		var text := str(roundi(number))
+		var letters := UiStyle.TEXT_WHITE.lerp(UiStyle.DANGER, maxf(flash, 0.75 if low else 0.0)).lerp(UiStyle.SUCCESS, gain * 0.7)
+		var grown := 1.0 + 0.16 * flash * flash
+		draw_set_transform(Vector2(12.0, 66.0), 0.0, Vector2.ONE * grown)
+		_text(big, Vector2.ZERO, text, 54, letters)
+		var width := big.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 54).x
+		draw_set_transform(Vector2.ZERO)
+		var beside := 20.0 + width * grown
+		_text(small, Vector2(beside, 65.0), "/ %d" % maximum, 21, UiStyle.TEXT_MUTED)
+		if shield > 0:
+			_text(big, Vector2(beside + 52.0, 65.0), "+%d" % shield, 34, Color(1.0, 0.72, 0.25))
+		UiStyle.draw_strip(self, BAR.grow(2.0), Color(0.02, 0.02, 0.03, 0.42))
+		UiStyle.draw_strip(self, BAR, Color(1.0, 0.93, 0.85, 0.85), shown, trail)
+		UiStyle.draw_strip(self, BAR, fill.lerp(Color.WHITE, flash * 0.6), 0.0, shown)
+		if shield > 0:
+			var above := Rect2(BAR.position + Vector2(3.0, -7.0), Vector2(BAR.size.x, 4.0))
+			UiStyle.draw_strip(self, above, Color(1.0, 0.72, 0.25, 0.95), 0.0, minf(float(shield) / maximum, 1.0))
+		# One cut in the bar for every 25 points.
+		for mark in range(25, maximum, 25):
+			var x := BAR.position.x + (BAR.size.x - BAR.size.y * UiStyle.LEAN) * mark / maximum
+			draw_line(Vector2(x + BAR.size.y * UiStyle.LEAN, BAR.position.y), Vector2(x, BAR.end.y), Color(0.0, 0.0, 0.0, 0.5), 1.5, true)
+
+	func _text(font: Font, at: Vector2, text: String, font_size: int, tint: Color) -> void:
+		draw_string_outline(font, at + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0.0, 0.0, 0.0, 0.38))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)
+
+
+var motion := HudMotion.new()
+## Controls of other layers that move along.
+var companions: Array[Control] = []
 var _built := false
 var _root: Control
 var _reticle: ReticleCanvas
+## Dark red closing in from the edges: a short wave with each hit, breathing when little health is left.
+var _edges: TextureRect
+var _pain := 0.0
+var _clock := 0.0
 
-# Top-centre timer.
-var _timer_panel: PanelContainer
 var _timer_label: Label
-
-# Top-left compact top-3 leaderboard.
+var _timer_line: ColorRect
+var _timer_box: Control
 var _top3_list: VBoxContainer
 
-# Top-right kill feed.
 var _kill_feed_box: VBoxContainer
 var _kill_entries: Array[Dictionary] = []
 
-# Bottom-left character & health (bottom-centre intentionally left clear).
-var _char_swatch: Panel
-var _char_name_label: Label
-var _hp_value_label: Label
-var _hp_fill_bar: ColorRect
-var _hp_trail_bar: ColorRect
-var _hp_bar_holder: Control
-var _hp_current := 100
-var _hp_max := 100
-var _shield := 0
-var _hp_trail_ratio := 1.0
-var _char_color := UiStyle.TEAL
+var _health: HealthCanvas
 
 # Full scoreboard overlay.
 var _scoreboard_overlay: PanelContainer
@@ -145,7 +198,14 @@ func _ensure_built() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
 
-	# Fullscreen reticle / hit-marker / directional damage canvas.
+	_edges = TextureRect.new()
+	_edges.name = "Edges"
+	_edges.texture = _make_edges()
+	_edges.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_edges.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_edges.hide()
+	_root.add_child(_edges)
+
 	_reticle = ReticleCanvas.new()
 	_reticle.name = "ReticleCanvas"
 	_reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -160,95 +220,116 @@ func _ensure_built() -> void:
 	_build_match_end_overlay()
 
 	UiStyle.ignore_mouse_recursive(_root)
-	_refresh_health_visuals()
 	_refresh_scores_visuals()
 
 
+static func _make_edges() -> Texture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
+	gradient.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 1)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 1.0)
+	texture.width = 256
+	texture.height = 256
+	return texture
+
+
+## Lets the interface follow the view; see HudMotion.advance.
+func follow_view(delta: float, look: Vector2, falling: float, tremble: Vector3) -> void:
+	_ensure_built()
+	motion.advance(delta, look, falling, tremble)
+	var screen := _root.size
+	for part: Control in [_timer_box, _top3_list, _kill_feed_box, _health]:
+		motion.carry(part, screen)
+	for part in companions:
+		motion.carry(part, screen, 1.15)
+
+
 func _process(delta: float) -> void:
-	if not _built:
+	if not _built or not visible:
 		return
+	_clock += delta
+	_health.advance(delta)
 
-	# Smooth damage-trail bar behind health bar.
-	var target_ratio := clampf(float(_hp_current) / float(maxi(_hp_max, 1)), 0.0, 1.0)
-	if _hp_trail_ratio > target_ratio:
-		_hp_trail_ratio = maxf(target_ratio, _hp_trail_ratio - delta * 0.85)
-		_update_hp_bar_widths()
-	elif _hp_trail_ratio < target_ratio:
-		_hp_trail_ratio = target_ratio
-		_update_hp_bar_widths()
+	_pain = maxf(_pain - delta * 1.9, 0.0)
+	var left := _health.share()
+	var breath := 0.0
+	if left > 0.0 and left <= 0.3:
+		breath = lerpf(0.34, 0.16, left / 0.3) * (0.75 + 0.25 * sin(_clock * 5.0))
+	var red := maxf(_pain * _pain * 0.62, breath)
+	_edges.visible = red > 0.01
+	_edges.modulate = Color(0.72, 0.02, 0.05, red)
 
-	# Reticle animations (hit marker + directional damage wedges).
 	var need_redraw := false
 	if _reticle.hit_timer > 0.0:
 		_reticle.hit_timer = maxf(_reticle.hit_timer - delta, 0.0)
 		need_redraw = true
-
-	if _reticle.damage_flash > 0.0:
-		_reticle.damage_flash = maxf(_reticle.damage_flash - delta * 2.4, 0.0)
-		need_redraw = true
-
 	for i in range(_reticle.damage_arcs.size() - 1, -1, -1):
 		var entry := _reticle.damage_arcs[i]
 		entry["timer"] = float(entry["timer"]) - delta
 		if float(entry["timer"]) <= 0.0:
 			_reticle.damage_arcs.remove_at(i)
 		need_redraw = true
-
 	if need_redraw:
 		_reticle.queue_redraw()
 
-	# Fade & prune kill feed lines.
+	# Lines of the kill feed glide in from the edge and fade out.
 	for i in range(_kill_entries.size() - 1, -1, -1):
 		var item := _kill_entries[i]
 		item["time"] = float(item["time"]) - delta
 		var rem: float = float(item["time"])
 		var node := item["node"] as Control
 		if rem <= 0.0:
-			if is_instance_valid(node):
-				node.queue_free()
+			node.queue_free()
 			_kill_entries.remove_at(i)
-		elif rem < KILL_FEED_FADE and is_instance_valid(node):
-			node.modulate.a = clampf(rem / KILL_FEED_FADE, 0.0, 1.0)
+			continue
+		var entered := clampf((KILL_FEED_LIFETIME - rem) / KILL_FEED_ENTER, 0.0, 1.0)
+		node.offset_transform_position = Vector2(90.0 * pow(1.0 - entered, 3.0), 0.0)
+		node.modulate.a = minf(entered, clampf(rem / KILL_FEED_FADE, 0.0, 1.0))
 
 
 func set_health(current: int, maximum: int) -> void:
 	_ensure_built()
-	_hp_max = maxi(maximum, 1)
-	_hp_current = clampi(current, 0, _hp_max)
-	_refresh_health_visuals()
+	var most := maxi(maximum, 1)
+	var now := clampi(current, 0, most)
+	if now == _health.current and most == _health.maximum:
+		return
+	if now < _health.current and most == _health.maximum:
+		motion.push(Vector2(randf_range(-160.0, 160.0), 260.0))
+	_health.change(now, most, most != _health.maximum or _health.current == 0)
 
 
 ## Points on top of the health, shown behind the number.
 func set_shield(points: int) -> void:
 	_ensure_built()
-	if points != _shield:
-		_shield = points
-		_refresh_health_visuals()
+	if points != _health.shield:
+		_health.shield = points
+		_health.queue_redraw()
 
 
 func set_character(display_name: String, color: Color) -> void:
 	_ensure_built()
-	_char_color = color
-	_char_name_label.text = display_name.to_upper()
-	var sw := UiStyle.make_panel(color, UiStyle.INK, 8, 2, 2, 0, 0)
-	_char_swatch.add_theme_stylebox_override("panel", sw)
-	_refresh_health_visuals()
+	_health.title = display_name.to_upper()
+	_health.color = color
+	_health.queue_redraw()
 
 
 func set_time_left(seconds: float) -> void:
 	_ensure_built()
 	var clamped := maxf(seconds, 0.0)
 	var total_sec := int(ceilf(clamped))
-	var mins := total_sec / 60
-	var secs := total_sec % 60
 	var urgent := clamped <= 15.0 and clamped > 0.0
-	var text := "%02d:%02d" % [mins, secs]
+	var text := "%d:%02d" % [total_sec / 60, total_sec % 60]
 	# Every change of the colour would lay out the whole panel again.
 	if _timer_label.text == text and _timer_label.get_meta("urgent", not urgent) == urgent:
 		return
 	_timer_label.text = text
 	_timer_label.set_meta("urgent", urgent)
-	_timer_label.add_theme_color_override("font_color", UiStyle.DANGER if urgent else UiStyle.TEXT_WHITE)
+	_timer_label.add_theme_color_override("font_color", UiStyle.DANGER.lightened(0.2) if urgent else UiStyle.TEXT_WHITE)
+	_timer_line.color = UiStyle.DANGER if urgent else Color(UiStyle.TEXT_WHITE, 0.45)
 
 
 func set_scores(rows: Array) -> void:
@@ -278,49 +359,36 @@ func show_damage(from_angle: float) -> void:
 	})
 	if _reticle.damage_arcs.size() > 6:
 		_reticle.damage_arcs.remove_at(0)
-	_reticle.damage_flash = 1.0
+	_pain = 1.0
+	# Thrown away from the blow.
+	motion.push(Vector2(-sin(from_angle), cos(from_angle)) * 520.0)
 	_reticle.queue_redraw()
 
 
 func add_kill(killer: String, victim: String) -> void:
 	_ensure_built()
 	while _kill_entries.size() >= MAX_KILL_FEED:
-		var oldest := _kill_entries[0]
-		var old_node := oldest["node"] as Control
-		if is_instance_valid(old_node):
-			if old_node.get_parent() != null:
-				old_node.get_parent().remove_child(old_node)
-			old_node.queue_free()
-		_kill_entries.remove_at(0)
+		var oldest: Control = _kill_entries.pop_front()["node"]
+		_kill_feed_box.remove_child(oldest)
+		oldest.queue_free()
 
-	var pill := PanelContainer.new()
-	pill.size_flags_horizontal = Control.SIZE_SHRINK_END
-	pill.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		Color(0.11, 0.14, 0.23, 0.88), UiStyle.INK, 10, 2, 3, 12, 5
-	))
+	var line := PanelContainer.new()
+	line.size_flags_horizontal = Control.SIZE_SHRINK_END
+	line.offset_transform_enabled = true
+	line.modulate.a = 0.0
+	line.add_theme_stylebox_override("panel", UiStyle.make_strip(UiStyle.GLASS, UiStyle.DANGER, 14, 1))
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 8)
-	pill.add_child(hbox)
-
-	var k_lbl := Label.new()
-	k_lbl.text = killer
-	UiStyle.style_label(k_lbl, 16, UiStyle.GOLD, 4)
-	hbox.add_child(k_lbl)
-
-	var sep_lbl := Label.new()
-	sep_lbl.text = "»"
-	UiStyle.style_label(sep_lbl, 18, UiStyle.CORAL, 4)
-	hbox.add_child(sep_lbl)
-
-	var v_lbl := Label.new()
-	v_lbl.text = victim
-	UiStyle.style_label(v_lbl, 16, UiStyle.TEXT_WHITE, 4)
-	hbox.add_child(v_lbl)
-
-	UiStyle.ignore_mouse_recursive(pill)
-	_kill_feed_box.add_child(pill)
+	line.add_child(hbox)
+	for part: Array in [[killer, UiStyle.GOLD], ["»", UiStyle.DANGER.lightened(0.15)], [victim, UiStyle.TEXT_WHITE]]:
+		var label := Label.new()
+		label.text = part[0]
+		UiStyle.style_label(label, 17, part[1], 3)
+		hbox.add_child(label)
+	UiStyle.ignore_mouse_recursive(line)
+	_kill_feed_box.add_child(line)
 	_kill_entries.append({
-		"node": pill,
+		"node": line,
 		"time": KILL_FEED_LIFETIME,
 	})
 
@@ -356,137 +424,62 @@ func hide_match_end() -> void:
 
 
 func _build_timer_widget() -> void:
-	_timer_panel = PanelContainer.new()
-	_timer_panel.name = "TimerPanel"
-	_timer_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_timer_panel.offset_left = -82.0
-	_timer_panel.offset_right = 82.0
-	_timer_panel.offset_top = 14.0
-	_timer_panel.offset_bottom = 78.0
-	_timer_panel.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_BG, UiStyle.INK, 14, 3, 5, 16, 6
-	))
-	_root.add_child(_timer_panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", -2)
-	_timer_panel.add_child(vbox)
-
-	var cap := Label.new()
-	cap.text = "SÜRE"
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiStyle.style_label(cap, 12, UiStyle.GOLD, 3)
-	vbox.add_child(cap)
+	var box := VBoxContainer.new()
+	box.name = "Timer"
+	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	box.offset_left = -70.0
+	box.offset_right = 70.0
+	box.offset_top = 8.0
+	box.offset_bottom = 70.0
+	box.add_theme_constant_override("separation", -4)
+	_root.add_child(box)
+	_timer_box = box
 
 	_timer_label = Label.new()
-	_timer_label.text = "05:00"
+	_timer_label.text = "5:00"
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiStyle.style_label(_timer_label, 28, UiStyle.TEXT_WHITE, 5)
-	vbox.add_child(_timer_label)
+	UiStyle.style_headline(_timer_label, 42, UiStyle.TEXT_WHITE, 6)
+	box.add_child(_timer_label)
+
+	_timer_line = ColorRect.new()
+	_timer_line.custom_minimum_size = Vector2(54.0, 2.0)
+	_timer_line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_timer_line.color = Color(UiStyle.TEXT_WHITE, 0.45)
+	box.add_child(_timer_line)
 
 
 func _build_top3_widget() -> void:
-	var panel := PanelContainer.new()
-	panel.name = "Top3Panel"
-	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.offset_left = 18.0
-	panel.offset_top = 16.0
-	panel.offset_right = 266.0
-	panel.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_BG, UiStyle.INK, 14, 3, 5, 12, 8
-	))
-	_root.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 5)
-	panel.add_child(vbox)
-
-	var title := Label.new()
-	title.text = "LİDERLİK"
-	UiStyle.style_label(title, 13, UiStyle.GOLD, 3)
-	vbox.add_child(title)
-
 	_top3_list = VBoxContainer.new()
-	_top3_list.add_theme_constant_override("separation", 4)
-	vbox.add_child(_top3_list)
+	_top3_list.name = "Leaders"
+	_top3_list.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_top3_list.offset_left = 26.0
+	_top3_list.offset_top = 18.0
+	_top3_list.offset_right = 236.0
+	_top3_list.add_theme_constant_override("separation", 3)
+	_root.add_child(_top3_list)
 
 
 func _build_kill_feed_widget() -> void:
 	_kill_feed_box = VBoxContainer.new()
 	_kill_feed_box.name = "KillFeed"
 	_kill_feed_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_kill_feed_box.offset_left = -360.0
-	_kill_feed_box.offset_right = -18.0
-	_kill_feed_box.offset_top = 16.0
+	_kill_feed_box.offset_left = -380.0
+	_kill_feed_box.offset_right = -26.0
+	_kill_feed_box.offset_top = 18.0
 	_kill_feed_box.offset_bottom = 260.0
-	_kill_feed_box.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_kill_feed_box.add_theme_constant_override("separation", 6)
+	_kill_feed_box.add_theme_constant_override("separation", 4)
 	_root.add_child(_kill_feed_box)
 
 
 func _build_health_widget() -> void:
-	# Positioned bottom-left so bottom-centre stays completely free for four future ability slots.
-	var panel := PanelContainer.new()
-	panel.name = "HealthPanel"
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.offset_left = 20.0
-	panel.offset_right = 336.0
-	panel.offset_top = -114.0
-	panel.offset_bottom = -20.0
-	panel.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_BG, UiStyle.INK, 16, 3, 6, 14, 10
-	))
-	_root.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	panel.add_child(vbox)
-
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 10)
-	vbox.add_child(top_row)
-
-	_char_swatch = Panel.new()
-	_char_swatch.custom_minimum_size = Vector2(22.0, 22.0)
-	_char_swatch.add_theme_stylebox_override("panel", UiStyle.make_panel(UiStyle.TEAL, UiStyle.INK, 7, 2, 2, 0, 0))
-	top_row.add_child(_char_swatch)
-
-	_char_name_label = Label.new()
-	_char_name_label.text = "WINDY"
-	_char_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiStyle.style_label(_char_name_label, 19, UiStyle.TEXT_WHITE, 4)
-	top_row.add_child(_char_name_label)
-
-	_hp_value_label = Label.new()
-	_hp_value_label.text = "100 / 100"
-	_hp_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UiStyle.style_label(_hp_value_label, 22, UiStyle.TEXT_WHITE, 5)
-	top_row.add_child(_hp_value_label)
-
-	# Chunky framed health bar with damage trail.
-	var bar_frame := PanelContainer.new()
-	bar_frame.custom_minimum_size = Vector2(0.0, 28.0)
-	bar_frame.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		Color(0.06, 0.08, 0.14, 1.0), UiStyle.INK, 9, 3, 2, 3, 3
-	))
-	vbox.add_child(bar_frame)
-
-	_hp_bar_holder = Control.new()
-	_hp_bar_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hp_bar_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_hp_bar_holder.clip_contents = true
-	bar_frame.add_child(_hp_bar_holder)
-
-	_hp_trail_bar = ColorRect.new()
-	_hp_trail_bar.color = Color(1.0, 0.92, 0.45, 0.92)
-	_hp_trail_bar.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	_hp_bar_holder.add_child(_hp_trail_bar)
-
-	_hp_fill_bar = ColorRect.new()
-	_hp_fill_bar.color = UiStyle.TEAL
-	_hp_fill_bar.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	_hp_bar_holder.add_child(_hp_fill_bar)
+	_health = HealthCanvas.new()
+	_health.name = "Health"
+	_health.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_health.offset_left = 30.0
+	_health.offset_right = 366.0
+	_health.offset_top = -118.0
+	_health.offset_bottom = -28.0
+	_root.add_child(_health)
 
 
 func _build_scoreboard_overlay() -> void:
@@ -494,12 +487,14 @@ func _build_scoreboard_overlay() -> void:
 	_scoreboard_overlay.name = "ScoreboardOverlay"
 	_scoreboard_overlay.visible = false
 	_scoreboard_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	_scoreboard_overlay.offset_left = -310.0
-	_scoreboard_overlay.offset_right = 310.0
-	_scoreboard_overlay.offset_top = -245.0
-	_scoreboard_overlay.offset_bottom = 265.0
+	_scoreboard_overlay.custom_minimum_size.x = 600.0
+	_scoreboard_overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_scoreboard_overlay.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Above the abilities even with twelve players.
+	_scoreboard_overlay.offset_top = -36.0
+	_scoreboard_overlay.offset_bottom = -36.0
 	_scoreboard_overlay.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_SOLID, UiStyle.INK, 18, 4, 8, 20, 16
+		Color(UiStyle.PANEL_SOLID, 0.82), UiStyle.INK, 18, 4, 8, 20, 16
 	))
 	_root.add_child(_scoreboard_overlay)
 
@@ -510,7 +505,7 @@ func _build_scoreboard_overlay() -> void:
 	var title := Label.new()
 	title.text = "SKOR TABLOSU"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiStyle.style_label(title, 26, UiStyle.GOLD, 5)
+	UiStyle.style_headline(title, 32, UiStyle.TEXT_WHITE)
 	vbox.add_child(title)
 
 	# Column header row.
@@ -542,7 +537,7 @@ func _build_respawn_overlay() -> void:
 	card.offset_top = 40.0
 	card.offset_bottom = 205.0
 	card.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_SOLID, UiStyle.CORAL, 18, 4, 8, 24, 18
+		UiStyle.PANEL_BG, UiStyle.INK, 18, 4, 8, 24, 18
 	))
 	_respawn_overlay.add_child(card)
 
@@ -554,12 +549,12 @@ func _build_respawn_overlay() -> void:
 	var title := Label.new()
 	title.text = "ELENDİN!"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiStyle.style_label(title, 20, UiStyle.CORAL, 5)
+	UiStyle.style_headline(title, 24, UiStyle.DANGER.lightened(0.2))
 	vbox.add_child(title)
 
 	_killer_label = Label.new()
 	_killer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiStyle.style_label(_killer_label, 30, UiStyle.TEXT_WHITE, 6)
+	UiStyle.style_headline(_killer_label, 40)
 	vbox.add_child(_killer_label)
 
 	_cause_label = Label.new()
@@ -595,7 +590,7 @@ func _build_match_end_overlay() -> void:
 	card.offset_top = 18.0
 	card.offset_bottom = 158.0
 	card.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_SOLID, UiStyle.GOLD, 20, 4, 8, 28, 20
+		UiStyle.PANEL_BG, UiStyle.INK, 20, 4, 8, 28, 20
 	))
 	_match_end_overlay.add_child(card)
 
@@ -607,7 +602,7 @@ func _build_match_end_overlay() -> void:
 	var title := Label.new()
 	title.text = "MAÇ BİTTİ!"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiStyle.style_label(title, 30, UiStyle.GOLD, 6)
+	UiStyle.style_headline(title, 38, UiStyle.GOLD)
 	vbox.add_child(title)
 
 	_match_winner_label = Label.new()
@@ -621,27 +616,6 @@ func _build_match_end_overlay() -> void:
 	_match_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiStyle.style_label(_match_time_label, 19, UiStyle.TEAL, 4)
 	vbox.add_child(_match_time_label)
-
-
-func _refresh_health_visuals() -> void:
-	_hp_value_label.text = "%d / %d" % [_hp_current, _hp_max]
-	var ratio := clampf(float(_hp_current) / float(maxi(_hp_max, 1)), 0.0, 1.0)
-	if ratio <= 0.25:
-		_hp_fill_bar.color = UiStyle.DANGER
-	elif ratio <= 0.50:
-		_hp_fill_bar.color = UiStyle.GOLD
-	else:
-		_hp_fill_bar.color = _char_color
-	_update_hp_bar_widths()
-	if _shield > 0:
-		_hp_value_label.text += "  +%d" % _shield
-	_hp_value_label.modulate = Color(1.0, 0.72, 0.25) if _shield > 0 else Color.WHITE
-
-
-func _update_hp_bar_widths() -> void:
-	var ratio := clampf(float(_hp_current) / float(maxi(_hp_max, 1)), 0.0, 1.0)
-	_hp_fill_bar.anchor_right = ratio
-	_hp_trail_bar.anchor_right = _hp_trail_ratio
 
 
 func _refresh_scores_visuals() -> void:
@@ -659,44 +633,33 @@ func _refresh_scores_visuals() -> void:
 		var kills: int = int(r.get("kills", 0))
 		var is_self: bool = bool(r.get("is_self", false))
 
-		var row_panel := PanelContainer.new()
-		var bg := Color(0.24, 0.34, 0.46, 0.92) if is_self else Color(0.16, 0.20, 0.32, 0.72)
-		row_panel.add_theme_stylebox_override("panel", UiStyle.make_panel(
-			bg, UiStyle.GOLD if is_self else UiStyle.INK, 8, 2, 1, 8, 4
-		))
+		var strip := PanelContainer.new()
+		strip.add_theme_stylebox_override("panel", UiStyle.make_strip(
+				Color(UiStyle.GOLD, 0.24) if is_self else UiStyle.GLASS, UiStyle.GOLD if is_self else Color.TRANSPARENT, 12, 0))
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 8)
-		row_panel.add_child(hbox)
+		strip.add_child(hbox)
 
 		var rank_lbl := Label.new()
-		rank_lbl.text = "%d." % (i + 1)
-		rank_lbl.custom_minimum_size = Vector2(22.0, 0.0)
-		UiStyle.style_label(rank_lbl, 15, UiStyle.GOLD if i == 0 else UiStyle.TEXT_MUTED, 3)
+		rank_lbl.text = str(i + 1)
+		rank_lbl.custom_minimum_size = Vector2(14.0, 0.0)
+		UiStyle.style_label(rank_lbl, 16, UiStyle.GOLD if i == 0 else UiStyle.TEXT_MUTED, 3)
 		hbox.add_child(rank_lbl)
 
 		var name_lbl := Label.new()
 		name_lbl.text = pname
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.clip_text = true
-		UiStyle.style_label(name_lbl, 15, UiStyle.GOLD if is_self else UiStyle.TEXT_WHITE, 3)
+		UiStyle.style_label(name_lbl, 16, UiStyle.TEXT_WHITE, 3)
 		hbox.add_child(name_lbl)
 
 		var score_lbl := Label.new()
 		score_lbl.text = str(kills)
-		score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		score_lbl.custom_minimum_size = Vector2(30.0, 0.0)
-		UiStyle.style_label(score_lbl, 16, UiStyle.TEAL, 3)
+		UiStyle.style_headline(score_lbl, 20, UiStyle.TEXT_WHITE, 3)
 		hbox.add_child(score_lbl)
 
-		UiStyle.ignore_mouse_recursive(row_panel)
-		_top3_list.add_child(row_panel)
-
-	if top_count == 0:
-		var empty_lbl := Label.new()
-		empty_lbl.text = "Skor yok"
-		UiStyle.style_label(empty_lbl, 14, UiStyle.TEXT_MUTED, 3)
-		UiStyle.ignore_mouse_recursive(empty_lbl)
-		_top3_list.add_child(empty_lbl)
+		UiStyle.ignore_mouse_recursive(strip)
+		_top3_list.add_child(strip)
 
 	# Full scoreboard up to 12 rows.
 	for i in _cached_rows.size():
@@ -719,17 +682,13 @@ func _make_score_row(
 	is_self: bool
 ) -> Control:
 	var panel := PanelContainer.new()
-	var bg := Color(0.08, 0.10, 0.17, 0.95) if is_header else (
-		Color(0.24, 0.34, 0.48, 0.96) if is_self else Color(0.16, 0.21, 0.33, 0.85)
-	)
-	panel.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		bg, UiStyle.GOLD if is_self else UiStyle.INK, 8, 2, 1, 12, 4
-	))
+	var bg := Color.TRANSPARENT if is_header else (Color(UiStyle.GOLD, 0.2) if is_self else Color(1.0, 1.0, 1.0, 0.05))
+	panel.add_theme_stylebox_override("panel", UiStyle.make_strip(bg, UiStyle.GOLD if is_self else Color.TRANSPARENT, 14, 3))
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 10)
 	panel.add_child(hbox)
 
-	var text_col := UiStyle.GOLD if (is_header or is_self) else UiStyle.TEXT_WHITE
+	var text_col := UiStyle.TEXT_MUTED if is_header else UiStyle.TEXT_WHITE
 	var fsize := 14 if is_header else 16
 
 	var rank_lbl := Label.new()
@@ -749,14 +708,14 @@ func _make_score_row(
 	kills_lbl.text = kills_text
 	kills_lbl.custom_minimum_size = Vector2(96.0, 0.0)
 	kills_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UiStyle.style_label(kills_lbl, fsize, UiStyle.TEAL if not is_header else UiStyle.GOLD, 3)
+	UiStyle.style_label(kills_lbl, fsize, UiStyle.TEXT_WHITE if not is_header else UiStyle.TEXT_MUTED, 3)
 	hbox.add_child(kills_lbl)
 
 	var deaths_lbl := Label.new()
 	deaths_lbl.text = deaths_text
 	deaths_lbl.custom_minimum_size = Vector2(78.0, 0.0)
 	deaths_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UiStyle.style_label(deaths_lbl, fsize, UiStyle.CORAL if not is_header else UiStyle.GOLD, 3)
+	UiStyle.style_label(deaths_lbl, fsize, UiStyle.TEXT_MUTED, 3)
 	hbox.add_child(deaths_lbl)
 
 	return panel

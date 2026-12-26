@@ -93,7 +93,7 @@ func _build_page() -> Control:
 	actions.add_child(back)
 	_choose.name = "Choose"
 	_choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiStyle.apply_button_theme(_choose, Color(0.14, 0.74, 0.66), 19)
+	UiStyle.apply_button_theme(_choose, UiStyle.DANGER.darkened(0.12), 19)
 	_choose.pressed.connect(func() -> void:
 		chosen.emit(_character)
 		close())

@@ -4,7 +4,7 @@ class_name MapList
 const MAPS: Array[Dictionary] = [
 	{
 		"name": "Antrenman Alanı",
-		"description": "Renkli bloklar, açık orta",
+		"description": "Taş bloklar, açık orta",
 		"color": Color(0.42, 0.74, 0.5),
 		"scene": "res://maps/training/training_map.tscn",
 		"preview": "res://maps/training/preview.png",

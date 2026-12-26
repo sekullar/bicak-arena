@@ -1,5 +1,5 @@
 extends Control
-## Cartoon FPS Main Menu with live 3D SubViewport character cards, map picker cards, and full keyboard focus.
+## Main menu with live 3D SubViewport character cards, map picker cards, and full keyboard focus.
 
 signal host_requested(player_name: String, character: int, map: int)
 signal join_requested(player_name: String, character: int, address: String)
@@ -15,36 +15,15 @@ class MenuBackdrop extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		# Vibrant sky-arena blue base.
-		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.11, 0.24, 0.48, 1.0))
-
-		# Stylized angled cartoon graphic bands across the backdrop.
-		var band_a := PackedVector2Array([
-			Vector2(0.0, 0.0),
-			Vector2(w * 0.62, 0.0),
-			Vector2(w * 0.42, h),
-			Vector2(0.0, h),
-		])
-		draw_colored_polygon(band_a, Color(0.14, 0.36, 0.64, 1.0))
-
-		var band_b := PackedVector2Array([
-			Vector2(w * 0.56, 0.0),
-			Vector2(w * 0.66, 0.0),
-			Vector2(w * 0.46, h),
-			Vector2(w * 0.36, h),
-		])
-		draw_colored_polygon(band_b, Color(0.16, 0.72, 0.74, 0.28))
-
-		var band_c := PackedVector2Array([
-			Vector2(w * 0.86, 0.0),
-			Vector2(w, 0.0),
-			Vector2(w, h),
-			Vector2(w * 0.72, h),
-		])
-		draw_colored_polygon(band_c, Color(0.95, 0.38, 0.24, 0.22))
-
-		# Crisp bottom horizon accent bar.
-		draw_rect(Rect2(0.0, h - 8.0, w, 8.0), UiStyle.GOLD)
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.075, 0.08, 0.10))
+		# One cut across the whole page, with light falling through it.
+		var cut := func(from: float, to: float, color: Color) -> void:
+			var tilt := h * UiStyle.LEAN * 2.2
+			draw_colored_polygon(PackedVector2Array([Vector2(w * from + tilt, 0.0), Vector2(w * to + tilt, 0.0),
+					Vector2(w * to - tilt, h), Vector2(w * from - tilt, h)]), color)
+		cut.call(0.0, 0.66, Color(0.10, 0.108, 0.135))
+		cut.call(0.655, 0.672, Color(UiStyle.DANGER, 0.85))
+		cut.call(0.678, 0.681, Color(UiStyle.DANGER, 0.5))
 
 
 var _built := false
@@ -216,32 +195,16 @@ func set_busy(on: bool) -> void:
 
 func _build_title_header() -> Control:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiStyle.make_panel(
-		UiStyle.PANEL_SOLID, UiStyle.INK, 16, 4, 6, 22, 6
-	))
+	panel.add_theme_stylebox_override("panel", UiStyle.make_panel(Color.TRANSPARENT, UiStyle.INK, 0, 0, 0, 6, 0))
 
 	var hbox := HBoxContainer.new()
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_theme_constant_override("separation", 16)
 	panel.add_child(hbox)
 
-	var badge_l := ColorRect.new()
-	badge_l.custom_minimum_size = Vector2(48.0, 8.0)
-	badge_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	badge_l.color = UiStyle.TEAL
-	hbox.add_child(badge_l)
-
 	var title := Label.new()
 	title.text = "BIÇAK ARENA"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiStyle.style_label(title, 36, UiStyle.GOLD, 7)
+	UiStyle.style_headline(title, 50)
 	hbox.add_child(title)
-
-	var badge_r := ColorRect.new()
-	badge_r.custom_minimum_size = Vector2(48.0, 8.0)
-	badge_r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	badge_r.color = UiStyle.CORAL
-	hbox.add_child(badge_r)
 
 	# Lies over the right end of the title.
 	var quality := GraphicsButton.new()
@@ -589,7 +552,7 @@ func _add_rule_box(row: Container, title: String, unit: String, lowest: int, hig
 	_style_line_edit(edit)
 	edit.add_theme_font_size_override("font_size", 14)
 	for state: String in ["normal", "focus", "read_only"]:
-		edit.add_theme_stylebox_override(state, UiStyle.make_panel(Color(0.08, 0.11, 0.19), UiStyle.GOLD if state == "focus" else UiStyle.INK, 8, 2, 1, 8, 2))
+		edit.add_theme_stylebox_override(state, UiStyle.make_panel(Color(0.03, 0.033, 0.045, 0.9), UiStyle.GOLD if state == "focus" else UiStyle.INK, 8, 2, 1, 8, 2))
 	edit.custom_minimum_size.x = 118.0
 	row.add_child(box)
 	return box
@@ -789,21 +752,21 @@ func _build_actions_section() -> Control:
 	_host_btn = Button.new()
 	_host_btn.name = "HostButton"
 	_host_btn.text = "Oyun Kur"
-	UiStyle.apply_button_theme(_host_btn, Color(0.14, 0.74, 0.66), 22)
+	UiStyle.apply_button_theme(_host_btn, UiStyle.DANGER.darkened(0.12), 24)
 	_host_btn.pressed.connect(_on_host_pressed)
 	vbox.add_child(_host_btn)
 
 	_practice_btn = Button.new()
 	_practice_btn.name = "PracticeButton"
 	_practice_btn.text = "Antrenman"
-	UiStyle.apply_button_theme(_practice_btn, Color(0.92, 0.68, 0.14), 21)
+	UiStyle.apply_button_theme(_practice_btn, UiStyle.TEXT_WHITE.darkened(0.08), 21)
 	_practice_btn.pressed.connect(_on_practice_pressed)
 	vbox.add_child(_practice_btn)
 
 	# Join server section: address field + Katıl button + host-decides-map note.
 	var sep := ColorRect.new()
-	sep.custom_minimum_size = Vector2(0.0, 3.0)
-	sep.color = Color(0.26, 0.34, 0.50, 0.9)
+	sep.custom_minimum_size = Vector2(0.0, 1.0)
+	sep.color = Color(1.0, 1.0, 1.0, 0.12)
 	vbox.add_child(sep)
 
 	var addr_lbl := Label.new()
@@ -828,7 +791,7 @@ func _build_actions_section() -> Control:
 	_join_btn.name = "JoinButton"
 	_join_btn.text = "Katıl"
 	_join_btn.custom_minimum_size = Vector2(110.0, 0.0)
-	UiStyle.apply_button_theme(_join_btn, Color(0.26, 0.52, 0.94), 20)
+	UiStyle.apply_button_theme(_join_btn, Color(0.25, 0.265, 0.31), 20)
 	_join_btn.pressed.connect(_on_join_pressed)
 	join_row.add_child(_join_btn)
 
@@ -869,7 +832,7 @@ func _build_actions_section() -> Control:
 	_quit_btn = Button.new()
 	_quit_btn.name = "QuitButton"
 	_quit_btn.text = "Çıkış"
-	UiStyle.apply_button_theme(_quit_btn, Color(0.86, 0.30, 0.24), 19)
+	UiStyle.apply_button_theme(_quit_btn, UiStyle.CARD_BG, 19)
 	_quit_btn.pressed.connect(_on_quit_pressed)
 	vbox.add_child(_quit_btn)
 
@@ -901,7 +864,7 @@ func set_lan_games(games: Array[Dictionary]) -> void:
 		row.clip_text = true
 		row.set_meta("unusable", not game.same_version or game.players >= game.max)
 		row.disabled = _busy or row.get_meta("unusable")
-		UiStyle.apply_button_theme(row, Color(0.26, 0.52, 0.94), 15)
+		UiStyle.apply_button_theme(row, Color(0.25, 0.265, 0.31), 15)
 		row.pressed.connect(_on_lan_game_pressed.bind(game.address))
 		_lan_list.add_child(row)
 
@@ -913,17 +876,17 @@ func _on_lan_game_pressed(address: String) -> void:
 
 func _style_line_edit(edit: LineEdit) -> void:
 	edit.add_theme_stylebox_override("normal", UiStyle.make_panel(
-		Color(0.08, 0.11, 0.19, 1.0), UiStyle.INK, 10, 3, 2, 10, 8
+		Color(0.03, 0.033, 0.045, 0.9), UiStyle.INK, 10, 3, 2, 10, 8
 	))
 	edit.add_theme_stylebox_override("focus", UiStyle.make_panel(
-		Color(0.10, 0.15, 0.26, 1.0), UiStyle.GOLD, 10, 3, 2, 10, 8
+		Color(0.05, 0.055, 0.075, 1.0), UiStyle.TEXT_WHITE, 10, 3, 2, 10, 8
 	))
 	edit.add_theme_stylebox_override("read_only", UiStyle.make_panel(
-		Color(0.15, 0.18, 0.25, 0.8), UiStyle.INK, 10, 3, 2, 10, 8
+		Color(0.12, 0.125, 0.15, 0.8), UiStyle.INK, 10, 3, 2, 10, 8
 	))
 	edit.add_theme_font_size_override("font_size", 19)
 	edit.add_theme_color_override("font_color", UiStyle.TEXT_WHITE)
-	edit.add_theme_color_override("font_placeholder_color", Color(0.55, 0.62, 0.74))
+	edit.add_theme_color_override("font_placeholder_color", UiStyle.TEXT_MUTED)
 	edit.add_theme_color_override("caret_color", UiStyle.GOLD)
 
 

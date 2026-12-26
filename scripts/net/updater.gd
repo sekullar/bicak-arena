@@ -325,7 +325,7 @@ func _build() -> void:
 	box.add_child(_bar)
 	_button = Button.new()
 	_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	UiStyle.apply_button_theme(_button, Color(0.26, 0.52, 0.94), 16)
+	UiStyle.apply_button_theme(_button, UiStyle.DANGER.darkened(0.12), 16)
 	box.add_child(_button)
 
 

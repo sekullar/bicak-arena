@@ -29,38 +29,41 @@ var _line_report := 0.0
 @onready var _local: LocalPlayer = $LocalPlayer
 @onready var _camera: Camera3D = $Camera
 @onready var _menu: Control = $Menus/MainMenu
-@onready var _pause: Control = $Menus/Pause
+@onready var _pause: PauseMenu = $Menus/Pause
 @onready var _hud: CanvasLayer = $Hud
 
 
 func _ready() -> void:
+	add_child(Warmup.new())
 	_menu.host_requested.connect(_on_host_requested)
 	_menu.join_requested.connect(_on_join_requested)
 	_menu.practice_requested.connect(_on_practice_requested)
 	_menu.quit_requested.connect(get_tree().quit)
-	$Menus/Pause/Box/Resume.pressed.connect(_set_paused.bind(false))
-	_prepare_sensitivity()
-	_show_voice_volume()
-	$Menus/Pause/Box/Voice.value_changed.connect(func(value: float) -> void:
+	_pause.resumed.connect(_set_paused.bind(false))
+	_pause.left.connect(_leave.bind("", false))
+	_pause.sliders.Sensitivity.value = _local.sensitivity
+	_pause.sliders.Sensitivity.value_changed.connect(func(value: float) -> void:
+		_local.set_sensitivity(value)
+		_local.save_settings())
+	_show_shares()
+	_pause.sliders.Voice.value_changed.connect(func(value: float) -> void:
 		$VoiceLines.volume = value
 		$VoiceLines.save()
-		_show_voice_volume())
-	$Menus/Pause/Box/Announcer.value_changed.connect(func(value: float) -> void:
+		_show_shares())
+	_pause.sliders.Announcer.value_changed.connect(func(value: float) -> void:
 		$Announcer.volume = value
 		$Announcer.save()
 		$Announcer.play_sample()
-		_show_voice_volume())
-	$Menus/Pause/Box/Music.value_changed.connect(func(value: float) -> void:
+		_show_shares())
+	_pause.sliders.Music.value_changed.connect(func(value: float) -> void:
 		$Music.volume = value
 		$Music.save()
-		_show_voice_volume())
-	$Menus/Pause/Box/Shake.value_changed.connect(func(value: float) -> void:
+		_show_shares())
+	_pause.sliders.Shake.value_changed.connect(func(value: float) -> void:
 		Graphics.shake = value
 		Graphics.save()
-		_show_voice_volume())
-	$Menus/Pause/Box/OwnAudio.pressed.connect(OwnAudio.open_folder)
+		_show_shares())
 	$Story.awarded.connect(_hud.podium.show_awards)
-	$Menus/Pause/Box/Leave.pressed.connect(_leave.bind("", false))
 
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_no_connection)
@@ -73,6 +76,7 @@ func _ready() -> void:
 	_updater.may_restart = func() -> bool: return _menu.visible and _connecting_left <= 0.0 and _retry_left <= 0.0
 	add_child(_updater)
 	_hud.add_child(_help)
+	_hud.companions.append($Hints/AbilityBar)
 	_tools.match_ = _match
 	_tools.local = _local
 	_tools.abilities = $Abilities
@@ -95,33 +99,11 @@ func _ready() -> void:
 		_apply_debug_arguments()
 
 
-## A slider to try out and a number to type in; both always show the same.
-func _prepare_sensitivity() -> void:
-	var slider: HSlider = $Menus/Pause/Box/SensitivityRow/Slider
-	slider.min_value = LocalPlayer.SENSITIVITY_RANGE.x
-	slider.max_value = LocalPlayer.SENSITIVITY_RANGE.y
-	slider.step = 0.01
-	# Fine steps where most people play.
-	slider.exp_edit = true
-	slider.value = _local.sensitivity
-	slider.share($Menus/Pause/Box/SensitivityRow/Number)
-	slider.value_changed.connect(func(value: float) -> void:
-		_local.set_sensitivity(value)
-		_local.save_settings())
-
-
-func _show_voice_volume() -> void:
-	$Menus/Pause/Box/Shake.set_value_no_signal(Graphics.shake)
-	$Menus/Pause/Box/ShakeLabel.text = "Sarsıntı: %s" % ("kapalı" if Graphics.shake < 0.01 else "%%%d" % roundi(Graphics.shake * 100.0))
-	var volume: float = $VoiceLines.volume
-	$Menus/Pause/Box/Voice.set_value_no_signal(volume)
-	$Menus/Pause/Box/VoiceLabel.text = "Laflar: %s" % ("kapalı" if volume < 0.01 else "%%%d" % roundi(volume * 100.0))
-	var announcer: float = $Announcer.volume
-	$Menus/Pause/Box/Announcer.set_value_no_signal(announcer)
-	$Menus/Pause/Box/AnnouncerLabel.text = "Anons: %s" % ("kapalı" if announcer < 0.01 else "%%%d" % roundi(announcer * 100.0))
-	var music: float = $Music.volume
-	$Menus/Pause/Box/Music.set_value_no_signal(music)
-	$Menus/Pause/Box/MusicLabel.text = "Müzik: %s" % ("kapalı" if music < 0.01 else "%%%d" % roundi(music * 100.0))
+func _show_shares() -> void:
+	_pause.show_share("Shake", Graphics.shake)
+	_pause.show_share("Voice", $VoiceLines.volume)
+	_pause.show_share("Announcer", $Announcer.volume)
+	_pause.show_share("Music", $Music.volume)
 
 
 func _process(delta: float) -> void:
@@ -138,6 +120,7 @@ func _process(delta: float) -> void:
 	if _help.visible and (_match.over or _pause.visible or not Input.is_action_pressed("show_help")):
 		_help.hide()
 	$Hints/MapName.visible = not _help.visible
+	_hud.follow_view(delta, _local.look(), me.velocity.y, _local.tremble())
 	_hud.set_time_left(0.0 if _match.over else _match.time_left)
 	if _match.warmup:
 		_lobby.show_waiting(_match.fighters.size(), multiplayer.is_server(), _own_address,
@@ -155,7 +138,7 @@ func _process(delta: float) -> void:
 			_match.time_left -= delta
 	else:
 		_hud.podium.close()
-		$Hints.show()
+		$Hints.visible = not _pause.visible
 		_hud.hide_match_end()
 		if not me.alive:
 			_respawn_left = maxf(_respawn_left - delta, 0.0)
@@ -212,8 +195,8 @@ func _describe_game() -> Dictionary:
 func _show_own_address() -> void:
 	var addresses := LanDiscovery.own_addresses()
 	_own_address = "" if addresses.is_empty() else addresses[0]
-	$Menus/Pause/Box/Address.text = "" if addresses.is_empty() else \
-			"Aynı ağdakiler oyunu menüde görür.\nGörünmezse adresin: %s" % _own_address
+	_pause.set_address("" if addresses.is_empty() else \
+			"Aynı ağdakiler oyunu menüde görür.\nGörünmezse adresin: %s" % _own_address)
 
 
 func _on_practice_requested(player_name: String, character: int, map := 0) -> void:
@@ -309,7 +292,7 @@ func _on_registered() -> void:
 	_set_paused(false)
 	if not multiplayer.is_server() or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		_lan.stop()
-		$Menus/Pause/Box/Address.text = ""
+		_pause.set_address("")
 
 
 ## Back to the menu, from any state.
@@ -345,7 +328,14 @@ func _drop_peer(peer: MultiplayerPeer) -> void:
 
 
 func _set_paused(on: bool) -> void:
-	_pause.visible = on
+	if on:
+		_pause.set_place(MapList.MAPS[_match.arena.map_index].name, "Maç arkada sürüyor")
+		_pause.open()
+	else:
+		_pause.hide()
+	# The two pages must not shine through each other.
+	_hud.visible = not on and not _local.free_view
+	$Hints.visible = not on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
 
 #endregion

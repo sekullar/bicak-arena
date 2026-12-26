@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://ui/graphics_button.gd" id="90"]
+[ext_resource type="Script" path="res://ui/pause_menu.gd" id="91"]
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/world/arena.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/match/match.gd" id="3"]
@@ -101,90 +101,8 @@ layer = 10
 
 [node name="MainMenu" parent="Menus" instance=ExtResource("6")]
 
-[node name="Pause" type="PanelContainer" parent="Menus"]
+[node name="Pause" type="Control" parent="Menus"]
 visible = false
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="Box" type="VBoxContainer" parent="Menus/Pause"]
-custom_minimum_size = Vector2(260, 0)
-
-[node name="Address" type="Label" parent="Menus/Pause/Box"]
-horizontal_alignment = 1
-theme_override_font_sizes/font_size = 16
-
-[node name="Resume" type="Button" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 48)
-text = "Devam"
-
-[node name="HelpHint" type="Label" parent="Menus/Pause/Box"]
-horizontal_alignment = 1
-text = "Yeteneklerin: H'ye basılı tut"
-theme_override_font_sizes/font_size = 14
-
-[node name="Graphics" type="Button" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 36)
-script = ExtResource("90")
-
-[node name="SensitivityLabel" type="Label" parent="Menus/Pause/Box"]
-horizontal_alignment = 1
-text = "Fare hassasiyeti"
-
-[node name="SensitivityRow" type="HBoxContainer" parent="Menus/Pause/Box"]
-
-[node name="Slider" type="HSlider" parent="Menus/Pause/Box/SensitivityRow"]
-custom_minimum_size = Vector2(0, 32)
-size_flags_horizontal = 3
-size_flags_vertical = 4
-
-[node name="Number" type="SpinBox" parent="Menus/Pause/Box/SensitivityRow"]
-tooltip_text = "Sayıyı elle de yazabilirsin. Normal hız 1."
-
-[node name="ShakeLabel" type="Label" parent="Menus/Pause/Box"]
-horizontal_alignment = 1
-text = "Sarsıntı"
-
-[node name="Shake" type="HSlider" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 32)
-max_value = 1.5
-step = 0.1
-
-[node name="VoiceLabel" type="Label" parent="Menus/Pause/Box"]
-horizontal_alignment = 1
-text = "Laflar"
-
-[node name="Voice" type="HSlider" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 32)
-max_value = 1.0
-step = 0.1
-
-[node name="AnnouncerLabel" type="Label" parent="Menus/Pause/Box"]
-horizontal_alignment = 1
-text = "Anons"
-
-[node name="Announcer" type="HSlider" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 32)
-max_value = 1.5
-step = 0.1
-
-[node name="MusicLabel" type="Label" parent="Menus/Pause/Box"]
-horizontal_alignment = 1
-text = "Müzik"
-
-[node name="Music" type="HSlider" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 32)
-max_value = 1.0
-step = 0.1
-
-[node name="OwnAudio" type="Button" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 40)
-text = "Kendi müziğini ekle"
-
-[node name="Leave" type="Button" parent="Menus/Pause/Box"]
-custom_minimum_size = Vector2(0, 48)
-text = "Menüye dön"
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("91")

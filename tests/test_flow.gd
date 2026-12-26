@@ -58,14 +58,14 @@ func _ready() -> void:
 
 func _test_sensitivity(main: Node) -> void:
 	var local: LocalPlayer = main.get_node("LocalPlayer")
-	var row: Node = main.get_node("Menus/Pause/Box/SensitivityRow")
+	var pause: PauseMenu = main.get_node("Menus/Pause")
 	var turned: Array[float] = []
 	for value: float in [1.0, 2.0]:
-		row.get_node("Number").value = value
+		pause.sensitivity_number.value = value
 		local._yaw = 0.0
 		local.turn_view(Vector2(-100, 0))
 		turned.append(local._yaw)
-	_check(is_equal_approx(local.sensitivity, 2.0) and is_equal_approx(row.get_node("Slider").value, 2.0), "number and slider are one", local.sensitivity)
+	_check(is_equal_approx(local.sensitivity, 2.0) and is_equal_approx(pause.sliders.Sensitivity.value, 2.0), "number and slider are one", local.sensitivity)
 	_check(is_equal_approx(turned[0], 0.22) and is_equal_approx(turned[1], 0.44), "twice as sensitive turns twice as far", turned)
 	var path := "user://test_kontrol.cfg"
 	local.save_settings(path)

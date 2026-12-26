@@ -1,0 +1,68 @@
+class_name DisplayOptions
+extends VBoxContainer
+## Settings of the picture as rows of choices, used by the menu and by the pause.
+
+const WIDTH := 560.0
+
+var _rows: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	custom_minimum_size.x = WIDTH
+	add_theme_constant_override("separation", 14)
+	_add("Kalite", "Orta: aynı görünüm, daha hafif. Düşük: çizgi film modelleri, en hızlısı.", ["Düşük", "Orta", "Yüksek"],
+			[Graphics.LOW, Graphics.MEDIUM, Graphics.HIGH], func() -> float: return Graphics.level,
+			func(value: float) -> void: Graphics.set_level(int(value)))
+	var names: Array[String] = []
+	for share in DisplaySettings.SCALES:
+		names.append("Oto" if share <= 0.0 else "%%%d" % roundi(share * 100.0))
+	_add("Çözünürlük", "Yalnızca 3B görüntüyü küçültür, yazılar net kalır. Düşük değer daha çok FPS verir.", names,
+			DisplaySettings.SCALES, func() -> float: return Graphics.display.scale_wanted,
+			func(value: float) -> void: Graphics.display.scale_wanted = value)
+	_add("FPS sınırı", "Pili ve ısıyı korur.", ["Yok", "60", "120", "144", "240"], DisplaySettings.LIMITS,
+			func() -> float: return Graphics.display.limit, func(value: float) -> void: Graphics.display.limit = int(value))
+	_add("VSync", "Açık: görüntü yırtılmaz. Oyun 30 FPS'e kilitleniyorsa kapatmayı dene.", ["Kapalı", "Açık"], [0, 1],
+			func() -> float: return float(Graphics.display.vsync), func(value: float) -> void: Graphics.display.vsync = value > 0.5)
+	_add("FPS göstergesi", "FPS'i ve oyunu neyin yavaşlattığını gösterir. Kısayol: F10", ["Kapalı", "Açık"], [0, 1],
+			func() -> float: return float(Graphics.display.measuring), func(value: float) -> void: Graphics.display.measuring = value > 0.5)
+	refresh()
+
+
+func _add(title: String, hint: String, names: Array, values: Array, read: Callable, write: Callable) -> void:
+	var block := VBoxContainer.new()
+	block.add_theme_constant_override("separation", 2)
+	add_child(block)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 3)
+	block.add_child(line)
+	var label := Label.new()
+	label.text = title
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiStyle.style_label(label, 18, UiStyle.TEXT_WHITE, 3)
+	line.add_child(label)
+	var buttons: Array[Button] = []
+	for i in values.size():
+		var button := Button.new()
+		button.text = names[i]
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(50.0, 32.0)
+		UiStyle.apply_choice_theme(button)
+		button.pressed.connect(func() -> void:
+			write.call(float(values[i]))
+			Graphics.display.apply()
+			Graphics.save()
+			refresh())
+		line.add_child(button)
+		buttons.append(button)
+	var note := Label.new()
+	note.text = hint
+	UiStyle.style_label(note, 13, UiStyle.TEXT_MUTED, 2)
+	block.add_child(note)
+	_rows.append({"buttons": buttons, "values": values, "read": read})
+
+
+func refresh() -> void:
+	for row in _rows:
+		var now: float = row.read.call()
+		for i: int in row.values.size():
+			row.buttons[i].set_pressed_no_signal(is_equal_approx(float(row.values[i]), now))
