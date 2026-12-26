@@ -7,6 +7,10 @@ var _arcs := ImmediateMesh.new()
 var _arc_frame := -1
 
 
+func _leads() -> bool:
+	return false
+
+
 func set_crow(_on: bool) -> void:
 	pass
 

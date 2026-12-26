@@ -1,6 +1,6 @@
 extends "res://art/preview/swing_sheet.gd"
 ## One first-person movement as numbered pictures, 60 for every second. After `--`: folder, weapon name,
-## movement as in swing_sheet.gd, seconds.
+## movement as in swing_sheet.gd or `chain`, seconds.
 
 
 func _ready() -> void:
@@ -16,8 +16,11 @@ func _ready() -> void:
 	weapon.scale = Vector3.ONE * 0.3
 	camera.add_child(weapon)
 	weapon.set_process(false)
-	_begin(weapon, arguments[2])
+	_begin(weapon, "idle" if arguments[2] == "chain" else arguments[2])
 	for i in roundi(float(arguments[3]) * 60.0):
+		# A chain of cuts, as fast as they follow each other.
+		if arguments[2] == "chain" and i % 26 == 0 and i < 26 * 6:
+			weapon.play_attack(false)
 		_run(weapon, 1.0 / 60.0)
 		camera.rotation = weapon.get_camera_motion()
 		await get_tree().process_frame

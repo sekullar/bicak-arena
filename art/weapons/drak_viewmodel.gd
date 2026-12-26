@@ -15,6 +15,10 @@ func _weapon_in_hand() -> Transform3D:
 	return Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO)
 
 
+func _leads() -> bool:
+	return false
+
+
 func set_crow(_on: bool) -> void:
 	pass
 

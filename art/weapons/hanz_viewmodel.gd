@@ -41,6 +41,10 @@ func _ready() -> void:
 	_rig.add_child(node)
 
 
+func _leads() -> bool:
+	return false
+
+
 func set_crow(_on: bool) -> void:
 	pass
 

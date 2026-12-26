@@ -285,6 +285,7 @@ func _flow_on(seconds: float) -> void:
 	for hand in _view_hands:
 		hand.from_pose = Transform3D(hand.basis.orthonormalized(), hand.position)
 		hand.from_freedom = hand.freedom
+		hand.from_carried = hand.carried
 	_settle_time = 0.0
 	_settle_length = seconds
 
@@ -364,6 +365,29 @@ func _place_hand(hand: ViewHand, arm: Arm, at: Vector3, along: Vector3, radius: 
 	arm.pose(hand.wrist(), shoulder, elbow_hint)
 
 
+## Puts a hand that leads its weapon (see `HandAct`), and returns where that leaves the weapon. `usual` and
+## `usual_weapon` are the poses of the ordinary motion, taken over as `weight` goes to 0. `carried` is the weapon in
+## the space of the hand; `shut` 1 has the fingers around the handle that runs through `grip`.
+func _lead_hand(hand: ViewHand, arm: Arm, usual: Transform3D, usual_weapon: Transform3D, led: Transform3D,
+		carried: Transform3D, weight: float, shut: float, grip: Vector3, radius: float, shoulder: Vector3, elbow_hint: Vector3) -> Transform3D:
+	var pose := usual.interpolate_with(led, weight)
+	var gripped := (usual.affine_inverse() * usual_weapon).orthonormalized()
+	var held := gripped.interpolate_with(carried, weight)
+	if _settle_time < _settle_length and hand in _view_hands:
+		var flown := smoothstep(0.0, _settle_length, _settle_time)
+		pose = hand.from_pose.interpolate_with(pose, flown)
+		held = (hand.from_carried if hand.from_freedom > 0.01 else gripped).interpolate_with(held, flown)
+	if hand not in _view_hands:
+		_view_hands.append(hand)
+	hand.freedom = maxf(weight, 0.02)
+	hand.carried = held
+	hand.transform = Transform3D(pose.basis.orthonormalized().scaled(Vector3.ONE * hand.scale.x), pose.origin)
+	var weapon := pose * held
+	hand.hold_on(weapon * grip, weapon.basis.y.normalized(), radius, 1.0 - shut)
+	arm.pose(hand.wrist(), shoulder, elbow_hint)
+	return weapon
+
+
 ## Pose of a hand in a gesture. The arm leads, the wrist drags behind it and arrives last.
 static func act_keys(keys: Array, time: float, drag := 0.028) -> Array[Vector3]:
 	var length: float = keys[keys.size() - 1][0]
@@ -433,7 +457,7 @@ class Arm:
 	var forearm_length := 0.4
 	var upper_length := 0.45
 
-	func pose(wrist: Vector3, shoulder: Vector3, elbow_hint: Vector3) -> void:
+	func elbow(wrist: Vector3, shoulder: Vector3, elbow_hint: Vector3) -> Vector3:
 		var reach := shoulder - wrist
 		var distance := maxf(reach.length(), 0.01)
 		var along := reach / distance
@@ -441,11 +465,14 @@ class Arm:
 		var to_foot := (forearm_length * forearm_length - upper_length * upper_length + bent * bent) / (2.0 * bent)
 		var height := sqrt(maxf(forearm_length * forearm_length - to_foot * to_foot, 0.0))
 		var side := (elbow_hint - along * elbow_hint.dot(along)).normalized()
-		var elbow := wrist + along * to_foot + side * height
-		forearm.transform = Transform3D(_facing(elbow - wrist), wrist)
+		return wrist + along * to_foot + side * height
+
+	func pose(wrist: Vector3, shoulder: Vector3, elbow_hint: Vector3) -> void:
+		var bent := elbow(wrist, shoulder, elbow_hint)
+		forearm.transform = Transform3D(_facing(bent - wrist), wrist)
 		# Overlong reaches stretch the hidden upper arm instead of leaving a gap.
-		upper.transform = Transform3D(_facing(shoulder - elbow), elbow)
-		upper.scale.z = maxf((shoulder - elbow).length() / upper_length, 1.0)
+		upper.transform = Transform3D(_facing(shoulder - bent), bent)
+		upper.scale.z = maxf((shoulder - bent).length() / upper_length, 1.0)
 
 	## Basis whose +Z points along `direction`.
 	func _facing(direction: Vector3) -> Basis:

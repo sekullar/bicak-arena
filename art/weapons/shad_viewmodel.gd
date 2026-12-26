@@ -5,6 +5,10 @@ var _glow: ShaderMaterial
 var _burning := false
 
 
+func _leads() -> bool:
+	return false
+
+
 func set_crow(_on: bool) -> void:
 	pass
 

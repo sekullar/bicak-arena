@@ -19,6 +19,9 @@ var tips: Array[Node3D] = []
 ## Where the hand was when the last motion began, and how far off the weapon.
 var from_pose := Transform3D.IDENTITY
 var from_freedom := 0.0
+## The weapon in the space of this hand, now and when the last motion began.
+var carried := Transform3D.IDENTITY
+var from_carried := Transform3D.IDENTITY
 var freedom := 0.0
 var _joints: Array = []
 var _thumb: Array[Node3D] = []

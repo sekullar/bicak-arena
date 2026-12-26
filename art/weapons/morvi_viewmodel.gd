@@ -52,7 +52,7 @@ func _get_equip_duration() -> float:
 
 
 func _get_inspect_duration() -> float:
-	return 3.5
+	return 3.9
 
 
 ## A dagger that dips while the arm pumps would point along the forearm, where the wrist has nowhere to turn.
@@ -95,6 +95,172 @@ func _inspect_hands(time: float) -> Array[Vector3]:
 		[3.24, Vector3(0.35, -0.30, -0.45), Vector3(0.16, 0.26, 0.26)],
 		[3.5, REST_POS, REST_ROT, HOLD],
 	], time)
+
+
+## Whether hands lead the daggers in cuts and in the inspection. Characters built on this one have their own ways.
+func _leads() -> bool:
+	return true
+
+
+const RING := Vector3(0.0, -0.134, 0.0) * DAGGER_SCALE
+const BALANCE := Vector3(0.0, 0.10, -0.01)
+const GRIP := Vector3(0.0, -0.010, 0.0)
+const GRIP_RADIUS := 0.019
+const FIST: Array = [0.93, 0.92, 0.98, 1.0, 1.03]
+const OPEN: Array = [0.12, 0.10, 0.16, 0.24, 0.34]
+const HOOK: Array = [0.35, 0.10, 0.62, 0.74, 0.84]
+const SPREAD: Array = [0.0, 0.05, 0.04, 0.08, 0.14]
+## Moments of the inspection: the dagger runs up onto the finger, is caught backwards, let go again, thrown, caught.
+const RUN_UP := 0.30
+const CAUGHT := 1.16
+const LET_GO := 1.72
+const BACK_AGAIN := 2.36
+const THROWN := 2.62
+const LANDS := 3.14
+
+
+func _shoulder(side: float) -> Vector3:
+	return Vector3(0.48 * side, -0.44, 0.26)
+
+
+func _elbow_hint(side: float) -> Vector3:
+	return Vector3(0.78 * side, -1.0, 0.0)
+
+
+func _act(side: float, keys: Array, time: float, drag := 0.022) -> Transform3D:
+	return HandAct.hand(keys, time, side, 1.0, _right_arm if side > 0.0 else _left_arm, _shoulder(side), _elbow_hint(side), drag)
+
+
+## The right hand runs the dagger up onto the finger, lets it whirl, catches it backwards and shows it, whirls it
+## back and throws it. The left one clears the stage and comes back with its own dagger at the end.
+func _inspect_hand(side: float, time: float) -> Transform3D:
+	if side < 0.0:
+		return _act(side, [
+			[0.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+			[0.45, Vector3(0.50, -0.80, -0.22), Vector3(-20.0, 0.0, 40.0), HOLD],
+			[3.02, Vector3(0.50, -0.80, -0.22), Vector3(-25.0, 0.0, 40.0), HOLD],
+			[3.34, Vector3(0.24, -0.27, -0.44), Vector3(22.0, 8.0, 96.0)],
+			[3.52, Vector3(0.30, -0.33, -0.40), Vector3(0.0, -6.0, 62.0)],
+			[3.9, Vector3(0.36, -0.36, -0.37), Vector3(10.0, 0.0, 70.0), HOLD],
+		], time)
+	return _act(side, [
+		[0.0, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+		# Sinks, then flicks the dagger up through the open hand.
+		[0.14, Vector3(0.36, -0.36, -0.40), Vector3(-26.0, -20.0, 58.0), HOLD],
+		[RUN_UP, Vector3(0.28, -0.24, -0.50), Vector3(20.0, 14.0, 88.0)],
+		[0.46, Vector3(0.26, -0.21, -0.54), Vector3(6.0, -16.0, 92.0)],
+		# Every round gets its push from the wrist, and the hand turns over with it.
+		[0.62, Vector3(0.25, -0.24, -0.56), Vector3(-14.0, -34.0, 96.0)],
+		[0.80, Vector3(0.23, -0.20, -0.57), Vector3(16.0, -26.0, 112.0)],
+		[0.98, Vector3(0.22, -0.22, -0.56), Vector3(-2.0, -34.0, 120.0)],
+		# The fist closes, the weight drags it down.
+		[CAUGHT, Vector3(0.21, -0.20, -0.53), Vector3(12.0, -10.0, 116.0)],
+		[1.25, Vector3(0.17, -0.29, -0.50), Vector3(-26.0, -10.0, 88.0)],
+		# Across the chest, the back of the hand to the eye.
+		[1.42, Vector3(0.00, -0.22, -0.46), Vector3(-6.0, 8.0, 14.0), HOLD],
+		[1.62, Vector3(-0.01, -0.21, -0.46), Vector3(-12.0, 8.0, 4.0)],
+		[LET_GO, Vector3(0.03, -0.25, -0.47), Vector3(-34.0, -4.0, 10.0)],
+		[1.86, Vector3(0.20, -0.18, -0.54), Vector3(-8.0, 6.0, 34.0)],
+		[2.06, Vector3(0.25, -0.20, -0.57), Vector3(-34.0, -10.0, 48.0)],
+		[2.20, Vector3(0.27, -0.21, -0.55), Vector3(-14.0, -16.0, 72.0)],
+		[BACK_AGAIN, Vector3(0.28, -0.24, -0.51), Vector3(8.0, 0.0, 96.0)],
+		# Sinks deep before the throw, reaches after it, waits open, gives way.
+		[2.50, Vector3(0.29, -0.35, -0.46), Vector3(-34.0, -20.0, 104.0), HOLD],
+		[THROWN, Vector3(0.25, -0.18, -0.54), Vector3(30.0, 8.0, 128.0)],
+		[2.72, Vector3(0.25, -0.13, -0.56), Vector3(42.0, 4.0, 146.0)],
+		[2.98, Vector3(0.27, -0.20, -0.52), Vector3(22.0, 0.0, 128.0)],
+		[LANDS, Vector3(0.28, -0.23, -0.50), Vector3(12.0, -4.0, 104.0)],
+		[3.25, Vector3(0.31, -0.34, -0.44), Vector3(-28.0, -16.0, 74.0)],
+		[3.48, Vector3(0.36, -0.33, -0.38), Vector3(16.0, 4.0, 74.0)],
+		[3.9, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD],
+	], time)
+
+
+## The right dagger in the space of its hand during the inspection, unless it flies.
+func _inspect_carry(time: float) -> Transform3D:
+	var fist := HandAct.in_fist(1.0, 1.0, GRIP_RADIUS, GRIP)
+	var reverse := HandAct.in_fist(1.0, 1.0, GRIP_RADIUS, GRIP, 0.25, true)
+	if time < CAUGHT:
+		# Falls faster than it climbs.
+		var turned := HandAct.value([[RUN_UP - 0.04, 0.0, HOLD], [0.46, 1.6], [0.70, 7.4], [0.92, 12.6], [CAUGHT, PI * 5.0]], time)
+		var hung := HandAct.on_ring(1.0, 1.0, RING, turned)
+		if time < 0.6:
+			return fist.interpolate_with(hung, smoothstep(0.18, RUN_UP, time))
+		return hung.interpolate_with(reverse, smoothstep(CAUGHT - 0.07, CAUGHT + 0.01, time))
+	if time < 2.45:
+		var turned := HandAct.value([[LET_GO - 0.02, PI, HOLD], [1.90, -1.2], [2.10, -7.2], [BACK_AGAIN, -PI * 4.0]], time)
+		var hung := HandAct.on_ring(1.0, 1.0, RING, turned)
+		if time < 1.9:
+			return reverse.interpolate_with(hung, smoothstep(LET_GO - 0.03, LET_GO + 0.06, time))
+		return hung.interpolate_with(fist, smoothstep(BACK_AGAIN - 0.05, BACK_AGAIN + 0.05, time))
+	return fist
+
+
+func _inspect_dagger(time: float, hand: Transform3D) -> Transform3D:
+	if time > THROWN and time < LANDS:
+		return HandAct.thrown(_inspect_hand(1.0, THROWN) * _inspect_carry(THROWN), _inspect_hand(1.0, LANDS) * _inspect_carry(LANDS),
+				BALANCE, (time - THROWN) / (LANDS - THROWN), Vector3(-0.05, 0.34, -0.16), -2.0)
+	return hand * _inspect_carry(time)
+
+
+func _inspect_fingers(side: float, time: float) -> PackedFloat32Array:
+	if side < 0.0:
+		return PackedFloat32Array(FIST)
+	return HandAct.fingers([
+		[0.0, FIST], [0.15, FIST], [0.24, OPEN], [0.44, HOOK], [0.70, SPREAD], [CAUGHT - 0.09, SPREAD], [CAUGHT, FIST],
+		[LET_GO - 0.06, FIST], [LET_GO + 0.03, OPEN], [1.98, SPREAD], [BACK_AGAIN - 0.09, SPREAD], [BACK_AGAIN + 0.01, FIST],
+		[THROWN - 0.03, FIST], [THROWN + 0.04, SPREAD], [LANDS - 0.05, OPEN], [LANDS + 0.02, FIST], [3.9, FIST]], time)
+
+
+## How firmly the fingers close around the handle, 0 to 1.
+func _inspect_shut(side: float, time: float) -> float:
+	if side < 0.0:
+		return 1.0
+	if time < 1.45:
+		return maxf(1.0 - smoothstep(0.15, 0.22, time), smoothstep(CAUGHT - 0.05, CAUGHT, time))
+	if time < 2.55:
+		return maxf(1.0 - smoothstep(LET_GO - 0.04, LET_GO, time), smoothstep(BACK_AGAIN - 0.03, BACK_AGAIN + 0.03, time))
+	return maxf(1.0 - smoothstep(THROWN - 0.02, THROWN + 0.01, time), smoothstep(LANDS - 0.02, LANDS + 0.02, time))
+
+
+## Three cuts taken in turn, each with the whole arm: across the picture with the palm turning up, back over the
+## shoulder with the back of the hand ahead, and a straight thrust. After the blow the arm stays out for a moment.
+func _cut_hand(side: float, time: float) -> Transform3D:
+	var rest: Array = [QUICK_DURATION, Vector3(0.38, -0.36, -0.36), Vector3(10.0, 0.0, 70.0), HOLD]
+	var from: Array = [0.0, Vector3(0.42, -0.30, -0.34), Vector3(20.0, 0.0, 70.0), HOLD]
+	var keys: Array
+	match _cut / 2 % 3:
+		0:
+			keys = [from,
+				[0.032, Vector3(0.56, -0.10, -0.30), Vector3(52.0, 6.0, 118.0)],
+				[QUICK_IMPACT, Vector3(0.20, -0.12, -0.60), Vector3(8.0, 0.0, 128.0)],
+				[0.115, Vector3(-0.22, -0.20, -0.54), Vector3(-34.0, -8.0, 140.0)],
+				[0.17, Vector3(-0.31, -0.25, -0.48), Vector3(-44.0, -10.0, 144.0), HOLD],
+				[0.27, Vector3(-0.27, -0.28, -0.46), Vector3(-36.0, -6.0, 130.0)], rest]
+		1:
+			keys = [from,
+				[0.032, Vector3(-0.10, -0.30, -0.42), Vector3(-40.0, 0.0, 40.0)],
+				[QUICK_IMPACT, Vector3(0.14, -0.16, -0.62), Vector3(10.0, 6.0, 42.0)],
+				[0.115, Vector3(0.48, -0.02, -0.50), Vector3(44.0, 12.0, 60.0)],
+				[0.17, Vector3(0.55, 0.02, -0.42), Vector3(54.0, 14.0, 70.0), HOLD],
+				[0.27, Vector3(0.52, -0.04, -0.40), Vector3(44.0, 10.0, 74.0)], rest]
+		_:
+			keys = [from,
+				[0.032, Vector3(0.40, -0.20, -0.14), Vector3(-20.0, 14.0, 84.0)],
+				[QUICK_IMPACT, Vector3(0.13, -0.13, -0.70), Vector3(6.0, -30.0, 96.0)],
+				[0.115, Vector3(0.06, -0.10, -0.80), Vector3(4.0, -34.0, 112.0)],
+				[0.17, Vector3(0.05, -0.11, -0.79), Vector3(2.0, -32.0, 122.0), HOLD],
+				[0.26, Vector3(0.12, -0.18, -0.62), Vector3(-10.0, -10.0, 110.0)], rest]
+	if _connected:
+		# Bites, and is torn back out of the wound.
+		keys = keys.slice(0, 3) + [[0.105, (keys[2][1] as Vector3) + Vector3(0.0, -0.01, -0.03), (keys[2][2] as Vector3) + Vector3(-8.0, 0.0, 6.0), HOLD],
+			[0.22, Vector3(0.42, -0.14, -0.32), Vector3(38.0, 8.0, 92.0), HOLD], rest]
+	return _act(side, keys, time, 0.012)
+
+
+## The cut as far as the hand leads it, 0 to 1.
+func _cut_weight(time: float) -> float:
+	return 1.0 - smoothstep(QUICK_DURATION - 0.17, QUICK_DURATION, time)
 
 
 ## Turns of the left and the right dagger around the finger.
@@ -548,12 +714,20 @@ func _blade_edges_for_hand(hand_xf: Transform3D) -> PackedVector3Array:
 	])
 
 
+func _edges_of_dagger(dagger: Transform3D) -> PackedVector3Array:
+	return PackedVector3Array([dagger * (Vector3(0.0, 0.48, -0.11) * DAGGER_SCALE), dagger * (Vector3(0.0, 0.10, -0.03) * DAGGER_SCALE)])
+
+
 func _blade_edges(time: float) -> Array[PackedVector3Array]:
 	if _crow:
 		return []
 	var edges: Array[PackedVector3Array] = []
 	for side: float in [-1.0, 1.0]:
 		if not _attack_heavy and side != float(_attack_hand):
+			continue
+		if _leads() and not _attack_heavy:
+			var dagger := _cut_hand(side, time) * HandAct.in_fist(side, 1.0, GRIP_RADIUS, GRIP)
+			edges.append(_edges_of_dagger(dagger))
 			continue
 		var pose := _hand_attack_pose(side, time)
 		var hand := Transform3D(Basis.from_euler(pose[1]), pose[0])
@@ -645,6 +819,14 @@ func _draw_gesture_trail() -> void:
 				var pose := _flurry_hand_pose(side, at)
 				edges.append(_blade_edges_for_hand(Transform3D(Basis.from_euler(pose[1]), pose[0])))
 			return edges, maxf(time - 0.085, 0.0), time, 1.0 - smoothstep(0.44, 0.52, time), _trail_color)
+	elif _gesture == &"inspect" and _leads() and time > 0.36 and time < LANDS:
+		# The whirling edge smears, as far as it is fast.
+		var way := (_edges_of_dagger(_inspect_dagger(time, _inspect_hand(1.0, time)))[0]).distance_to(
+				_edges_of_dagger(_inspect_dagger(time - 0.02, _inspect_hand(1.0, time - 0.02)))[0]) / 0.02
+		var fast := smoothstep(3.0, 8.0, way)
+		if fast > 0.0:
+			draw_slash(_gesture_trail, _gesture_trail_mat, func(at: float) -> Array[PackedVector3Array]:
+				return [_edges_of_dagger(_inspect_dagger(at, _inspect_hand(1.0, at)))], time - 0.055, time, fast * 0.55, _trail_color)
 	elif _gesture == &"soul_crow" and time > 0.46 and time < 0.80:
 		draw_slash(_gesture_trail, _gesture_trail_mat, func(at: float) -> Array[PackedVector3Array]:
 			var edges: Array[PackedVector3Array] = []
@@ -774,7 +956,7 @@ func _apply_pose(delta: float) -> void:
 
 	_left_dagger.scale = Vector3.ONE * dagger_scale
 	_right_dagger.scale = Vector3.ONE * dagger_scale
-	var each := _inspect_spin(_gesture_time) if _gesture == &"inspect" else Vector2.ZERO
+	var each := _inspect_spin(_gesture_time) if _gesture == &"inspect" and not _leads() else Vector2.ZERO
 	_left_dagger.rotation_degrees = DAGGER_LOCAL_ROT_DEG + Vector3(rad_to_deg(dagger_extra_spin + each.x), 0.0, 0.0)
 	_right_dagger.rotation_degrees = DAGGER_LOCAL_ROT_DEG + Vector3(rad_to_deg(dagger_extra_spin + each.y), 0.0, 0.0)
 
@@ -792,11 +974,51 @@ func _pose_hands(delta: float, spin: Vector2, freedom: float) -> void:
 		var root := _left_root if side < 0.0 else _right_root
 		var grip := root.transform * MorviWeapon.xf(DAGGER_LOCAL_POS, DAGGER_LOCAL_ROT_DEG)
 		var turned := absf(wrapf(spin.x if side < 0.0 else spin.y, -PI, PI))
+		if _leads() and _pose_led(side, hand, root, grip):
+			hand.advance(delta, 0.0)
+			continue
 		_hold(hand, maxf(smoothstep(0.1, 0.9, turned), freedom))
 		_place_hand(hand, _left_arm if side < 0.0 else _right_arm, grip * Vector3(0.0, -0.010, 0.0), grip.basis.y, 0.019,
 				root.transform * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.014, -0.044)), freedom,
 				Vector3(0.48 * side, -0.44, 0.26), Vector3(0.78 * side, -1.0, 0.0))
 		hand.advance(delta, _idle_time)
+
+
+## Hands that lead their daggers. Returns false while they follow them.
+func _pose_led(side: float, hand: ViewHand, root: Node3D, usual_dagger: Transform3D) -> bool:
+	var led: Transform3D
+	var carried := HandAct.in_fist(side, 1.0, GRIP_RADIUS, GRIP)
+	var weight := 0.0
+	var shut := 1.0
+	var fingers := PackedFloat32Array(FIST)
+	var time := _gesture_time
+	if _gesture == &"inspect":
+		led = _inspect_hand(side, time)
+		weight = smoothstep(0.0, 0.14, time) * (1.0 - smoothstep(3.55, 3.9, time))
+		fingers = _inspect_fingers(side, time)
+		shut = _inspect_shut(side, time)
+		if side > 0.0:
+			carried = led.affine_inverse() * _inspect_dagger(time, led)
+	elif _attack_active and not _attack_heavy and side == float(_attack_hand):
+		time = _attack_time
+		led = _cut_hand(side, time)
+		weight = _cut_weight(time)
+		var near := (time - QUICK_IMPACT) / 0.05
+		fingers[0] += 0.08 * exp(-near * near)
+		for i in 4:
+			fingers[i + 1] -= 0.10 * i * (1.0 - smoothstep(0.02, QUICK_IMPACT, time))
+	else:
+		return false
+	var shoulder := _shoulder(side)
+	var at := usual_dagger * GRIP
+	var elbow := (at + shoulder) * 0.5 + _elbow_hint(side).normalized() * 0.22
+	var usual := hand.grip_pose(at, usual_dagger.basis.y.normalized(), elbow - at, GRIP_RADIUS)
+	var arm := _left_arm if side < 0.0 else _right_arm
+	var dagger := _lead_hand(hand, arm, usual, usual_dagger, led, carried, weight, shut, GRIP, GRIP_RADIUS, shoulder, _elbow_hint(side))
+	hand.set_goal(fingers, 1.0 - shut)
+	root.transform = dagger * MorviWeapon.xf(DAGGER_LOCAL_POS, DAGGER_LOCAL_ROT_DEG).affine_inverse()
+	_shown[0 if side < 0.0 else 1] = root.transform
+	return true
 
 
 ## Gestures of characters built on this one: left position and rotation, then the right ones.
