@@ -47,7 +47,16 @@ func _follow_quality() -> void:
 	_world.environment = Graphics.high_environment(_low_look, mood) if Graphics.high else _low_look
 	Graphics.dress_sun(_sun, mood.get("sun", 1.6))
 	for visual in _plain:
-		visual.material_override = _slab_material((visual.mesh as BoxMesh).material.albedo_color) if Graphics.high else null
+		var color: Color = (visual.mesh as BoxMesh).material.albedo_color
+		visual.material_override = _slab_material(color) if Graphics.high else _drawn_material(color)
+
+
+## Plain colour with the joints of its slabs.
+static func _drawn_material(color: Color) -> ShaderMaterial:
+	var material := ToonMaterial.create(color, 0.0, 0.0, 0.0)
+	material.set_shader_parameter("gradient_strength", 0.0)
+	material.set_shader_parameter("slab_size", 2.0)
+	return material
 
 
 static func _slab_material(color: Color) -> ShaderMaterial:

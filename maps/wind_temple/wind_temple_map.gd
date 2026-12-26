@@ -21,14 +21,15 @@ func _ready() -> void:
 
 
 func _build_lighting() -> void:
-	mood = {"sun": 2.3, "ambient": 0.6, "mist": 0.003, "mist_color": Color(0.80, 0.90, 1.0), "cover": 0.5, "exposure": 0.95, "contrast": 1.2}
+	mood = {"sun": 2.745, "ambient": 0.6, "mist": 0.003, "mist_color": Color(0.80, 0.90, 1.0), "cover": 0.5, "exposure": 0.95, "contrast": 1.2}
 	var env := _add_lighting(
 		Color(0.10, 0.44, 0.90),
 		Color(0.68, 0.90, 0.99),
 		Color(1.00, 0.97, 0.90),
 		Vector3(-56.0, 34.0, 0.0),
-		0.74,
-		0.52
+		# White marble soon loses every line in the cartoon look; `mood` makes up for it in the other one.
+		0.62,
+		0.24
 	)
 	var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
 	if sky_mat != null:

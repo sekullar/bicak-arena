@@ -34,7 +34,14 @@ varying vec3 v_local_pos;
 varying vec3 v_world_normal;
 varying float v_cavity;
 
+// Edge of the slabs on floors and walls in metres, 0 for none; see surface.gdshader.
+uniform float slab_size = 0.0;
+varying vec3 v_slab_pos;
+varying vec3 v_slab_normal;
+
 void vertex() {
+	v_slab_pos = VERTEX;
+	v_slab_normal = NORMAL;
 	// Merged meshes keep the position within the original part, see MeshMerger.
 	v_local_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -68,6 +75,21 @@ void fragment() {
 		float f2 = sin(p.y * 5.7 - p.z * 4.1) * cos(p.x * 4.9 + p.y * 3.2);
 		float dapple = smoothstep(-0.25, 0.65, f1 * 0.6 + f2 * 0.4);
 		base_col *= mix(1.0 - pattern_strength * 0.28, 1.0 + pattern_strength * 0.18, dapple);
+	}
+
+	// Drawn joints between the slabs: without them nobody could tell speed and distance on the plain floors.
+	if (slab_size > 0.0) {
+		vec3 side = abs(v_slab_normal);
+		vec2 plane = side.y > 0.6 ? v_slab_pos.xz : (side.x > side.z ? v_slab_pos.zy : v_slab_pos.xy);
+		vec2 cell = plane / slab_size;
+		cell.x += 0.5 * step(1.0, mod(cell.y, 2.0));
+		vec2 inside = min(fract(cell), 1.0 - fract(cell)) * slab_size;
+		float gap = min(inside.x, inside.y);
+		vec2 wide = fwidth(plane);
+		float soft = max(wide.x, wide.y);
+		float joint = (1.0 - smoothstep(0.014, 0.014 + soft, gap)) * (1.0 - smoothstep(0.05, 0.30, soft));
+		float chance = fract(sin(dot(floor(cell), vec2(12.9898, 78.233))) * 43758.5453);
+		base_col *= mix(0.93, 1.03, chance) * (1.0 - joint * 0.30);
 	}
 
 	ALBEDO = mix(base_col, vec3(1.0), flash_amount);
