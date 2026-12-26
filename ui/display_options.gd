@@ -25,6 +25,7 @@ func _ready() -> void:
 			func() -> float: return float(Graphics.display.vsync), func(value: float) -> void: Graphics.display.vsync = value > 0.5)
 	_add("FPS göstergesi", "FPS'i ve oyunu neyin yavaşlattığını gösterir. Kısayol: F10", ["Kapalı", "Açık"], [0, 1],
 			func() -> float: return float(Graphics.display.measuring), func(value: float) -> void: Graphics.display.measuring = value > 0.5)
+	_add_report()
 	refresh()
 
 
@@ -59,6 +60,26 @@ func _add(title: String, hint: String, names: Array, values: Array, read: Callab
 	UiStyle.style_label(note, 13, UiStyle.TEXT_MUTED, 2)
 	block.add_child(note)
 	_rows.append({"buttons": buttons, "values": values, "read": read})
+
+
+func _add_report() -> void:
+	var button := Button.new()
+	button.text = "Performans raporunu kopyala"
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	UiStyle.apply_button_theme(button, UiStyle.CARD_BG, 17)
+	add_child(button)
+	var hint := Label.new()
+	hint.text = "Oyun kasıyorsa: biraz oyna, buna bas, mesaja yapıştırıp gönder. Oyuncu adı ve IP içermez."
+	UiStyle.style_label(hint, 13, UiStyle.TEXT_MUTED, 2)
+	add_child(hint)
+	button.pressed.connect(func() -> void:
+		var text := Graphics.performance.report()
+		DisplayServer.clipboard_set(text)
+		# Some systems end their lines differently.
+		var arrived := DisplayServer.clipboard_get().replace("\r", "") == text
+		button.text = "Kopyalandı, şimdi yapıştır" if arrived else "Kopyalanamadı, tekrar dene"
+		await get_tree().create_timer(3.0).timeout
+		button.text = "Performans raporunu kopyala")
 
 
 func refresh() -> void:

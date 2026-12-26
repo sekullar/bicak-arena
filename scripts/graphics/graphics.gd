@@ -53,6 +53,7 @@ var level := LOW
 ## The realistic look, in medium and high quality.
 var high := false
 var display := DisplaySettings.new()
+var performance := PerformanceLog.new()
 ## Strength of all camera shaking, 0 to 1.5.
 var shake := 1.0
 var _low_codes: Dictionary[String, String] = {}
@@ -70,6 +71,7 @@ func _ready() -> void:
 	display.name = "Display"
 	add_child(display)
 	display.read(settings)
+	add_child(performance)
 	shake = clampf(float(settings.get_value("grafik", "sarsinti", 1.0)), 0.0, 1.5)
 	# Laptops without an own graphics card start with the light version.
 	var strong := RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU

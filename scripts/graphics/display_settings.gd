@@ -68,7 +68,8 @@ func apply() -> void:
 	Engine.max_fps = limit
 	var dense := DisplayServer.screen_get_scale() > 1.5
 	screen.msaa_3d = Viewport.MSAA_2X if dense or Graphics.level == Graphics.MEDIUM else Viewport.MSAA_4X
-	RenderingServer.viewport_set_measure_render_time(screen.get_viewport_rid(), measuring or scale_wanted <= 0.0)
+	# The performance report needs it in every match.
+	RenderingServer.viewport_set_measure_render_time(screen.get_viewport_rid(), true)
 	_hopeless = false
 	_before_try = 0.0
 	_resize(scale_wanted if scale_wanted > 0.0 else clampf(snappedf(LINES / maxf(screen.size.y, 1.0), STEP), SCALES[1], 1.0))
@@ -80,6 +81,11 @@ func _resize(share: float) -> void:
 	var screen := get_tree().root
 	screen.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if share < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	screen.scaling_3d_scale = share
+
+
+## Share of the full size in use.
+func share_now() -> float:
+	return _scale_now
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

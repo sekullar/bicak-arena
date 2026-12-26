@@ -55,6 +55,7 @@ func _ready() -> void:
 		if Graphics.VAPORS.has(key):
 			_check(material.shader == toon, "%s is solid again" % key)
 	_test_display()
+	_test_report(game)
 	await _test_menu(main)
 	# The aim must never move, however hard the picture shakes.
 	Graphics.set_high(true)
@@ -108,6 +109,33 @@ func _test_display() -> void:
 	_check(is_equal_approx(again.scale_wanted, 0.7) and not again.vsync and again.limit == 120, "settings survive")
 	display.free()
 	again.free()
+
+
+func _test_report(game: Match) -> void:
+	var log := PerformanceLog.new()
+	add_child(log)
+	log.set_process(false)
+	_check(log.report().contains("Maç ölçümü yok"), "without a match the report says so")
+	log._map = "Harita"
+	for i in 5940:
+		log.add_frame(20.0)
+	for i in 59:
+		log.add_frame(40.0)
+	log.note("Fismo: Alev")
+	log.add_frame(180.0)
+	var text := log.report()
+	_check(log.slowest(0.01) == 40.0 and text.contains("ortalama 49") and text.contains("en yavaş %1: 25"), "rates", text)
+	_check(log._hitch_count == 1 and text.contains("180 ms, 2:01, hemen önce: Fismo: Alev"), "the hitch has its cause")
+	_check(log._minutes.size() == 3 and text.contains("3. dk"), "every minute counts", log._minutes)
+	_check(not text.contains(game.local_fighter().player_name) and not text.contains(OS.get_environment("USERNAME"))
+			and not text.contains(OS.get_environment("COMPUTERNAME")), "nothing personal inside")
+	_check(PerformanceLog.verdict(40.0, 24.0, 0.0, false).begins_with("ekran kartı yetişemiyor")
+			and PerformanceLog.verdict(40.0, 8.0, 0.0, false).contains("işlemci")
+			and PerformanceLog.verdict(40.0, 0.0, 0.0, false).contains("belli değil")
+			and PerformanceLog.verdict(60.0, 5.0, 60.0, true).contains("sınırda")
+			and PerformanceLog.verdict(30.0, 6.0, 60.0, true).contains("kilitli")
+			and PerformanceLog.verdict(31.0, 17.0, 60.0, true).begins_with("ekran kartı yetişemiyor"), "verdicts")
+	log.free()
 
 
 func _test_menu(main: Node) -> void:

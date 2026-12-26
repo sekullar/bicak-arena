@@ -108,6 +108,7 @@ func _ready() -> void:
 	_match.fighter_transformed.connect(func(fighter: Fighter) -> void:
 		if fighter == _match.local_fighter():
 			_show_own_status(fighter))
+	Graphics.performance.watch(_match, $Abilities)
 	_leave("", false)
 	if OS.is_debug_build():
 		_apply_debug_arguments()

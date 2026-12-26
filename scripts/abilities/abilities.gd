@@ -6,6 +6,8 @@ extends Node
 
 ## Host: an ultimate was accepted.
 signal ultimate_used(fighter: Fighter)
+## Everywhere: an ability begins.
+signal performed(fighter: Fighter, action: int)
 
 enum Action { TORNADO, WALL_BOOST, DASH, BIG_TORNADO, REVEAL, RAGE, ROCK, LEAP, CHARGE,
 		DECOY, VANISH, HOOK, SHADOW, ERUPT, SHIELD, IGNITE, BEAM, SLAM,
@@ -757,6 +759,7 @@ func _perform(id: int, action: int, origin: Vector3, direction: Vector3, target:
 	var fighter: Fighter = match_.fighters.get(id)
 	if fighter == null:
 		return
+	performed.emit(fighter, action)
 	if fighter.model != null and GESTURES.has(action):
 		fighter.model.play_gesture.callv(GESTURES[action])
 	if _kit_of(fighter) != null:
