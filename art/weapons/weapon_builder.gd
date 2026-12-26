@@ -38,11 +38,13 @@ static func build_windy_blade(
 		Color(0.15, 0.23, 0.33), 0.010 * outline_scale, 0.04, 0.22, Color.BLACK, 0.0, distance_scale
 	)
 	ToonMaterial.with_detail_outline(grip_mat, 0.75)
+	ToonMaterial.dress(grip_mat, ToonMaterial.Kind.HIDE)
 
 	var wrap_mat := ToonMaterial.create(
 		Color(0.10, 0.48, 0.56), 0.007 * outline_scale, 0.05, 0.24, Color.BLACK, 0.0, distance_scale
 	)
 	ToonMaterial.with_detail_outline(wrap_mat, 0.42)
+	ToonMaterial.dress(wrap_mat, ToonMaterial.Kind.LINEN)
 
 	var gold_mat := ToonMaterial.create_metal(
 		Color(1.00, 0.80, 0.18), 0.009 * outline_scale, distance_scale
@@ -226,6 +228,7 @@ static func build_bulli_axe_hammer(
 	)
 	ToonMaterial.with_shadow_tint(wrap_mat, Color(0.46, 0.28, 0.44), 0.12)
 	ToonMaterial.with_detail_outline(wrap_mat, 0.50)
+	ToonMaterial.dress(wrap_mat, ToonMaterial.Kind.HIDE)
 
 	var iron_mat := ToonMaterial.create_metal(
 		Color(0.35, 0.40, 0.49), 0.012 * outline_scale, distance_scale

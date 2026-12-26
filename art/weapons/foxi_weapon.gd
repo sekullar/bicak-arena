@@ -234,6 +234,7 @@ static func build_sickle(
 	)
 	ToonMaterial.with_shadow_tint(wrap_mat, Color(0.52, 0.44, 0.62), 0.09)
 	ToonMaterial.with_detail_outline(wrap_mat, 0.44)
+	ToonMaterial.dress(wrap_mat, ToonMaterial.Kind.LINEN)
 
 	var steel_mat := ToonMaterial.create_metal(
 		Color(0.42, 0.44, 0.56), 0.012 * outline_scale, distance_scale

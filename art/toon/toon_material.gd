@@ -97,6 +97,9 @@ static func create_wood(
 	mat.set_shader_parameter("pattern_scale", 13.0)
 	mat.set_shader_parameter("pattern_color", grain_color)
 	mat.set_shader_parameter("gradient_strength", 0.22)
+	mat.set_shader_parameter("weave", 14)
+	mat.set_shader_parameter("weave_scale", 1.7)
+	mat.set_shader_parameter("relief", 0.7)
 	return mat
 
 

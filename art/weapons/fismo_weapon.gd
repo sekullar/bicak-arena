@@ -599,6 +599,7 @@ static func build_scythe(
 	)
 	ToonMaterial.with_shadow_tint(wrap_mat, Color(0.38, 0.18, 0.30), 0.14)
 	ToonMaterial.with_detail_outline(wrap_mat, 0.48)
+	ToonMaterial.dress(wrap_mat, ToonMaterial.Kind.HIDE)
 
 	var bronze_mat := create_bronze_material(0.010 * outline_scale, distance_scale)
 

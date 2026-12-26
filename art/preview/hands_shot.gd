@@ -7,7 +7,7 @@ func _ready() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	main._on_practice_requested("Sen", 0, 2)
+	main._on_practice_requested("Sen", 0, 1)
 	main.get_node("Hud").hide()
 	main.set_process(false)
 	var game: Match = main.get_node("Match")
@@ -18,6 +18,8 @@ func _ready() -> void:
 	for character in 9:
 		me.character = character
 		me.stats = Match.CHARACTERS[character]
+		# Always the same light.
+		me.teleport(game.arena.spawn_points[0])
 		local._enter_arena()
 		main.get_node("Hints").hide()
 		main._pause.hide()

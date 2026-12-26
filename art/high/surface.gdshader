@@ -62,6 +62,24 @@ vec2 slab(vec2 at) {
 	return vec2(min(inside.x, inside.y), fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453));
 }
 
+// Dents of a small hammer: the way to the middle of the nearest one, and its random value.
+vec4 dent(vec3 at) {
+	vec3 cell = floor(at - 0.5);
+	vec4 best = vec4(0.0, 0.0, 0.0, 9.0);
+	float chance = 0.5;
+	for (int i = 0; i < 8; i++) {
+		vec3 id = cell + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+		vec3 random = fract(sin(vec3(dot(id, vec3(127.1, 311.7, 74.7)), dot(id, vec3(269.5, 183.3, 246.1)), dot(id, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+		vec3 way = id + 0.25 + random * 0.5 - at;
+		float far = dot(way, way);
+		if (far < best.w) {
+			best = vec4(way, far);
+			chance = random.x;
+		}
+	}
+	return vec4(best.xyz, chance);
+}
+
 void fragment() {
 	bool own = surface < 0;
 	float metal = smoothstep(0.1, 0.6, metal_sheen);
@@ -86,12 +104,29 @@ void fragment() {
 	base = mix(vec3(grey), base, own ? mix(0.80, 0.90, metal) : 0.66) * (own ? 0.66 : 0.56);
 	float tone = dot(COLOR.rgb, vec3(0.333));
 	float worn = 0.0;
+	float polish = 1.0;
 	if (own && emission_energy < 0.01) {
 		// Dirt gathers in the hollows and in patches, edges are rubbed bare.
 		float dirt = smoothstep(0.52, 0.30, large) * 0.5 + smoothstep(0.95, 0.70, tone) * 0.45;
 		base = mix(base, vec3(0.055, 0.046, 0.038), clamp(dirt, 0.0, 0.62) * mix(0.8, 1.0, metal));
 		worn = smoothstep(1.0, 1.10, tone + (large - 0.5) * 0.22);
 		base = mix(base, base * 1.35 + 0.035, worn * mix(0.35, 0.8, metal));
+	}
+	vec3 forged = vec3(0.0);
+	if (own && metal > 0.5 && emission_energy < 0.01) {
+		// Gold, bronze and dark iron are hammered, bright blades show the folds of their steel.
+		float warm = max(smoothstep(0.12, 0.30, albedo_color.r - albedo_color.b), smoothstep(0.62, 0.42, albedo_color.g));
+		// Dents smaller than a few pixels, far away or on a surface that turns away, would only flicker.
+		vec3 step_ = fwidth(v_cloth_pos) * 64.0;
+		float near = 1.0 - smoothstep(0.12, 0.35, max(step_.x, max(step_.y, step_.z)));
+		near *= smoothstep(0.15, 0.45, abs(dot(normalize(NORMAL), VIEW)));
+		vec4 hollow = dent(v_cloth_pos * 64.0);
+		forged = (hollow.xyz - normal * dot(hollow.xyz, normal)) * 0.30 * warm * near;
+		vec3 along = v_cloth_pos * 5.0;
+		float folds = texture(surface_details, vec3(along.zy, 14.0)).r * weight.x + texture(surface_details, vec3(along.xz, 14.0)).r * weight.y + texture(surface_details, vec3(along.xy, 14.0)).r * weight.z;
+		folds = smoothstep(0.36, 0.64, folds) - 0.5;
+		base *= 1.0 + (folds * 0.34 * (1.0 - warm) + (hollow.w - 0.5) * 0.16 * warm) * near;
+		polish = mix(0.58 - folds * 0.30, 0.85 + (hollow.w - 0.5) * 0.3, warm);
 	}
 	base *= mix(1.0, detail.r * 2.0, own ? mix(0.95, 0.75, metal) : 1.0) * mix(0.72, 1.28, large);
 
@@ -100,7 +135,7 @@ void fragment() {
 		rough *= 0.62;
 	}
 	rough = mix(rough, mix(0.74, 1.0, detail.g), own ? cloth : 0.0);
-	rough = mix(rough, rough * 0.6, worn * metal);
+	rough = mix(rough, rough * 0.6, worn * metal) * polish;
 	// The tread of the scanned plate would be far too coarse on a blade.
 	float strength = relief * (own && metal > 0.5 ? 0.25 : 1.0) * (1.0 - smoothstep(18.0, 60.0, length(VERTEX)) * 0.6);
 
@@ -130,7 +165,7 @@ void fragment() {
 	bump += vec3(slope.x, 0.0, slope.y) * weight.y;
 	slope = vec2(on_z.b - 0.5, 0.5 - on_z.a) * 2.0;
 	bump += vec3(slope.x, slope.y, 0.0) * weight.z;
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(normal + bump * strength), 0.0)).xyz);
+	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(normal + bump * strength + forged), 0.0)).xyz);
 
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	// A fine edge of light keeps fighters readable without the drawn outline.

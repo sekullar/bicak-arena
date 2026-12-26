@@ -35,8 +35,8 @@ static func gold(outline := 0.010, distance_scale := 0.0022) -> ShaderMaterial:
 
 
 static func claw(outline := 0.008, distance_scale := 0.0020) -> ShaderMaterial:
-	var mat := ToonMaterial.create(CLAW, outline, 0.10, 0.4, Color(1.0, 0.05, 0.10), 0.45, distance_scale)
-	return ToonMaterial.with_detail_outline(mat, 0.6)
+	var mat := ToonMaterial.create(CLAW, outline, 0.10, 0.4, Color(1.0, 0.05, 0.10), 0.14 if Graphics.high else 0.45, distance_scale)
+	return ToonMaterial.dress(ToonMaterial.with_detail_outline(mat, 0.6), ToonMaterial.Kind.BONE)
 
 
 static func eyes(outline := 0.006, distance_scale := 0.0020) -> ShaderMaterial:
