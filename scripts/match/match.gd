@@ -10,6 +10,8 @@ signal fighter_attacked(fighter: Fighter, heavy: bool)
 signal fighter_damaged(victim: Fighter, attacker: Fighter, impulse: Vector3)
 signal fighter_died(victim: Fighter, attacker: Fighter)
 signal fighter_respawned(fighter: Fighter)
+## Weapon race: a living fighter went on as the next character, in the same place.
+signal fighter_transformed(fighter: Fighter)
 signal match_restarted
 signal session_reset
 signal shield_changed(fighter: Fighter)
@@ -22,8 +24,10 @@ signal swing_landed(attacker: Fighter)
 signal swing_blocked(attacker: Fighter, victim: Fighter)
 
 enum Contact { NONE, FIGHTER, WALL }
+## RACE: every kill turns you into the next character; who has won with all of them wins.
+enum Mode { FREE, RACE }
 
-const PROTOCOL := 24
+const PROTOCOL := 25
 const MAX_PLAYERS := 12
 const MAX_NAME_LENGTH := 16
 ## A silent line is given up between these times; short Wi-Fi gaps must not end the game.
@@ -36,6 +40,9 @@ const KILL_CHARGE := 100
 ## Cause of a death without a weapon.
 const FELL := "Boşluk"
 const SPAWN_PROTECTION := 1.0
+## Weapon race: pause after a kill, and the share of the full health it gives back.
+const CHANGE_SECONDS := 0.6
+const CHANGE_HEALTH := 0.5
 const SEND_EVERY_TICKS := 2
 ## Remote fighters are shown this far in the past to hide network jitter.
 const VIEW_DELAY := 0.1
@@ -65,6 +72,9 @@ var active := false
 ## Rules of the match, chosen by the host before it starts.
 var kills_to_win := 10
 var match_seconds := 480.0
+var mode := Mode.FREE
+## Weapon race: the characters in the order of this match, the same for everyone.
+var race_order := PackedInt32Array()
 var time_left := match_seconds
 var over := false
 ## Friends are still joining: no clock and no winner until the host begins.
@@ -107,6 +117,7 @@ func _be_patient(id: int) -> void:
 func start_host(player_name: String, character: int, bots := 0, map := 0, wait_for_friends := false) -> void:
 	_reset_session()
 	warmup = wait_for_friends
+	_draw_order()
 	arena.load_map(map)
 	active = true
 	_admit(1, player_name, character)
@@ -119,6 +130,20 @@ func add_bots(count: int) -> void:
 		var bot := _admit(_next_bot_id, "Bot %d" % (i + 1), i % CHARACTERS.size())
 		bot.brain = BotBrain.new()
 		_next_bot_id -= 1
+
+
+func _draw_order() -> void:
+	if mode != Mode.RACE:
+		return
+	kills_to_win = CHARACTERS.size()
+	var order := range(CHARACTERS.size())
+	order.shuffle()
+	race_order = PackedInt32Array(order)
+
+
+## Character of a fighter with that many kills in the weapon race.
+func race_character(kills: int) -> int:
+	return race_order[clampi(kills, 0, race_order.size() - 1)]
 
 
 ## Takes all bots out and returns how many there were.
@@ -192,7 +217,7 @@ func _admit(id: int, player_name: String, character: int, score := Vector2i.ZERO
 	if clean.is_empty():
 		clean = "Oyuncu"
 	clean = _unique_name(clean)
-	var index := clampi(character, 0, CHARACTERS.size() - 1)
+	var index := race_character(score.x) if mode == Mode.RACE else clampi(character, 0, CHARACTERS.size() - 1)
 	_sync_fighter.rpc(id, clean, index, CHARACTERS[index].max_health, true, score.x, score.y, 1, spawn)
 	var fighter := fighters[id]
 	fighter.protected_until = _clock + SPAWN_PROTECTION
@@ -236,12 +261,13 @@ func _register(protocol: int, player_name: String, character: int, token: int) -
 		_reject.rpc_id(id, "Oyun dolu.")
 		return
 	_load_map.rpc_id(id, arena.map_index)
+	# Before the own fighter, whose arrival starts the game on the other side.
+	_match_state.rpc_id(id, time_left, over, winner_name, warmup, kills_to_win, mode, race_order)
 	for other: Fighter in fighters.values():
 		_sync_fighter.rpc_id(id, other.id, other.player_name, other.character, other.health,
 				other.alive, other.kills, other.deaths, other.life, other.global_position)
 	_admit(id, player_name, character, _lost_scores.get(token, Vector2i.ZERO)).set_meta("token", token)
 	_lost_scores.erase(token)
-	_match_state.rpc_id(id, time_left, over, winner_name, warmup, kills_to_win)
 
 
 @rpc("authority", "reliable")
@@ -416,7 +442,7 @@ func request_character(character: int) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func _request_character(character: int) -> void:
 	var fighter := _sender()
-	if fighter != null and character >= 0 and character < CHARACTERS.size():
+	if fighter != null and mode != Mode.RACE and character >= 0 and character < CHARACTERS.size():
 		fighter.next_character = character
 
 
@@ -565,6 +591,9 @@ func _kill(victim: Fighter, attacker: Fighter) -> void:
 	if attacker == null:
 		return
 	attacker.ultimate_charge += KILL_CHARGE
+	if mode == Mode.RACE:
+		attacker.next_character = race_character(attacker.kills)
+		attacker.change_at = _clock + CHANGE_SECONDS
 	if not warmup and attacker.kills >= kills_to_win:
 		_end_match()
 
@@ -711,9 +740,44 @@ func _run_rules() -> void:
 			_respawn(fighter)
 		elif fighter.alive and fighter.global_position.y < arena.map.kill_height:
 			_kill_fallen(fighter)
+		elif mode == Mode.RACE and fighter.alive and fighter.next_character != fighter.character \
+				and _clock >= fighter.change_at and _is_idle(fighter):
+			var full := CHARACTERS[fighter.next_character].max_health
+			var share := float(fighter.health) / fighter.stats.max_health + CHANGE_HEALTH
+			_transformed.rpc(fighter.id, fighter.next_character, clampi(roundi(full * share), 1, full))
 	# Keep the clients' clocks honest.
 	if _tick % 300 == 0:
-		_match_state.rpc(time_left, over, winner_name, warmup, kills_to_win)
+		_match_state.rpc(time_left, over, winner_name, warmup, kills_to_win, mode, race_order)
+
+
+## Nobody changes in the middle of a swing or an ability.
+func _is_idle(fighter: Fighter) -> bool:
+	# A swing whose impact never arrived was broken off.
+	return (fighter.strike_at < 0.0 or _clock > fighter.strike_at + 1.0) and not fighter.is_disabled() and not fighter.hands_busy() and not fighter.is_unstoppable() \
+			and not fighter.has_status(&"caught") and not fighter.has_status(&"guard") \
+			and (combos == null or combos.abilities.is_idle(fighter))
+
+
+@rpc("authority", "call_local", "reliable")
+func _transformed(id: int, character: int, health: int) -> void:
+	var fighter: Fighter = fighters.get(id)
+	if fighter == null or not fighter.alive:
+		return
+	fighter.character = character
+	fighter.stats = CHARACTERS[character]
+	fighter.health = health
+	fighter.clear_effects()
+	fighter.weapon_timer.reset()
+	fighter.attack_ready_at = 0.0
+	fighter.strike_at = -1.0
+	fighter.cooldowns = [0.0, 0.0, 0.0]
+	fighter.ability_ready_at = [0.0, 0.0, 0.0]
+	# The body of others only stands where it was last shown.
+	var place := fighter.visual.global_transform if fighter.visual != null else fighter.global_transform
+	fighter.setup_visual(id != multiplayer.get_unique_id())
+	if fighter.visual != null:
+		fighter.visual.global_transform = place
+	fighter_transformed.emit(fighter)
 
 
 func _respawn(fighter: Fighter) -> void:
@@ -724,14 +788,17 @@ func _respawn(fighter: Fighter) -> void:
 
 
 func _end_match() -> void:
-	_match_state.rpc(INTERMISSION_SECONDS, true, ranking()[0].player_name, false, kills_to_win)
+	_match_state.rpc(INTERMISSION_SECONDS, true, ranking()[0].player_name, false, kills_to_win, mode, race_order)
 
 
 func _restart_match() -> void:
 	_scores_reset.rpc()
 	_lost_scores.clear()
-	_match_state.rpc(match_seconds, false, "", false, kills_to_win)
+	_draw_order()
+	_match_state.rpc(match_seconds, false, "", false, kills_to_win, mode, race_order)
 	for fighter: Fighter in fighters.values():
+		if mode == Mode.RACE:
+			fighter.next_character = race_character(0)
 		_respawn(fighter)
 
 
@@ -778,7 +845,10 @@ func _respawned(id: int, character: int, life: int, spawn: Vector3) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _match_state(seconds: float, is_over: bool, winner: String, is_warmup: bool, goal: int) -> void:
+func _match_state(seconds: float, is_over: bool, winner: String, is_warmup: bool, goal: int,
+		played: Mode, order: PackedInt32Array) -> void:
+	mode = played
+	race_order = order
 	kills_to_win = goal
 	warmup = is_warmup
 	time_left = seconds

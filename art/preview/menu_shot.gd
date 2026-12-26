@@ -7,7 +7,8 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("panel"):
 		Graphics.display.measuring = true
 		Graphics.display.apply()
-		DisplayPanel.open.call_deferred(self)
+		get_child(0).get_node("Menus/MainMenu").settings_requested.emit()
+		get_child(0).get_node("Menus/Pause").show_page(1)
 	for i in 90: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg(OS.get_cmdline_user_args()[0])

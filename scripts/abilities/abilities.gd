@@ -230,6 +230,7 @@ func _ready() -> void:
 	match_.session_reset.connect(_clear)
 	match_.match_restarted.connect(_clear)
 	match_.roster_changed.connect(_send_rules)
+	match_.fighter_transformed.connect(_forget)
 
 
 func _clear() -> void:
@@ -249,6 +250,27 @@ func _clear() -> void:
 	for fighter: Fighter in match_.fighters.values():
 		fighter.clear_effects()
 		fighter.cooldowns = [0.0, 0.0, 0.0]
+
+
+## What a fighter began as another character ends with the change.
+func _forget(fighter: Fighter) -> void:
+	for list: Array in [_pending, _charges, _leaps]:
+		for item: Dictionary in list.duplicate():
+			if is_same(item.fighter, fighter):
+				list.erase(item)
+	if fighter == match_.local_fighter():
+		_held_slot = -1
+	for kit in _kits:
+		kit.forget(fighter)
+	_sound(&"smoke_burst", _seen_position(fighter))
+	# Around the own camera it would only cover the picture.
+	if not match_.through_eyes(fighter):
+		_effect(&"vanish_puff", _seen_position(fighter), Vector3.FORWARD, 0.0, 1.0)
+
+
+## Host: nothing is under way that would go on without its character.
+func is_idle(fighter: Fighter) -> bool:
+	return not (_pending + _charges + _leaps).any(func(item: Dictionary) -> bool: return is_same(item.fighter, fighter))
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -64,6 +64,11 @@ func clear() -> void:
 	pass
 
 
+## The fighter goes on as another character.
+func forget(_fighter: Fighter) -> void:
+	pass
+
+
 func _is_mine(fighter: Fighter) -> bool:
 	return fighter == match_.local_fighter()
 

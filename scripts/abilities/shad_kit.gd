@@ -66,6 +66,12 @@ func clear() -> void:
 		_drop_pack(id)
 
 
+func forget(fighter: Fighter) -> void:
+	_chains.erase(fighter.id)
+	if _shades.has(fighter.id):
+		_drop_shade(fighter.id, true)
+
+
 func replace(me: Fighter, action: int) -> int:
 	return Abilities.Action.SHADE_STEP if action == Abilities.Action.SHADE and _shades.has(me.id) else action
 

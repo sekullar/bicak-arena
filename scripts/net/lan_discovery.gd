@@ -146,6 +146,7 @@ func _listen() -> void:
 				"name": (info.name as String).strip_escapes().left(16),
 				"map": clampi(int(info.map), 0, MapList.MAPS.size() - 1),
 				"players": int(info.players),
+				"mode": int(info.mode) if _is_number(info, "mode") else 0,
 				"max": int(info.max),
 				"same_version": int(info.protocol) == Match.PROTOCOL,
 				"age": 0.0,

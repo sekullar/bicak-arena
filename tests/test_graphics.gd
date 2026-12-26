@@ -113,15 +113,6 @@ func _test_display() -> void:
 func _test_menu(main: Node) -> void:
 	var menu: Control = main.find_children("*", "MainMenu", true, false)[0] if not main.find_children("*", "MainMenu", true, false).is_empty() else main.get_node("Menus/MainMenu")
 	_check(menu.process_mode == Node.PROCESS_MODE_DISABLED, "the hidden menu rests during a match")
-	DisplayPanel.open(menu)
-	await _wait(0.1)
-	_check(is_instance_valid(DisplayPanel._open), "the picture settings open")
-	var cancel := InputEventAction.new()
-	cancel.action = "ui_cancel"
-	cancel.pressed = true
-	Input.parse_input_event(cancel)
-	await _wait(0.1)
-	_check(not is_instance_valid(DisplayPanel._open), "and Esc closes them")
 
 
 func _outlines(from: Node) -> int:

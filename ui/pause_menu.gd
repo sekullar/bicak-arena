@@ -19,6 +19,7 @@ var _place := Label.new()
 var _status := Label.new()
 var _address := Label.new()
 var _resume: Button
+var _leave: Button
 var _page_buttons: Array[Button] = []
 var _pages: Array[Control] = []
 var _holder := MarginContainer.new()
@@ -55,7 +56,7 @@ func _ready() -> void:
 		button.toggle_mode = true
 		_page_buttons.append(button)
 	_column.add_child(_gap(10.0))
-	_add_word("Menüye dön", left.emit, 25)
+	_leave = _add_word("Menüye dön", left.emit, 25)
 	_column.add_child(_gap(14.0))
 	UiStyle.style_label(_address, 14, UiStyle.TEXT_MUTED, 3)
 	_column.add_child(_address)
@@ -190,9 +191,12 @@ func set_address(text: String) -> void:
 	_address.text = text
 
 
-func open() -> void:
+## Without a match only the settings are left.
+func open(in_match := true) -> void:
 	if visible:
 		return
+	_resume.text = "Devam" if in_match else "‹  Geri"
+	_leave.visible = in_match
 	show()
 	for row in find_children("*", "DisplayOptions", true, false):
 		row.refresh()

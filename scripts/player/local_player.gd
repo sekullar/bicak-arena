@@ -61,6 +61,10 @@ var _killer: Variant = null
 func _ready() -> void:
 	match_.fighter_respawned.connect(_on_respawned)
 	match_.fighter_died.connect(_on_died)
+	match_.fighter_transformed.connect(func(fighter: Fighter) -> void:
+		if fighter == _fighter:
+			turn_scale = 1.0
+			_take_weapon())
 	load_settings()
 
 
@@ -369,6 +373,10 @@ func _enter_arena() -> void:
 	_kick = Vector3.ZERO
 	_kick_speed = Vector3.ZERO
 	_zoom = 0.0
+	_take_weapon()
+
+
+func _take_weapon() -> void:
 	_drop_viewmodel()
 	_viewmodel = (load(_fighter.stats.viewmodel_path) as PackedScene).instantiate()
 	_viewmodel.scale = Vector3.ONE * VIEWMODEL_SCALE

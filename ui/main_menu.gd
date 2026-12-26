@@ -6,6 +6,7 @@ signal host_requested(player_name: String, character: int, map: int)
 signal join_requested(player_name: String, character: int, address: String)
 signal practice_requested(player_name: String, character: int, map: int)
 signal quit_requested
+signal settings_requested
 
 const MAX_NAME_LENGTH := 16
 const SETTINGS_PATH := "user://oyuncu.cfg"
@@ -36,6 +37,10 @@ var _join_word: Button
 
 var _match_title := Label.new()
 var _map_cards: Array[PictureTile] = []
+var _mode := Match.Mode.FREE
+var _mode_buttons: Array[Button] = []
+var _mode_note := Label.new()
+var _kills_rule: Control
 var _kills_box: SpinBox
 var _minutes_box: SpinBox
 var _combo_button := Button.new()
@@ -161,7 +166,7 @@ func _build_home() -> Control:
 	_add_word(column, "Oyun kur", _open_match.bind(true))
 	_join_word = _add_word(column, "Oyuna katıl", open_page.bind(Page.JOIN))
 	_add_word(column, "Karakterler", open_page.bind(Page.CHARACTERS))
-	_add_word(column, "Görüntü", func() -> void: DisplayPanel.open(self), 26)
+	_add_word(column, "Ayarlar", settings_requested.emit, 26)
 	_add_word(column, "Çıkış", quit_requested.emit, 26)
 	var page := _new_page(column)
 	# Their licence asks for the names of the makers.
@@ -212,10 +217,26 @@ func _build_match() -> Control:
 		card.pressed.connect(_on_map_card_pressed.bind(index))
 		grid.add_child(card)
 		_map_cards.append(card)
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 6)
+	column.add_child(modes)
+	for text: String in ["Klasik", "Silah yarışı"]:
+		var button := Button.new()
+		button.text = text
+		button.toggle_mode = true
+		UiStyle.apply_choice_theme(button)
+		button.pressed.connect(_select_mode.bind(_mode_buttons.size(), true))
+		modes.add_child(button)
+		_mode_buttons.append(button)
+	UiStyle.style_label(_mode_note, 15, UiStyle.TEXT_MUTED, 3)
+	modes.add_child(_mode_note)
 	var rules := HBoxContainer.new()
 	rules.add_theme_constant_override("separation", 12)
 	column.add_child(rules)
-	_kills_box = _add_rule_box(rules, "Kazanmak için", "öldürme", 1, 100, "oldurme", 10)
+	_kills_rule = HBoxContainer.new()
+	_kills_rule.add_theme_constant_override("separation", 12)
+	rules.add_child(_kills_rule)
+	_kills_box = _add_rule_box(_kills_rule, "Kazanmak için", "öldürme", 1, 100, "oldurme", 10)
 	_minutes_box = _add_rule_box(rules, "Süre", "dk", 1, 60, "dakika", 8)
 	_combo_button.name = "ComboToggle"
 	_combo_button.toggle_mode = true
@@ -227,6 +248,7 @@ func _build_match() -> Control:
 		_show_combos())
 	rules.add_child(_combo_button)
 	_show_combos()
+	_select_mode(int(_saved("mod", Match.Mode.FREE)), false)
 	_start.name = "StartButton"
 	_start.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_start.custom_minimum_size.x = 320.0
@@ -234,6 +256,31 @@ func _build_match() -> Control:
 	_start.pressed.connect(_on_start_pressed)
 	column.add_child(_start)
 	return _new_page(column)
+
+
+func mode() -> Match.Mode:
+	return _mode
+
+
+func _select_mode(mode_: int, by_hand: bool) -> void:
+	_mode = clampi(mode_, 0, _mode_buttons.size() - 1) as Match.Mode
+	for index in _mode_buttons.size():
+		_mode_buttons[index].set_pressed_no_signal(index == _mode)
+	_mode_note.text = "  Her öldürmede sıradaki karaktere geçersin, dokuzunu bitiren kazanır" if _mode == Match.Mode.RACE \
+			else "  Herkes kendi karakteriyle, sayıya ilk ulaşan kazanır"
+	# The number of characters is the goal of the race.
+	_kills_rule.visible = _mode != Match.Mode.RACE
+	if by_hand:
+		_save("mod", _mode)
+
+
+## The settings lie over the menu: its words must neither shine through nor take the keys.
+func cover(on: bool) -> void:
+	if on:
+		_pages[_page].hide()
+		_name_box.hide()
+	else:
+		open_page(_page)
 
 
 func _show_combos() -> void:
@@ -410,6 +457,8 @@ func set_lan_games(games: Array[Dictionary]) -> void:
 			note = "farklı sürüm"
 		elif game.players >= game.max:
 			note = "dolu"
+		if game.get("mode", 0) == Match.Mode.RACE:
+			note = "silah yarışı  •  " + note
 		row.text = "%s  •  %s  •  %s" % [game.name, MapList.MAPS[game.map].name, note]
 		row.clip_text = true
 		row.set_meta("unusable", not game.same_version or game.players >= game.max)

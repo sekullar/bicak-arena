@@ -55,6 +55,8 @@ var damage_dealt := 0
 var combos_done := 0
 var last_hurt_at := -100.0
 var next_character := 0
+## Weapon race: not before this time.
+var change_at := 0.0
 var attack_ready_at := 0.0
 var strike_at := -1.0
 var strike_heavy := false

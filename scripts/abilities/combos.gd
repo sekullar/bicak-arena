@@ -62,9 +62,10 @@ var _feed := ComboFeed.new()
 func _ready() -> void:
 	add_child(_feed)
 	match_.fighter_died.connect(_on_died)
-	match_.fighter_respawned.connect(func(fighter: Fighter) -> void:
-		if multiplayer.is_server():
-			_set_count.rpc(fighter.id, _of(fighter).count))
+	for change: Signal in [match_.fighter_respawned, match_.fighter_transformed]:
+		change.connect(func(fighter: Fighter) -> void:
+			if multiplayer.is_server():
+				_set_count.rpc(fighter.id, _of(fighter).count))
 
 
 func clear() -> void:

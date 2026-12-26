@@ -34,9 +34,10 @@ func _ready() -> void:
 	_camera.fov = 75.0
 	first_person.get_parent().add_child.call_deferred(_camera)
 	match_.session_reset.connect(_on_session_reset)
-	match_.fighter_respawned.connect(func(fighter: Fighter) -> void:
-		if local.free_view and fighter == match_.local_fighter():
-			_show_body(fighter))
+	for change: Signal in [match_.fighter_respawned, match_.fighter_transformed]:
+		change.connect(func(fighter: Fighter) -> void:
+			if local.free_view and fighter == match_.local_fighter():
+				_show_body(fighter))
 
 
 func is_flying() -> bool:

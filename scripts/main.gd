@@ -39,7 +39,11 @@ func _ready() -> void:
 	_menu.join_requested.connect(_on_join_requested)
 	_menu.practice_requested.connect(_on_practice_requested)
 	_menu.quit_requested.connect(get_tree().quit)
-	_pause.resumed.connect(_set_paused.bind(false))
+	_pause.resumed.connect(_close_pause)
+	_menu.settings_requested.connect(func() -> void:
+		_pause.set_place("AYARLAR", "")
+		_pause.open(false)
+		_menu.cover(true))
 	_pause.left.connect(_leave.bind("", false))
 	_pause.sliders.Sensitivity.value = _local.sensitivity
 	_pause.sliders.Sensitivity.value_changed.connect(func(value: float) -> void:
@@ -94,6 +98,9 @@ func _ready() -> void:
 			_show_own_status(fighter))
 	_match.fighter_died.connect(_on_fighter_died)
 	_match.fighter_respawned.connect(_on_fighter_respawned)
+	_match.fighter_transformed.connect(func(fighter: Fighter) -> void:
+		if fighter == _match.local_fighter():
+			_show_own_status(fighter))
 	_leave("", false)
 	if OS.is_debug_build():
 		_apply_debug_arguments()
@@ -124,7 +131,8 @@ func _process(delta: float) -> void:
 	_hud.set_time_left(0.0 if _match.over else _match.time_left)
 	if _match.warmup:
 		_lobby.show_waiting(_match.fighters.size(), multiplayer.is_server(), _own_address,
-				"%d öldürme kazanır  •  %d dakika" % [_match.kills_to_win, roundi(_match.time_left / 60.0)])
+				"%s  •  %d dakika" % ["Silah yarışı: her öldürmede sıradaki karakter" if _match.mode == Match.Mode.RACE
+				else "%d öldürme kazanır" % _match.kills_to_win, roundi(_match.time_left / 60.0)])
 	else:
 		_lobby.update_started(delta)
 	if _match.over:
@@ -147,6 +155,8 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _match.local_fighter() == null:
+		if _pause.visible and event.is_action_pressed("ui_cancel"):
+			_close_pause()
 		return
 	if event.is_action_pressed("release_mouse"):
 		_set_paused(not _pause.visible)
@@ -159,7 +169,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_help.open(_match.local_fighter().character, $Abilities.combos.enabled)
 	elif event.is_action_released("scoreboard"):
 		_hud.set_scoreboard_visible(false)
-	elif event.is_action_pressed("swap_character"):
+	elif event.is_action_pressed("swap_character") and _match.mode != Match.Mode.RACE:
 		_character = (_character + 1) % Match.CHARACTERS.size()
 		_match.request_character(_character)
 		_show_next_character()
@@ -176,6 +186,7 @@ func _on_host_requested(player_name: String, character: int, map := 0) -> void:
 	_character = character
 	_host_name = player_name
 	$Abilities.combos.enabled = _menu.combos_on
+	_match.mode = _menu.mode()
 	_match.kills_to_win = _menu.kills_to_win()
 	_match.match_seconds = _menu.match_minutes() * 60.0
 	$Abilities.dev_mode = false
@@ -188,7 +199,7 @@ func _describe_game() -> Dictionary:
 	if not _match.active:
 		return {}
 	return {"name": _host_name, "map": _match.arena.map_index, "players": _match.fighters.size(),
-			"max": Match.MAX_PLAYERS}
+			"mode": _match.mode, "max": Match.MAX_PLAYERS}
 
 
 ## Fallback for friends whose list stays empty.
@@ -203,6 +214,7 @@ func _on_practice_requested(player_name: String, character: int, map := 0) -> vo
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_character = character
 	$Abilities.combos.enabled = _menu.combos_on
+	_match.mode = _menu.mode()
 	_match.kills_to_win = _menu.kills_to_win()
 	_match.match_seconds = _menu.match_minutes() * 60.0
 	$Abilities.dev_mode = true
@@ -327,6 +339,14 @@ func _drop_peer(peer: MultiplayerPeer) -> void:
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 
+func _close_pause() -> void:
+	if _match.local_fighter() != null:
+		_set_paused(false)
+		return
+	_pause.hide()
+	_menu.cover(false)
+
+
 func _set_paused(on: bool) -> void:
 	if on:
 		_pause.set_place(MapList.MAPS[_match.arena.map_index].name, "Maç arkada sürüyor")
@@ -362,6 +382,16 @@ func _show_own_status(me: Fighter) -> void:
 
 func _show_next_character() -> void:
 	var me := _match.local_fighter()
+	# In a race always there, so out of the way: below the clock.
+	var racing := _match.mode == Match.Mode.RACE
+	$Hints/NextCharacter.anchor_top = 0.0 if racing else 0.72
+	$Hints/NextCharacter.anchor_bottom = $Hints/NextCharacter.anchor_top
+	$Hints/NextCharacter.offset_top = 66.0 if racing else 0.0
+	if me != null and _match.mode == Match.Mode.RACE:
+		$Hints/NextCharacter.text = "Silah yarışı  %d/%d  •  Sıradaki: %s" % [me.kills + 1, _match.kills_to_win,
+				Match.CHARACTERS[_match.race_character(me.kills + 1)].display_name] if me.kills + 1 < _match.kills_to_win \
+				else "Silah yarışı  •  SON KARAKTER"
+		return
 	var next := Match.CHARACTERS[_character]
 	$Hints/NextCharacter.text = "" if me == null or me.character == _character \
 			else "Sonraki doğuşta: %s" % next.display_name
@@ -374,6 +404,7 @@ func _refresh_scores() -> void:
 		rows.append({"name": fighter.player_name, "kills": fighter.kills,
 				"deaths": fighter.deaths, "is_self": fighter == me})
 	_hud.set_scores(rows)
+	_show_next_character()
 
 
 func _on_fighter_damaged(victim: Fighter, attacker: Fighter, _impulse: Vector3) -> void:
@@ -415,7 +446,7 @@ func _on_fighter_respawned(fighter: Fighter) -> void:
 #region Debug
 
 ## Command line used by tests, after `--`:
-## --host | --join=ADDRESS | --practice, --name=X, --character=N, --autopilot, --start=N, --seconds=N
+## --host | --join=ADDRESS | --practice, --name=X, --character=N, --race, --autopilot, --start=N, --seconds=N
 func _apply_debug_arguments() -> void:
 	var options := {}
 	for argument in OS.get_cmdline_user_args():
@@ -428,6 +459,8 @@ func _apply_debug_arguments() -> void:
 	var player_name: String = options.get("name", "Test")
 	var character := int(options.get("character", "0"))
 	var map := int(options.get("map", "0"))
+	if options.has("race"):
+		_menu._select_mode(Match.Mode.RACE, false)
 	if options.has("host"):
 		_on_host_requested(player_name, character, map)
 	elif options.has("practice"):
@@ -448,8 +481,8 @@ func _report_and_quit() -> void:
 		_match.over = true
 		await get_tree().create_timer(2.0).timeout
 	for fighter in _match.ranking():
-		print("SCORE %s kills=%d deaths=%d health=%d alive=%s" % [fighter.player_name,
-				fighter.kills, fighter.deaths, fighter.health, fighter.alive])
+		print("SCORE %s character=%d kills=%d deaths=%d health=%d alive=%s" % [fighter.player_name,
+				fighter.character, fighter.kills, fighter.deaths, fighter.health, fighter.alive])
 	get_tree().quit()
 
 #endregion
