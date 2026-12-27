@@ -6,6 +6,33 @@ const QUICK_DURATION := 0.50
 const HEAVY_IMPACT := 0.22
 const HEAVY_DURATION := 0.90
 
+## Beats for the post-cut throw-and-catch flourish: leave fist, hang on finger, flip, catch, done.
+const THROWN := 0.165
+const RINGED := 0.315
+const FLIPPED := 0.435
+const CAUGHT := 0.575
+const OVER := 0.74
+const FAR := 100.0
+## Seconds from click until the knife is thrown. Before that another click still comes in time.
+const WAIT := 0.46
+## Seconds in which the hand leaves its cut for the flourish, and in which a broken-off flourish comes home.
+const LEAVE := Vector2(0.26, 0.42)
+const HOME := 0.17
+## Angle on the ring as the finger catches it, see HandAct.on_ring.
+const RING_START := -0.9
+const RING_TURN := TAU + 1.5
+const FLOURISH_STRETCH := 2.2
+const FLOURISH_HEIGHT := 1.0
+
+## CSS cubic-bezier(x1, y1, x2, y2) easing curves for hand and knife motions.
+const EASE_IN_OUT := Vector4(0.45, 0.0, 0.55, 1.0)
+const EASE_SNAP := Vector4(0.48, 0.0, 0.32, 1.0)
+const EASE_CATCH_IN := Vector4(0.32, 0.0, 0.36, 1.0)
+const EASE_SETTLE_BACK := Vector4(0.38, 0.0, 0.32, 1.85)
+const THROW_UP := Vector4(0.22, 0.80, 0.42, 1.0)
+const THROW_DOWN := Vector4(0.58, 0.0, 0.78, 0.20)
+const RING_EASE := Vector4(0.25, 0.58, 0.45, 0.96)
+
 var _left_root: Node3D
 var _right_root: Node3D
 var _left_arm: Arm
@@ -14,6 +41,13 @@ var _left_hand: ViewHand
 var _right_hand: ViewHand
 var _left_blade: Node3D
 var _right_blade: Node3D
+var _own_time: Array[float] = [FAR, FAR]
+var _own_cut: Array[int] = [0, 0]
+var _own_hit: Array[bool] = [false, false]
+var _home_time: Array[float] = [FAR, FAR]
+var _hand_from: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]
+var _knife_from: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]
+var _knife_now: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]
 
 
 func _get_attack_duration(heavy: bool) -> float:
@@ -316,8 +350,228 @@ func _cut_hand(side: float, time: float) -> Transform3D:
 const TWIRL := Vector2(0.42, 0.78)
 
 
+## Evaluates a CSS cubic-bezier(x1, y1, x2, y2) curve at normalized time `t` in [0, 1].
+static func _cubic_bezier(curve: Vector4, t: float) -> float:
+	if t <= 0.0:
+		return 0.0
+	if t >= 1.0:
+		return 1.0
+	var cx := 3.0 * curve.x
+	var bx := 3.0 * (curve.z - curve.x) - cx
+	var ax := 1.0 - cx - bx
+	var cy := 3.0 * curve.y
+	var by := 3.0 * (curve.w - curve.y) - cy
+	var ay := 1.0 - cy - by
+	var lo := 0.0
+	var hi := 1.0
+	var s := t
+	for _i in 8:
+		var x := ((ax * s + bx) * s + cx) * s - t
+		if absf(x) < 1e-5:
+			break
+		if x < 0.0:
+			lo = s
+		else:
+			hi = s
+		var dx := (3.0 * ax * s + 2.0 * bx) * s + cx
+		if absf(dx) > 1e-5:
+			var next := s - x / dx
+			s = next if next > lo and next < hi else 0.5 * (lo + hi)
+		else:
+			s = 0.5 * (lo + hi)
+	return ((ay * s + by) * s + cy) * s
+
+
+## Samples [time, wrist, rot_deg, curve] keys using each segment's CSS cubic-bezier easing.
+static func _sample_eased(keys: Array, time: float) -> Array[Vector3]:
+	var last := keys.size() - 1
+	if time <= keys[0][0]:
+		return [keys[0][1], keys[0][2]]
+	if time >= keys[last][0]:
+		return [keys[last][1], keys[last][2]]
+	var i := 1
+	while time > keys[i][0]:
+		i += 1
+	var span: float = keys[i][0] - keys[i - 1][0]
+	var t := clampf((time - keys[i - 1][0]) / span, 0.0, 1.0)
+	var curve: Vector4 = keys[i][3] if keys[i].size() > 3 else EASE_IN_OUT
+	var u := _cubic_bezier(curve, t)
+	var pos := (keys[i - 1][1] as Vector3).lerp(keys[i][1] as Vector3, u)
+	var rot := (keys[i - 1][2] as Vector3).lerp(keys[i][2] as Vector3, u)
+	return [pos, rot]
+
+
+## Hand pose from eased keys with subtle wrist drag behind the forearm.
+func _act_eased(side: float, keys: Array, time: float, drag := 0.012) -> Transform3D:
+	var start: float = keys[0][0]
+	var finish: float = keys[keys.size() - 1][0]
+	var pose := _sample_eased(keys, time)
+	var phase := clampf((time - start) / maxf(finish - start, 1e-5), 0.0, 1.0)
+	pose[1] = _sample_eased(keys, time - drag * sin(PI * phase))[1]
+	var wrist: Vector3 = pose[0] * Vector3(side, 1.0, 1.0)
+	var arm := _right_arm if side > 0.0 else _left_arm
+	var fore := HandAct.forearm(arm, wrist, _shoulder(side), _elbow_hint(side))
+	var turn: Vector3 = pose[1] * (PI / 180.0)
+	var basis := fore * Basis(Vector3.BACK, -side * turn.z) * Basis(Vector3.RIGHT, turn.x) * Basis(Vector3.UP, side * turn.y)
+	return Transform3D(basis, wrist - basis * ViewHand.WRIST)
+
+
+## Thrown knife with fast launch, slow hang at the apex, and accelerating fall.
+static func _thrown_eased(from: Transform3D, to: Transform3D, middle: Vector3, part: float, rise: Vector3, turns: float) -> Transform3D:
+	var u := clampf(part, 0.0, 1.0)
+	var arc := _cubic_bezier(THROW_UP, u * 2.0) if u < 0.5 else 1.0 - _cubic_bezier(THROW_DOWN, (u - 0.5) * 2.0)
+	var out_in := 0.5 * _cubic_bezier(THROW_UP, u * 2.0) if u < 0.5 else 0.5 + 0.5 * _cubic_bezier(THROW_DOWN, (u - 0.5) * 2.0)
+	var travel := lerpf(u, out_in, 0.30)
+	var spin := lerpf(u, out_in, 0.45)
+	var a := from.basis.orthonormalized().get_rotation_quaternion()
+	var b := to.basis.orthonormalized().get_rotation_quaternion()
+	var basis := Basis(a.slerp(b, travel)) * Basis(Vector3.RIGHT, TAU * turns * spin)
+	var at := (from * middle).lerp(to * middle, travel) + rise * arc
+	return Transform3D(basis, at - basis * middle)
+
+
+func _break_off(index: int) -> void:
+	if _beat(_own_time[index]) >= OVER:
+		return
+	var hand := _left_hand if index == 0 else _right_hand
+	_own_time[index] = FAR
+	_home_time[index] = 0.0
+	_hand_from[index] = Transform3D(hand.basis.orthonormalized(), hand.position)
+	_knife_from[index] = _knife_now[index]
+
+
+func play_attack(heavy: bool) -> void:
+	_ensure_built()
+	_break_off(0)
+	_break_off(1)
+	super(heavy)
+	if heavy:
+		return
+	var side := 0 if _attack_hand < 0 else 1
+	_home_time[side] = FAR
+	_own_time[side] = 0.0
+	_own_cut[side] = _cut
+	_own_hit[side] = false
+
+
+func play_impact(freeze_seconds: float) -> void:
+	super(freeze_seconds)
+	if _attack_active and not _attack_heavy:
+		var side := 0 if _attack_hand < 0 else 1
+		_own_time[side] = QUICK_IMPACT
+		_own_hit[side] = true
+
+
+func play_gesture(gesture: StringName, seconds: float, points: Array[Vector3] = [], hold_at := -1.0) -> void:
+	_ensure_built()
+	var flourishing := _beat(_own_time[0]) < OVER or _beat(_own_time[1]) < OVER
+	_break_off(0)
+	_break_off(1)
+	super(gesture, seconds, points, hold_at)
+	if flourishing:
+		_flow_on(0.24)
+
+
+func _process(delta: float) -> void:
+	for side in 2:
+		var stuck := _freeze_left > 0.0 and side == (0 if _attack_hand < 0 else 1)
+		if not stuck:
+			_own_time[side] += delta
+		_home_time[side] += delta
+	super(delta)
+
+
+func _beat(seconds: float) -> float:
+	return THROWN + (seconds - WAIT) / FLOURISH_STRETCH
+
+
+func _play_hand(index: int, beat: float) -> Transform3D:
+	var seconds := WAIT + (beat - THROWN) * FLOURISH_STRETCH
+	var side := -1.0 if index == 0 else 1.0
+	var cut := _cut
+	var hit := _connected
+	_cut = _own_cut[index]
+	_connected = _own_hit[index]
+	var cutting := _cut_hand(side, seconds)
+	_cut = cut
+	_connected = hit
+	if seconds <= LEAVE.x:
+		return cutting
+	var playing := _act_eased(side, [
+		[0.10, Vector3(0.30, -0.26, -0.48), Vector3(-24.0, -10.0, 100.0)],
+		[THROWN, Vector3(0.29, -0.22, -0.50), Vector3(20.0, 4.0, 112.0), EASE_SNAP],
+		[0.235, Vector3(0.28, -0.25, -0.51), Vector3(6.0, 0.0, 104.0), EASE_IN_OUT],
+		[RINGED, Vector3(0.27, -0.17, -0.53), Vector3(2.0, -20.0, 96.0), EASE_IN_OUT],
+		[0.385, Vector3(0.25, -0.20, -0.55), Vector3(-14.0, -30.0, 100.0), EASE_IN_OUT],
+		[FLIPPED, Vector3(0.28, -0.15, -0.54), Vector3(18.0, -8.0, 104.0), EASE_SNAP],
+		[0.500, Vector3(0.30, -0.25, -0.50), Vector3(-8.0, 0.0, 98.0), EASE_IN_OUT],
+		[CAUGHT, Vector3(0.30, -0.10, -0.53), Vector3(16.0, 6.0, 88.0), EASE_SNAP],
+		[0.64, Vector3(0.34, -0.31, -0.43), Vector3(-18.0, -14.0, 74.0), EASE_CATCH_IN],
+		[OVER, Vector3(0.36, -0.33, -0.36), Vector3(0.0, -24.0, 60.0), EASE_IN_OUT]], beat, 0.012)
+	return cutting.interpolate_with(playing, smoothstep(LEAVE.x, LEAVE.y, seconds))
+
+
+func _on_finger(index: int, beat: float) -> Transform3D:
+	var side := -1.0 if index == 0 else 1.0
+	var part := clampf((beat - RINGED) / (FLIPPED - RINGED), 0.0, 1.0)
+	var turned := _cubic_bezier(RING_EASE, part)
+	return _play_hand(index, beat) * HandAct.on_ring(side, 1.0, RING, RING_START + RING_TURN * turned)
+
+
+func _play_knife(index: int, beat: float) -> Transform3D:
+	var side := -1.0 if index == 0 else 1.0
+	if beat < RINGED:
+		return _thrown_eased(_play_hand(index, THROWN) * _fist(side), _on_finger(index, RINGED), Vector3(0.0, 0.10, 0.0),
+				(beat - THROWN) / (RINGED - THROWN), Vector3(0.0, 0.15, -0.04) * FLOURISH_HEIGHT, -1.0)
+	if beat < FLIPPED:
+		return _on_finger(index, beat)
+	return _thrown_eased(_on_finger(index, FLIPPED), _play_hand(index, CAUGHT) * _fist(side), Vector3(0.0, 0.10, 0.0),
+			(beat - FLIPPED) / (CAUGHT - FLIPPED), Vector3(0.0, 0.17, -0.05) * FLOURISH_HEIGHT, -1.0)
+
+
 ## Puts one hand and its knife; returns false while the hand follows the ordinary motion.
 func _pose_led(side: float, hand: ViewHand, root: Node3D, blade: Node3D, rest: Transform3D) -> bool:
+	var index := 0 if side < 0.0 else 1
+	var back := Transform3D(FORWARD.inverse(), Vector3.ZERO)
+	var beat := _beat(_own_time[index])
+	var home := smoothstep(0.0, HOME, _home_time[index])
+	var led := false
+	if _gesture != &"" or (_attack_active and _attack_heavy) or (beat >= OVER and home >= 1.0):
+		led = _pose_led_base(side, hand, root, blade, rest)
+	else:
+		var playing := beat < OVER
+		var settle_t := clampf((beat - (CAUGHT + 0.03)) / (OVER - (CAUGHT + 0.03)), 0.0, 1.0)
+		var weight := 1.0 - (_cubic_bezier(EASE_SETTLE_BACK, settle_t) if playing else home)
+		var open := smoothstep(THROWN - 0.02, THROWN + 0.02, beat) * (1.0 - smoothstep(CAUGHT - 0.03, CAUGHT + 0.02, beat)) if playing else 0.0
+		var ringed := smoothstep(RINGED - 0.06, RINGED - 0.01, beat) * (1.0 - smoothstep(FLIPPED, FLIPPED + 0.04, beat))
+		var fingers := PackedFloat32Array(FIST)
+		for i in 5:
+			fingers[i] = lerpf(FIST[i], lerpf(OPEN[i], [0.25, 0.05, 0.75, 0.85, 0.9][i], ringed), open)
+		var usual_knife := _goals[index] * rest * Transform3D(FORWARD, Vector3.ZERO)
+		var at := usual_knife * GRIP
+		var elbow := (at + _shoulder(side)) * 0.5 + _elbow_hint(side).normalized() * 0.22
+		var usual := hand.grip_pose(at, usual_knife.basis.y.normalized(), elbow - at, GRIP_RADIUS)
+		var settled := _settle_time
+		if not _attack_active or side != float(_attack_hand):
+			_settle_time = _settle_length
+		var held := _lead_hand(hand, _left_arm if index == 0 else _right_arm, usual, usual_knife,
+				_play_hand(index, beat) if playing else _hand_from[index], _fist(side), weight,
+				1.0 - open, GRIP, GRIP_RADIUS, _shoulder(side), _elbow_hint(side))
+		_settle_time = settled
+		hand.set_goal(fingers, open)
+		root.transform = held * back * rest.affine_inverse()
+		_shown[index] = root.transform
+		blade.transform = root.transform.affine_inverse() * _play_knife(index, beat) * back \
+				if playing and beat > THROWN and beat < CAUGHT else rest
+		led = true
+	if home < 1.0:
+		var goal := root.transform * blade.transform
+		blade.transform = root.transform.affine_inverse() * (_knife_from[index] * back).interpolate_with(goal, home)
+	_knife_now[index] = root.transform * blade.transform * Transform3D(FORWARD, Vector3.ZERO)
+	return led
+
+
+func _pose_led_base(side: float, hand: ViewHand, root: Node3D, blade: Node3D, rest: Transform3D) -> bool:
 	var weight := 0.0
 	var led: Transform3D
 	var carried := _fist(side)

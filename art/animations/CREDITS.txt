@@ -1,0 +1,9 @@
+All animation clip libraries in this directory are licensed under CC0 1.0 Universal (Public Domain Dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+- ual1.glb: Universal Animation Library (Standard) by @Quaternius
+  https://www.patreon.com/quaternius
+- ual2.glb: Universal Animation Library 2 (Standard) by @Quaternius
+  https://quaternius.com/animviewer.html
+- kaykit.glb: KayKit Character Animations (1.2) by Kay Lousberg
+  https://www.kaylousberg.com

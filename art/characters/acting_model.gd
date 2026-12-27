@@ -72,6 +72,14 @@ var _whole: Array[StringName] = [&"claws", &"twin_cut", &"dragon"]
 var _now: PackedVector3Array
 var _before: PackedVector3Array
 var _taken := 1.0
+var _clip_state := -1
+var _clip_fade := 1.0
+var _clip_pose := {}
+var _clip_prev := {}
+var _clip_blow := 0
+var _clip_carry := 0.0
+var _clip_keep := 0.0
+var _clip_both := 0.0
 
 
 #region Poses
@@ -199,6 +207,8 @@ static func sample_body(keys: Array, time: float, live: PackedVector3Array, lead
 
 func play_attack(heavy: bool) -> void:
 	super(heavy)
+	if not heavy:
+		_clip_blow = 1 - _clip_blow
 	_take_over()
 
 
@@ -269,9 +279,106 @@ func _act(delta: float) -> float:
 		pose = blend(_before, pose, smoothstep(0.0, 1.0, _taken))
 	_now = pose
 	_show(pose)
+	if _on_floor and _gesture == &"" and _struggle <= 0.0:
+		_apply_clip(delta)
 	if _struggle > 0.0:
 		_flail([_left_arm, _right_arm], [_left_leg, _right_leg])
 	return minf(absf(pose[TORSO].y), 1.0) if busy else 0.0
+
+
+## Applies the CC0 recorded clip pose for idle, run, and basic attacks, preserving weapon hold and look pitch.
+func _apply_clip(delta: float) -> void:
+	var key := _skin_key()
+	if not ClipPlayer.has_cast(key):
+		return
+	var cast: Dictionary = ClipPlayer.CAST[key]
+	var state := 0
+	var fresh := {}
+	var striking := false
+	var running := false
+	if _attack_active:
+		striking = true
+		var blow := 2 if _attack_heavy else _clip_blow
+		state = 10 + blow
+		fresh = ClipPlayer.sample_attack(key, blow, _attack_time)
+	elif _speed > 0.35:
+		running = true
+		state = 2 if _speed > 10.5 else 1
+		fresh = ClipPlayer.sample_run(_speed, _idle_time)
+	else:
+		state = 0
+		fresh = ClipPlayer.sample_stance(key, _idle_time)
+	if fresh.is_empty():
+		return
+	if state != _clip_state:
+		if not _clip_pose.is_empty():
+			_clip_prev = _clip_pose
+			_clip_fade = 0.0
+		_clip_state = state
+	_clip_fade = minf(_clip_fade + delta / ClipPlayer.FADE, 1.0)
+	var shown: Dictionary = ClipPlayer.mix(_clip_prev, fresh, smoothstep(0.0, 1.0, _clip_fade)) if _clip_fade < 1.0 and not _clip_prev.is_empty() else fresh
+	_clip_pose = shown
+	var pace := delta / ClipPlayer.FADE
+	var rests: bool = cast.get("keep", false)
+	_clip_keep = move_toward(_clip_keep, 1.0 if rests and not striking else 0.0, pace)
+	_clip_carry = move_toward(_clip_carry, 1.0 if running and not rests else 0.0, pace)
+	_clip_both = move_toward(_clip_both, 1.0 if cast.get("both", false) and not running and (striking or not rests) else 0.0, pace)
+	var own_arm := _right_arm.quaternion
+	var own_forearm := _right_forearm.quaternion
+	var parts := {
+		"hips": _hips, "torso": _torso, "head": _head,
+		"arm_l": _left_arm, "arm_r": _right_arm,
+		"forearm_l": _left_forearm, "forearm_r": _right_forearm,
+		"leg_l": _left_leg, "leg_r": _right_leg,
+		"shin_l": _left_shin, "shin_r": _right_shin,
+		"foot_l": _left_foot, "foot_r": _right_foot,
+	}
+	_left_arm.position = _shoulders[0]
+	_right_arm.position = _shoulders[1]
+	for part: String in parts:
+		parts[part].basis = Basis(shown[part])
+	var flinch := (_hit_timer / HIT_FLASH_DURATION) if _hit_timer > 0.0 else 0.0
+	_torso.basis = _torso.basis * Basis.from_euler(Vector3(_look_pitch * 0.45 + flinch * 0.24, 0.0, 0.0))
+	_head.basis = _head.basis * Basis.from_euler(Vector3(_look_pitch * 0.40 + flinch * 0.16, 0.0, 0.0))
+	_hips.position = Vector3(shown.at.x, shown.at.y, 0.0) * _hip_height
+	var lowest := INF
+	for chain: Array in [[_left_leg, _left_shin, _left_foot], [_right_leg, _right_shin, _right_foot]]:
+		lowest = minf(lowest, (_hips.transform * chain[0].transform * chain[1].transform * chain[2].transform).origin.y)
+	_hips.position.y += _ankle + maxf(shown.floor, 0.0) * _hip_height - lowest
+	var chest := _hips.basis * _torso.basis
+	for side in 2:
+		var arm := _right_arm if side == 1 else _left_arm
+		var forearm := _right_forearm if side == 1 else _left_forearm
+		var out := 1.0 if side == 1 else -1.0
+		var weapon: Quaternion = shown.weapon_r if side == 1 else shown.weapon_l
+		var held := _right_weapon if side == 1 else _left_weapon
+		if side == 0 and _clip_both > 0.0:
+			continue
+		if held == null:
+			_held[side] = Vector3.ZERO
+			continue
+		var body := arm.basis * forearm.basis * Basis(weapon)
+		if _clip_carry > 0.0:
+			arm.basis = Basis(arm.quaternion.slerp(Quaternion.from_euler(Vector3(-0.25, 0.0, 0.32 * out)), 0.6 * _clip_carry))
+			forearm.basis = Basis(forearm.quaternion.slerp(Quaternion.from_euler(Vector3(0.55, 0.0, 0.0)), 0.6 * _clip_carry))
+			var up := Vector3(0.42 * out, -0.30, 0.85).normalized()
+			var edge := (Vector3.DOWN - up * Vector3.DOWN.dot(up)).normalized()
+			body = Basis((arm.basis * forearm.basis * Basis(weapon)).get_rotation_quaternion().slerp(Basis(up.cross(-edge), up, -edge).get_rotation_quaternion(), _clip_carry))
+		if side == 1 and _clip_keep > 0.0:
+			arm.basis = Basis(arm.quaternion.slerp(own_arm, _clip_keep))
+			forearm.basis = Basis(forearm.quaternion.slerp(own_forearm, _clip_keep))
+			var up := _now[R_BLADE].normalized()
+			var back := -(_now[R_EDGE] - up * _now[R_EDGE].dot(up)).normalized()
+			body = Basis(body.get_rotation_quaternion().slerp(Basis(up.cross(back), up, back).get_rotation_quaternion(), _clip_keep))
+		var hand := arm.transform * forearm.transform * Vector3(0.0, -_lower, 0.0)
+		_hold(held, _right_seat if side == 1 else _left_seat, arm, forearm, hand, body.y, -body.z)
+		_held[side] = (chest * body.y).normalized()
+	if _clip_both > 0.0:
+		var way := chest.inverse() * _held[1]
+		var hand := _right_arm.transform * _right_forearm.transform * Vector3(0.0, -_lower, 0.0)
+		var free := _left_arm.transform * _left_forearm.transform * Vector3(0.0, -_lower, 0.0)
+		_reach(_left_arm, _left_forearm, free.lerp(hand - way * _gap(way), _clip_both), Vector3(-0.8, -0.7, 0.35), _upper, _lower)
+		_held[0] = _held[1] if _clip_both > 0.5 else Vector3.ZERO
 
 
 ## How far the chest is turned, for whatever hangs from it.
