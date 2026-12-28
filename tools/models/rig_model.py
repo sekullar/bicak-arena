@@ -169,6 +169,18 @@ body = ~(cape | tail | apron)
 soft = C.SOFT
 arm = smooth(-soft['shoulder'], soft['shoulder'], ax - table(C.ARM_LINE, z)) * (z > C.ARM_FLOOR) * (z < C.ARM_CEILING) * body
 arm = np.where(z < C.ARMPIT, (arm > 0.5) * 1.0, arm)
+# Where arm and chest are one surface, a hard border between them tears a web under the raised arm. Around the
+# shoulder the share of the arm spreads out, so that many faces take the stretch instead of a few.
+if getattr(C, 'ARM_SPREAD', None):
+    reach, rounds = C.ARM_SPREAD
+    far = np.linalg.norm(np.stack([ax, y, z], 1) - np.array(J['shoulder']), axis=1)
+    near = smooth(reach, reach * 0.6, far)
+    links = np.empty(len(me.edges) * 2, int); me.edges.foreach_get('vertices', links); links = links.reshape(-1, 2)
+    for _ in range(rounds):
+        total = np.zeros(n); amount = np.zeros(n)
+        for a, b in ((0, 1), (1, 0)):
+            np.add.at(total, links[:, a], arm[links[:, b]]); np.add.at(amount, links[:, a], 1)
+        arm = arm + (total / np.maximum(amount, 1) - arm) * near * body
 wide = C.HEAD_WIDTH(ax, y, z) if callable(C.HEAD_WIDTH) else C.HEAD_WIDTH
 head = np.where(ax < wide, smooth(J['neck'][2] - soft['neck'], J['neck'][2] + soft['neck'], z + getattr(C, 'head_shift', lambda *a: 0.0)(ax, y, z)), (z >= C.ARM_CEILING) * 1.0) * body
 arm = arm * (1 - head)
@@ -373,6 +385,8 @@ if hasattr(C, 'glows'):
         skin_colour[..., :3] = np.where(light[..., None] > 0.5, seen[..., :3], skin_colour[..., :3])
         if hasattr(C, 'is_flame'): light = np.maximum(light, C.is_flame(where) * there * 1.0).astype(np.float32)
     else: light = C.glows(skin_colour[..., :3], where).astype(np.float32) * there
+    # A character may draw over what came from the picture.
+    if hasattr(C, 'finish'): skin_colour[..., :3], light = C.finish(skin_colour[..., :3], light, where, there)
     for axis in (0, 1): light = (np.roll(light, 1, axis) + 2 * light + np.roll(light, -1, axis)) / 4
     grm = texels('grm').copy(); grm[..., 0] = np.maximum(grm[..., 0], light); keep('grm', grm); keep('color', skin_colour); print('GLOW', round(float(light.mean()) * 100, 2), '%')
 if hasattr(C, 'GAMMA'):
@@ -383,6 +397,9 @@ if hasattr(C, 'close_hand'):
     p = np.stack([ax, y, z], 1); hold = hand > 0.5
     moved = C.close_hand(p.copy()); p[hold] = moved[hold]
     co = np.stack([p[:, 0] * np.where(left, 1, -1), p[:, 1], p[:, 2]], 1)
+
+if hasattr(C, 'reshape'):
+    co = C.reshape(co)
 
 # Metres, feet on the ground, face towards -Z of the game.
 size = C.HEIGHT; ground = -float(np.min(z))

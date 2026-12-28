@@ -10,6 +10,8 @@ const SIDES: Array[String] = ["_l", "_r"]
 ## Farthest turn of a hand against its forearm.
 const WRIST := 1.15
 const STEP := 1.0 / 60.0
+## Steepest climb of a piece of cloth away from where it hangs, as the upward share of its length.
+const MOST_RISE := 0.25
 
 ## For measurements.
 static var enabled := true
@@ -392,7 +394,7 @@ func _swing(chest: Transform3D, stand: Basis) -> void:
 			last[i] = at
 			points[i] = chest * _rest[i]
 			continue
-		var pace := ((at - last[i]) * 0.955).limit_length(0.30)
+		var pace := ((at - last[i]) * 0.955).limit_length(0.14)
 		last[i] = at
 		# A little of its sewn shape; a stiff skirt keeps more of it.
 		points[i] = (at + pace + push + aside * sin(_clock * 3.1 + i * 1.7)).lerp(chest * _rest[i], stiff)
@@ -450,10 +452,21 @@ func _swing(chest: Transform3D, stand: Basis) -> void:
 				if far < thick * thick or side < 0.0:
 					at = on + (out + way * (0.05 - minf(side, 0.0))).normalized() * thick
 			points[i] = at
-	# The way around the body must not pull the cloth apart.
+	# The way around the body must not pull the cloth apart, and a lunge or a turn must not throw it up over the
+	# head. From the top down, so that each piece follows the one above where that one ended up.
 	for i in count:
-		if i % rows > 0:
-			points[i] = points[i - 1] + (points[i] - points[i - 1]).limit_length(_long[i] * 1.2)
+		if i % rows == 0:
+			continue
+		var fall := (points[i] - points[i - 1]).limit_length(_long[i] * 1.2)
+		var length := fall.length()
+		var held := points[i - 1] + fall
+		if fall.y > length * MOST_RISE:
+			var flat := Vector3(fall.x, 0.0, fall.z)
+			flat = flat.normalized() if flat.length() > 0.01 else escape[i / rows]
+			held = points[i - 1] + (flat * sqrt(1.0 - MOST_RISE * MOST_RISE) + Vector3.UP * MOST_RISE) * length
+			# Without speed of its own, or it would swing right back.
+			last[i] += held - points[i]
+		points[i] = held
 	_points = points
 	_last = last
 

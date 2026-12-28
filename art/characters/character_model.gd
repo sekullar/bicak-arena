@@ -321,8 +321,13 @@ func weapon_nodes() -> Array[Node3D]:
 
 
 func is_cutting() -> bool:
-	# The way back to the stance is no cut.
-	return _attack_active and _attack_time < _get_attack_duration(_attack_heavy) * 0.6 or _gesture in CUTTING
+	if _attack_active:
+		var impact := _get_attack_impact(_attack_heavy)
+		var duration := _get_attack_duration(_attack_heavy)
+		var start := maxf(0.0, impact - (0.09 if _attack_heavy else 0.06))
+		var stop := minf(duration * 0.72, impact + (0.22 if _attack_heavy else 0.14))
+		return _attack_time >= start and _attack_time <= stop
+	return _gesture in CUTTING
 
 
 ## High quality: glows for a moment in the colour of the blow it received.
@@ -573,6 +578,10 @@ func _get_confetti_colors() -> PackedColorArray:
 
 func _get_attack_duration(_heavy: bool) -> float:
 	return 0.32
+
+
+func _get_attack_impact(heavy: bool) -> float:
+	return _get_attack_duration(heavy) * 0.25
 
 
 func _build_character(_root: Node3D) -> void:

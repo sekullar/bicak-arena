@@ -72,6 +72,10 @@ var _whole: Array[StringName] = [&"claws", &"twin_cut", &"dragon"]
 var _now: PackedVector3Array
 var _before: PackedVector3Array
 var _taken := 1.0
+## Farthest lean of chest and head from upright while wearing a clip.
+const MOST_LEAN := 0.66
+const MOST_NOD := 0.60
+
 var _clip_state := -1
 var _clip_fade := 1.0
 var _clip_pose := {}
@@ -80,6 +84,8 @@ var _clip_blow := 0
 var _clip_carry := 0.0
 var _clip_keep := 0.0
 var _clip_both := 0.0
+var _clip_level := 0.0
+var _clip_square := 0.0
 
 
 #region Poses
@@ -300,7 +306,7 @@ func _apply_clip(delta: float) -> void:
 		striking = true
 		var blow := 2 if _attack_heavy else _clip_blow
 		state = 10 + blow
-		fresh = ClipPlayer.sample_attack(key, blow, _attack_time)
+		fresh = ClipPlayer.sample_attack(key, blow, _attack_time, _get_attack_impact(_attack_heavy), _attack_duration)
 	elif _speed > 0.35:
 		running = true
 		state = 2 if _speed > 10.5 else 1
@@ -337,9 +343,24 @@ func _apply_clip(delta: float) -> void:
 	_right_arm.position = _shoulders[1]
 	for part: String in parts:
 		parts[part].basis = Basis(shown[part])
+	# Clips made for a slimmer body fold these fighters double and hide their faces.
+	_hold_up(_torso, _hips.basis, MOST_LEAN)
+	_hold_up(_head, _hips.basis * _torso.basis, MOST_NOD)
 	var flinch := (_hit_timer / HIT_FLASH_DURATION) if _hit_timer > 0.0 else 0.0
 	_torso.basis = _torso.basis * Basis.from_euler(Vector3(_look_pitch * 0.45 + flinch * 0.24, 0.0, 0.0))
+	# A high collar or a hood makes a leaning head look like a crooked face: it is kept level there. Less so in a
+	# blow, where the chest turns too far for the neck.
+	var level: float = cast.get("level", 0.0)
+	_clip_level = move_toward(_clip_level, level * (0.4 if striking else 1.0), delta / ClipPlayer.FADE)
+	if _clip_level > 0.0:
+		var chest_now := (_hips.basis * _torso.basis).get_rotation_quaternion()
+		_head.basis = Basis(_head.basis.get_rotation_quaternion().slerp(chest_now.inverse(), _clip_level))
 	_head.basis = _head.basis * Basis.from_euler(Vector3(_look_pitch * 0.40 + flinch * 0.16, 0.0, 0.0))
+	if cast.get("front", false):
+		# A chest turned aside hides the far arm behind itself. Both arms of a two-handed stance are to be seen.
+		_clip_square = move_toward(_clip_square, 0.0 if striking else 0.9, delta / ClipPlayer.FADE)
+		var turned := (_hips.basis * _torso.basis).get_euler().y
+		_torso.basis = _hips.basis.inverse() * Basis(Vector3.UP, -turned * _clip_square) * _hips.basis * _torso.basis
 	_hips.position = Vector3(shown.at.x, shown.at.y, 0.0) * _hip_height
 	var lowest := INF
 	for chain: Array in [[_left_leg, _left_shin, _left_foot], [_right_leg, _right_shin, _right_foot]]:
@@ -371,14 +392,136 @@ func _apply_clip(delta: float) -> void:
 			var back := -(_now[R_EDGE] - up * _now[R_EDGE].dot(up)).normalized()
 			body = Basis(body.get_rotation_quaternion().slerp(Basis(up.cross(back), up, back).get_rotation_quaternion(), _clip_keep))
 		var hand := arm.transform * forearm.transform * Vector3(0.0, -_lower, 0.0)
+		if side == 1 and cast.get("front", false) and _clip_both > 0.0:
+			# Before the chest, or the other hand cannot get to the hilt without going through the body. At rest the
+			# shaft lies slantwise across it, so that neither arm covers the other.
+			var near := Vector3(minf(hand.x, 0.10), clampf(hand.y, 0.08, 0.30), minf(hand.z, -0.38))
+			near = near.lerp(Vector3(0.17, 0.24, -0.38), _clip_square)
+			_reach(arm, forearm, hand.lerp(near, _clip_both), Vector3(0.9, -0.6, 0.1), _upper, _lower)
+			hand = arm.transform * forearm.transform * Vector3(0.0, -_lower, 0.0)
+			var up := Vector3(0.72, 0.62, -0.30).normalized()
+			var across := Basis(up.cross(Vector3.BACK).normalized(), up, up.cross(Vector3.BACK).normalized().cross(up))
+			body = Basis(body.get_rotation_quaternion().slerp(across.get_rotation_quaternion(), _clip_square * _clip_both))
+		if side == 1 and cast.get("front", false):
+			# The long shaft goes around the body and the coat, not through them.
+			for turn in 6:
+				var frame := _hips.transform * _torso.transform
+				var push := _inside(frame * hand, (chest * body.y).normalized())
+				if push.is_empty():
+					break
+				var at: Vector3 = frame.affine_inverse() * (push.point + push.out) - hand
+				var to := at.normalized() * signf(push.along)
+				body = Basis(Quaternion(body.y.normalized(), to)) * body.orthonormalized()
+				# The hand gives way too, and drifts outwards, or head and butt of the shaft take turns inside.
+				_reach(arm, forearm, hand + chest.inverse() * push.out * 0.5 + Vector3(0.025, 0.0, 0.0), Vector3(0.9, -0.6, 0.1), _upper, _lower)
+				hand = arm.transform * forearm.transform * Vector3(0.0, -_lower, 0.0)
+		if not cast.get("front", false):
+			# A short blade is turned in the wrist until it is out of chest and face.
+			var frame := _hips.transform * _torso.transform
+			var was := (chest * body.y).normalized()
+			var clear := _clear_of_body(frame * hand, was)
+			if not clear.is_equal_approx(was):
+				body = Basis(Quaternion(body.y.normalized(), chest.inverse() * clear)) * body.orthonormalized()
+			if cast.get("hook", false):
+				body = _turn_hook(frame * hand, chest, body)
 		_hold(held, _right_seat if side == 1 else _left_seat, arm, forearm, hand, body.y, -body.z)
 		_held[side] = (chest * body.y).normalized()
 	if _clip_both > 0.0:
 		var way := chest.inverse() * _held[1]
 		var hand := _right_arm.transform * _right_forearm.transform * Vector3(0.0, -_lower, 0.0)
 		var free := _left_arm.transform * _left_forearm.transform * Vector3(0.0, -_lower, 0.0)
-		_reach(_left_arm, _left_forearm, free.lerp(hand - way * _gap(way), _clip_both), Vector3(-0.8, -0.7, 0.35), _upper, _lower)
+		var target := hand - way * _gap(way)
+		# Keep the off-hand in front of the torso/hips so wide two-handed clips never fold it behind the body.
+		target.z = minf(target.z, -0.08)
+		target.y = maxf(target.y, -0.06)
+		var blend_target := free.lerp(target, _clip_both)
+		_shift_shoulder(0, blend_target)
+		var elbow := Vector3(-1.0, -0.45, -0.05) if cast.get("front", false) else Vector3(-0.85, -0.45, -0.45)
+		_reach(_left_arm, _left_forearm, blend_target, elbow, _upper, _lower)
 		_held[0] = _held[1] if _clip_both > 0.5 else Vector3.ZERO
+
+
+## Turns a joint back up until it leans no further than `most` from upright. What goes beyond that is only a fifth
+## as strong, so that the movement does not stop dead.
+func _hold_up(joint: Node3D, parent: Basis, most: float) -> void:
+	var whole := parent * joint.basis
+	var up := whole.y.normalized()
+	var lean := up.angle_to(Vector3.UP)
+	var axis := up.cross(Vector3.UP)
+	if lean > most and axis.length() > 0.01:
+		joint.basis = parent.inverse() * Basis(axis.normalized(), (lean - most) * 0.8) * whole
+
+
+## Where a shaft through `grip` along `up` is deepest inside trunk or coat: the point, how far along the shaft it
+## lies and the way out. Nothing when it is clear. All in the space of the model.
+func _inside(grip: Vector3, up: Vector3) -> Dictionary:
+	var hips := _hips.position
+	var neck := _hips.transform * (_torso.transform * _head.position)
+	var found := {}
+	var deepest := 0.0
+	for step in 24:
+		var along := -0.66 + step * 0.062
+		if absf(along) < 0.14:
+			continue
+		var point := grip + up * along
+		if point.y > neck.y or point.y < 0.20:
+			continue
+		var high := point.y > hips.y
+		var middle := hips.lerp(neck, clampf((point.y - hips.y) / maxf(neck.y - hips.y, 0.1), 0.0, 1.0))
+		var half := Vector2(0.27, 0.23) if high else Vector2(0.33, 0.29)
+		var away := Vector2(point.x - middle.x, point.z - middle.z)
+		var share := Vector2(away.x / half.x, away.y / half.y).length()
+		if 1.0 - share > deepest:
+			deepest = 1.0 - share
+			# What is near the middle leaves forwards.
+			var out := away / maxf(share, 0.05) - away if share > 0.25 else Vector2(0.0, -half.y - away.y)
+			found = {"point": point, "along": along, "out": Vector3(out.x, 0.0, out.y)}
+	return found
+
+
+## Direction closest to `up` in which a blade held at `grip` runs through neither trunk nor head. In the space of
+## the model.
+func _clear_of_body(grip: Vector3, up: Vector3) -> Vector3:
+	var hips := _hips.position
+	var neck := _hips.transform * (_torso.transform * _head.position)
+	var face := neck + Vector3.UP * 0.14
+	for turn in 4:
+		var deepest := 0.0
+		var away_to := Vector3.ZERO
+		for step in 8:
+			var point := grip + up * (0.08 + step * 0.05)
+			if point.distance_to(face) < 0.21:
+				var out := point - face
+				if 0.21 - out.length() > deepest:
+					deepest = 0.21 - out.length()
+					away_to = face + (out.normalized() if out.length() > 0.01 else Vector3.FORWARD) * 0.23
+			elif point.y < neck.y and point.y > hips.y - 0.15:
+				var middle := hips.lerp(neck, clampf((point.y - hips.y) / maxf(neck.y - hips.y, 0.1), 0.0, 1.0))
+				var away := Vector2(point.x - middle.x, point.z - middle.z)
+				var share := Vector2(away.x / 0.24, away.y / 0.19).length()
+				if (1.0 - share) * 0.19 > deepest:
+					deepest = (1.0 - share) * 0.19
+					var out := away / share * 1.12 if share > 0.25 else Vector2(0.0, -0.22)
+					away_to = Vector3(middle.x + out.x, point.y, middle.z + out.y)
+		if away_to == Vector3.ZERO:
+			break
+		up = (away_to - grip).normalized()
+	return up
+
+
+## Rolls a hooked blade about its shaft until the hook, which stands out to one side, is out of the body too.
+func _turn_hook(grip: Vector3, chest: Basis, body: Basis) -> Basis:
+	var up := (chest * body.y).normalized()
+	for roll: float in [0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, PI]:
+		var turned := Basis(body.y.normalized(), roll) * body.orthonormalized()
+		var aside := chest * -turned.z
+		var clear := true
+		for reach: float in [0.08, 0.16, 0.24]:
+			var point := grip + up * 0.34 + aside * reach
+			clear = clear and _clear_of_body(point - aside * 0.08, aside).is_equal_approx(aside)
+		if clear:
+			return turned
+	return body
 
 
 ## How far the chest is turned, for whatever hangs from it.

@@ -166,6 +166,7 @@ func _build_home() -> Control:
 	_add_word(column, "Oyun kur", _open_match.bind(true))
 	_join_word = _add_word(column, "Oyuna katıl", open_page.bind(Page.JOIN))
 	_add_word(column, "Karakterler", open_page.bind(Page.CHARACTERS))
+	_add_word(column, "Karanlık Mühür (beta)", func() -> void: get_tree().change_scene_to_file("res://horror/horror.tscn"))
 	_add_word(column, "Ayarlar", settings_requested.emit, 26)
 	_add_word(column, "Çıkış", quit_requested.emit, 26)
 	var page := _new_page(column)

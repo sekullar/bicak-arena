@@ -13,6 +13,7 @@ JOINTS = {
 SOFT = {'shoulder': 0.030, 'neck': 0.022, 'elbow': 0.18, 'wrist': 0.10, 'waist': 0.035, 'knee': 0.040, 'ankle': 0.015}
 ARM_LINE = [(0.36, 0.152), (0.25, 0.162), (0.15, 0.172), (0.08, 0.184), (0.03, 0.196), (-0.05, 0.212), (-0.30, 0.222)]
 ARM_FLOOR, ARM_CEILING, ARMPIT = -0.30, 0.365, 0.060
+ARM_SPREAD = (0.26, 60)
 
 
 def HEAD_WIDTH(x, y, z):

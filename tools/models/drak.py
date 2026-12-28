@@ -28,7 +28,9 @@ def head_shift(x, y, z):
     # The high collar belongs to the shoulders.
     r = np.hypot(x, (y + 0.030) * 0.9)
     collar = (z < 0.480) & ((r > np.interp(z, [0.34, 0.38, 0.42, 0.45], [0.056, 0.066, 0.083, 0.100])) | (x > 0.102))
-    return np.where(collar, -0.5, 0.0)
+    # The front of the face reaches as far forward as the collar, but turns with the head.
+    face = (x < 0.050) & (y < -0.055) & (z > 0.362)
+    return np.where(collar & ~face, -0.5, 0.0)
 
 
 def is_cape(x, y, z, tint):

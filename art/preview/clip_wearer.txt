@@ -1,0 +1,64 @@
+
+## The model in the pose of a recorded clip, for comparison only. clip_film.gd puts this below the script of a character.
+var shown := {}
+## 1: the weapons are carried low at the sides, as somebody runs with them.
+var carry := 0.0
+## 1: the right arm stays as the code of the character has it, such as an axe on the shoulder.
+var keep := 0.0
+## 1: the left hand holds the right weapon too.
+var both := 0.0
+
+
+func _apply_pose(delta: float) -> void:
+	super(delta)
+	if shown.is_empty():
+		return
+	var own_arm := _right_arm.quaternion
+	var own_forearm := _right_forearm.quaternion
+	var parts := {"hips": _hips, "torso": _torso, "head": _head, "arm_l": _left_arm, "arm_r": _right_arm, "forearm_l": _left_forearm,
+			"forearm_r": _right_forearm, "leg_l": _left_leg, "leg_r": _right_leg, "shin_l": _left_shin, "shin_r": _right_shin,
+			"foot_l": _left_foot, "foot_r": _right_foot}
+	_left_arm.position = _shoulders[0]
+	_right_arm.position = _shoulders[1]
+	for part: String in parts:
+		parts[part].basis = Basis(shown[part])
+	_hips.position = Vector3(shown.at.x, shown.at.y, 0.0) * _hip_height
+	# The lower foot is as high above the ground as in the clip.
+	var lowest := INF
+	for chain: Array in [[_left_leg, _left_shin, _left_foot], [_right_leg, _right_shin, _right_foot]]:
+		lowest = minf(lowest, (_hips.transform * chain[0].transform * chain[1].transform * chain[2].transform).origin.y)
+	_hips.position.y += _ankle + maxf(shown.floor, 0.0) * _hip_height - lowest
+	var chest := _hips.basis * _torso.basis
+	for side in 2:
+		var arm := _right_arm if side == 1 else _left_arm
+		var forearm := _right_forearm if side == 1 else _left_forearm
+		var out := 1.0 if side == 1 else -1.0
+		var weapon: Quaternion = shown.weapon_r if side == 1 else shown.weapon_l
+		var held := _right_weapon if side == 1 else _left_weapon
+		if side == 0 and both > 0.0:
+			continue
+		if held == null:
+			_held[side] = Vector3.ZERO
+			continue
+		var body := arm.basis * forearm.basis * Basis(weapon)
+		if carry > 0.0:
+			arm.basis = Basis(arm.quaternion.slerp(Quaternion.from_euler(Vector3(-0.25, 0.0, 0.32 * out)), 0.6 * carry))
+			forearm.basis = Basis(forearm.quaternion.slerp(Quaternion.from_euler(Vector3(0.55, 0.0, 0.0)), 0.6 * carry))
+			var up := Vector3(0.42 * out, -0.30, 0.85).normalized()
+			var edge := (Vector3.DOWN - up * Vector3.DOWN.dot(up)).normalized()
+			body = Basis((arm.basis * forearm.basis * Basis(weapon)).get_rotation_quaternion().slerp(Basis(up.cross(-edge), up, -edge).get_rotation_quaternion(), carry))
+		if side == 1 and keep > 0.0:
+			arm.basis = Basis(arm.quaternion.slerp(own_arm, keep))
+			forearm.basis = Basis(forearm.quaternion.slerp(own_forearm, keep))
+			var up := _now[R_BLADE].normalized()
+			var back := -(_now[R_EDGE] - up * _now[R_EDGE].dot(up)).normalized()
+			body = Basis(body.get_rotation_quaternion().slerp(Basis(up.cross(back), up, back).get_rotation_quaternion(), keep))
+		var hand := arm.transform * forearm.transform * Vector3(0.0, -_lower, 0.0)
+		_hold(held, _right_seat if side == 1 else _left_seat, arm, forearm, hand, body.y, -body.z)
+		_held[side] = (chest * body.y).normalized()
+	if both > 0.0:
+		var way := chest.inverse() * _held[1]
+		var hand := _right_arm.transform * _right_forearm.transform * Vector3(0.0, -_lower, 0.0)
+		var free := _left_arm.transform * _left_forearm.transform * Vector3(0.0, -_lower, 0.0)
+		_reach(_left_arm, _left_forearm, free.lerp(hand - way * _gap(way), both), Vector3(-0.8, -0.7, 0.35), _upper, _lower)
+		_held[0] = _held[1] if both > 0.5 else Vector3.ZERO

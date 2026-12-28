@@ -25,17 +25,18 @@ const NEXT := {
 const TURN := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1))
 ## Stance (optional mixture: [clip, weight]) and blows: [clip, speed, mirrored, heavy].
 ## `keep`: right arm rests as the character code poses it (e.g. axe on shoulder).
-## `both`: left hand holds the right weapon too.
+## `both`: left hand holds the right weapon too. `front`: that weapon is kept before the chest.
+## `level`: how strongly the head stays upright, 0 to 1.
 const CAST := {
-	"windy": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Sword_Regular_A", 1.5, false, false], ["Sword_Regular_A", 1.5, true, false], ["Sword_Attack", 1.4, false, true]]},
-	"bulli": {"stance": "Idle_Loop", "keep": true, "both": true, "blows": [["Sword_Regular_A", 0.95, false, false], ["Sword_Regular_B", 0.95, false, false], ["Sword_Attack", 1.0, false, true]]},
-	"foxi": {"stance": "Sword_Idle", "blows": [["Sword_Regular_B", 1.3, false, false], ["Sword_Regular_A", 1.3, false, false], ["OverhandThrow", 1.3, false, true]]},
-	"fismo": {"stance": "Sword_Idle", "both": true, "blows": [["Sword_Regular_A", 1.1, false, false], ["Sword_Regular_B", 1.1, false, false], ["Sword_Regular_C", 1.1, false, true]]},
-	"morvi": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Sword_Regular_B", 1.4, false, false], ["Sword_Regular_B", 1.4, true, false], ["Sword_Attack", 1.3, true, true]]},
-	"drak": {"stance": "Zombie_Idle_Loop", "mix": ["Idle_Loop", 0.7], "blows": [["Zombie_Scratch", 1.3, false, false], ["Melee_Hook", 1.0, true, false], ["Zombie_Scratch", 1.0, true, true]]},
-	"zappi": {"stance": "Sword_Idle", "blows": [["Sword_Regular_B", 1.2, false, false], ["Sword_Regular_A", 1.2, false, false], ["Sword_Attack", 1.2, false, true]]},
+	"windy": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Sword_Regular_A", 1.5, false, false], ["Sword_Regular_A", 1.5, true, false], ["Sword_Regular_C", 1.6, false, true]]},
+	"bulli": {"stance": "Idle_Loop", "keep": true, "both": true, "blows": [["2H_Melee_Attack_Chop", 1.0, false, false], ["TreeChopping_Loop", 1.0, false, false], ["2H_Melee_Attack_Spin", 1.0, false, true]]},
+	"foxi": {"hook": true, "stance": "Sword_Idle", "blows": [["Sword_Regular_B", 1.3, false, false], ["Melee_Hook", 1.2, false, false], ["OverhandThrow", 1.25, false, true]]},
+	"fismo": {"stance": "Sword_Idle", "both": true, "front": true, "level": 0.85, "blows": [["2H_Melee_Attack_Slice", 1.15, false, false], ["Sword_Regular_B", 1.1, false, false], ["2H_Melee_Attack_Spinning", 1.1, false, true]]},
+	"morvi": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Punch_Cross", 1.4, false, false], ["Punch_Cross", 1.4, true, false], ["Sword_Attack", 1.4, true, true]]},
+	"drak": {"stance": "Zombie_Idle_Loop", "mix": ["Idle_Loop", 0.7], "blows": [["Melee_Hook", 1.1, false, false], ["Melee_Hook", 1.1, true, false], ["Zombie_Scratch", 1.2, false, true]]},
+	"zappi": {"stance": "Sword_Idle", "blows": [["OverhandThrow", 1.5, false, false], ["Punch_Cross", 1.3, false, false], ["Sword_Regular_C", 1.4, false, true]]},
 	"hanz": {"stance": "Sword_Idle", "blows": [["Sword_Regular_A", 1.3, false, false], ["Sword_Regular_B", 1.3, false, false], ["Sword_Attack", 1.3, false, true]]},
-	"shad": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Melee_Hook", 1.1, false, false], ["Sword_Regular_B", 1.4, true, false], ["Sword_Dash_RM", 1.3, false, true]]},
+	"shad": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "level": 0.85, "blows": [["Sword_Regular_B", 1.4, true, false], ["Sword_Regular_A", 1.4, true, false], ["Sword_Dash_RM", 1.3, false, true]]},
 }
 
 const FADE := 0.14
@@ -134,7 +135,8 @@ static func sample_run(speed: float, phase_time: float) -> Dictionary:
 	return src.pose(clip, fposmod(phase_time * rate, anim.length), false)
 
 
-static func sample_attack(key: String, blow_index: int, attack_time: float) -> Dictionary:
+## The strike meets `impact_time`; what is left of the clip fills the rest of `duration`, so that no blow ends halfway.
+static func sample_attack(key: String, blow_index: int, attack_time: float, impact_time: float, duration: float) -> Dictionary:
 	var cast: Dictionary = CAST[key]
 	var blow: Array = cast.blows[clampi(blow_index, 0, cast.blows.size() - 1)]
 	var clip: String = blow[0]
@@ -144,15 +146,25 @@ static func sample_attack(key: String, blow_index: int, attack_time: float) -> D
 	var speed: float = blow[1]
 	var mirrored: bool = blow[2]
 	var heavy: bool = blow[3]
-	var peak := src.peak(clip)
-	var lead := minf(peak / speed, 0.38 if heavy else 0.26)
-	var start := peak - lead * speed
-	var at := start + attack_time * speed
 	var anim := src.player.get_animation(clip)
-	if clip.ends_with("Loop"):
-		at = fposmod(at, anim.length)
-	else:
-		at = clampf(at, 0.0, anim.length)
+	var peak := src.peak(clip)
+	var lead := minf(peak / speed, impact_time)
+	var at := peak - (impact_time - attack_time) * speed
+	if at < peak - lead * speed:
+		at = peak - lead * speed
+	if attack_time > impact_time:
+		# Some recordings stop at the end of the strike; the way back is a clip of its own.
+		var back := clip + "_Rec"
+		var tail := src.player.get_animation(back).length if src.player.has_animation(back) else 0.0
+		var last := peak + anim.length * 0.6 if clip.ends_with("Loop") else anim.length + tail
+		var share := clampf((attack_time - impact_time) / maxf(duration - impact_time, 0.01), 0.0, 1.0)
+		# Leaves the strike at the pace it arrived with and settles towards the end.
+		var start_rate := clampf(speed * (duration - impact_time) / maxf(last - peak, 0.01), 1.0, 3.0)
+		var eased := ((start_rate - 2.0) * share * share + (3.0 - 2.0 * start_rate) * share + start_rate) * share
+		at = lerpf(peak, last, clampf(eased, 0.0, 1.0))
+		if tail > 0.0 and at > anim.length:
+			return src.pose(back, at - anim.length, mirrored)
+	at = fposmod(at, anim.length) if clip.ends_with("Loop") else clampf(at, 0.0, anim.length)
 	return src.pose(clip, at, mirrored)
 
 
@@ -243,7 +255,7 @@ func peak(clip: String) -> float:
 		for i in range(2, floori(player.get_animation(clip).length * 30.0)):
 			player.play(clip)
 			player.seek(i / 30.0, true)
-			var hand := _lead() * skeleton.get_bone_global_pose(_index.hand_r)
+			var hand := _lead() * skeleton.get_bone_global_pose(_index.foot_r if "Kick" in clip else _index.hand_r)
 			var turn: Basis = hand.basis.orthonormalized() * (_rest.hand_r.basis as Basis).orthonormalized().inverse() * _grip["_r"]
 			var tip := hand.origin + turn.y * 0.5
 			if i > 2 and tip.distance_to(before) > best:

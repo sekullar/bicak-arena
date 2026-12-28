@@ -179,6 +179,10 @@ func _hand_pose(side: float, time: float) -> Array[Vector3]:
 	pose[0].x *= side
 	pose[1].y *= side
 	pose[1].z *= side
+	if not _connected:
+		# While the arms are crossed, one passes over the other instead of through it.
+		var apart := smoothstep(HEAVY_IMPACT - 0.05, HEAVY_IMPACT + 0.05, time) * (1.0 - smoothstep(0.45, 0.70, time))
+		pose[0] += Vector3(0.0, 0.095, 0.055) * side * apart
 	return pose
 
 

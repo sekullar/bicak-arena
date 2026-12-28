@@ -26,6 +26,12 @@ CAPE_FREE = 0.130
 APRON = (0, -0.095, 0.030)
 
 
+def head_shift(x, y, z):
+    # The chin of the mask hangs below the neck joint and would tear off when the head turns.
+    tip = (x < 0.032) & (y < -0.082) & (z > 0.308)
+    return np.where(tip, 0.036, np.where((x < 0.045) & (y < -0.075) & (z > 0.322), 0.016, 0.0))
+
+
 def is_cape(x, y, z, tint):
     r, g, b = tint.T
     green = (g > 1.12 * r) & (g > 1.12 * b) & (g > 0.03)

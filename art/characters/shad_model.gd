@@ -19,6 +19,10 @@ func _get_attack_duration(heavy: bool) -> float:
 	return BLOW_END if heavy else HIT_END
 
 
+func _get_attack_impact(heavy: bool) -> float:
+	return BLOW if heavy else HIT
+
+
 func _get_confetti_colors() -> PackedColorArray:
 	return PackedColorArray([ShadWeapon.CAPE, ShadWeapon.GLOW, ShadWeapon.PLATE, ShadWeapon.WRAP])
 

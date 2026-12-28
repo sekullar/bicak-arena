@@ -14,6 +14,10 @@ func _get_attack_duration(heavy: bool) -> float:
 	return HEAVY_DURATION if heavy else QUICK_DURATION
 
 
+func _get_attack_impact(heavy: bool) -> float:
+	return HEAVY_IMPACT if heavy else QUICK_IMPACT
+
+
 func _get_confetti_colors() -> PackedColorArray:
 	return PackedColorArray([
 		Color(0.95, 0.38, 0.22),

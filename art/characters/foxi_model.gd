@@ -33,6 +33,10 @@ func _get_attack_duration(heavy: bool) -> float:
 	return HEAVY_DURATION if heavy else QUICK_DURATION
 
 
+func _get_attack_impact(heavy: bool) -> float:
+	return HEAVY_IMPACT if heavy else QUICK_IMPACT
+
+
 func _get_confetti_colors() -> PackedColorArray:
 	return PackedColorArray([
 		Color(0.96, 0.44, 0.14),
@@ -893,4 +897,7 @@ func tail_bends(count: int) -> Array[Basis]:
 	var bends: Array[Basis] = []
 	for i in count:
 		bends.append(_share_bend(_tail_segs[mini(i * 3 / count, 2)].rotation, ceili(count / 3.0)))
+	# The tail hangs from the hips and would point at the sky when they tip forward.
+	var up := _hips.basis.y
+	bends[0] = Basis(Vector3.RIGHT, maxf(atan2(-up.z, up.y), 0.0) * 0.9) * bends[0]
 	return bends

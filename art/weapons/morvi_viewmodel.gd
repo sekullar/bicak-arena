@@ -649,6 +649,10 @@ func _hand_attack_pose(side: float, time: float) -> Array[Vector3]:
 	pose[0].x *= side
 	pose[1].y *= side
 	pose[1].z *= side
+	if _attack_heavy:
+		# While the arms cross, one passes over the other instead of through it.
+		var apart := smoothstep(0.02, 0.13, time) * (1.0 - smoothstep(0.17, HEAVY_IMPACT, time))
+		pose[0] += Vector3(0.0, 0.075, 0.045) * side * apart
 	return pose
 
 
