@@ -119,6 +119,9 @@ func _awards() -> Array:
 	_offer(offers, "YERÇEKİMİ KURBANI", 1, func(f: Fighter) -> int: return record_of(f.id).falls, "%d kez boşluğa düştü")
 	_offer(offers, "DAYAKÇI", 1, func(f: Fighter) -> int: return f.damage_dealt, "%d hasar")
 	_offer(offers, "KİNCİ", 2, func(f: Fighter) -> int: return record_of(f.id).revenges, "%d intikam")
+	_offer(offers, "AKROBAT", 3, func(f: Fighter) -> int:
+		return match_.rewards.count_of(f.id, Rewards.Style.AIR) + match_.rewards.count_of(f.id, Rewards.Style.SLIDE), "%d havalı vuruş")
+	_offer(offers, "SİNSİ", 3, func(f: Fighter) -> int: return match_.rewards.count_of(f.id, Rewards.Style.BEHIND), "%d kez arkadan")
 	_offer(offers, "KUM TORBASI", 3, func(f: Fighter) -> int: return f.deaths, "%d kez öldü")
 	var given: Array = []
 	var names := {}

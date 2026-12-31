@@ -1,5 +1,5 @@
 extends Node
-## Frame time with 12 fighters in view. Run in a window, without --fixed-fps.
+## Frame time with 12 fighters in view. Run in a window, without --fixed-fps. "attacks", "abilities" keep them busy.
 
 
 func _ready() -> void:
@@ -49,6 +49,11 @@ func _ready() -> void:
 		worst = maxi(worst, now - last)
 		last = now
 		frames += 1
+		# "attacks": everybody strikes a heavy blow every second.
+		if OS.get_cmdline_user_args().has("attacks") and now - start > next_use:
+			next_use += 1_000_000.0
+			for fighter: Fighter in game.fighters.values():
+				game._attacked(fighter.id, true)
 		if OS.get_cmdline_user_args().has("abilities") and now - start > next_use:
 			next_use += 1_000_000.0
 			for fighter: Fighter in game.fighters.values():

@@ -5,8 +5,14 @@ extends Node3D
 const HOLD := true
 const SLASH: Shader = preload("res://art/toon/slash.gdshader")
 const TRAIL_STEPS := 28
+## How much of the way the light covers at once.
 const TRAIL_SECONDS_QUICK := 0.13
-const TRAIL_SECONDS_HEAVY := 0.17
+const TRAIL_SECONDS_HEAVY := 0.18
+## The light follows the blade after the hit for so long at most, and only until it has slowed down to this part.
+const TRAIL_AFTER_QUICK := 0.16
+const TRAIL_AFTER_HEAVY := 0.24
+const TRAIL_SLOW := 0.30
+const WHITE_SECONDS := 0.11
 ## Time in which the light of a cut breaks up after the blade has passed.
 const TRAIL_LINGER := 0.24
 
@@ -14,6 +20,16 @@ var _trail := ImmediateMesh.new()
 var _trail_material := ShaderMaterial.new()
 var _trail_node: MeshInstance3D
 var _embers: Embers
+var _petals: Petals
+var _theme := {}
+## What the last cut drew: [rows, left, colour, seed], and the one before it, which fades on its own.
+var _drawn: Array = []
+var _fading: Array = []
+var _old_trail_mesh := ImmediateMesh.new()
+var _old_trail_material := ShaderMaterial.new()
+## When the light of this cut lets go of the blade; negative while unknown.
+var _trail_end := -1.0
+var _white := 0.0
 ## The blow of the current swing has pushed the body.
 var _blow_felt := false
 var _trail_color := Color.WHITE
@@ -77,6 +93,15 @@ var _gesture_points: Array[Vector3] = []
 ## Time at which the gesture waits for `release_gesture`; negative when it does not.
 var _gesture_hold := -1.0
 
+## A parry: seconds the weapon is still held up, and seconds it hangs low after one that met nothing.
+var _raise_left := 0.0
+var _low_left := 0.0
+var _raised := 0.0
+var _lowered := 0.0
+## Held up: before the face and across. Low: down and away from the body. Place, then turn.
+const RAISED: Array[Vector3] = [Vector3(-0.04, 0.11, 0.0), Vector3(0.28, 0.26, 0.62)]
+const LOWERED: Array[Vector3] = [Vector3(0.03, -0.10, 0.02), Vector3(-0.38, 0.0, -0.32)]
+
 var _equip_active := false
 var _equip_time := 0.0
 var _equip_duration := 0.28
@@ -103,6 +128,15 @@ func _ensure_built() -> void:
 	_trail_node.mesh = _trail
 	_trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rig.add_child(_trail_node)
+	_old_trail_material.shader = SLASH
+	var fading := MeshInstance3D.new()
+	fading.name = "OldTrail"
+	fading.mesh = _old_trail_mesh
+	fading.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rig.add_child(fading)
+	_theme = BlowTheme.of_script(self)
+	for material: ShaderMaterial in [_trail_material, _old_trail_material]:
+		material.set_shader_parameter("strands", _theme.strands)
 	_apply_pose(0.0)
 
 
@@ -146,20 +180,38 @@ func _process(delta: float) -> void:
 	_advance_sway(delta)
 	_apply_pose(delta)
 	_feel_gesture(delta)
+	_white = move_toward(_white, 0.0, delta / WHITE_SECONDS)
 	_draw_trail()
+	_draw_old_trail(delta)
+
+
+## Which way the body turns with this attack around the moment of the strike, of length 1. Two blades that cross
+## have no way of their own, but the body always does.
+func body_way() -> Vector3:
+	var impact := _get_impact_time(_attack_heavy)
+	var most := Vector3.ZERO
+	for i in 10:
+		var turn := _camera_pose(impact - 0.03 + 0.01 * i)
+		if turn.length() > most.length():
+			most = turn
+	return most.normalized()
+
+
+## Where the blades of this attack are going at the moment of the strike: right, up, back.
+func blow_way() -> Vector3:
+	var impact := _get_impact_time(_attack_heavy)
+	var before := _blade_edges(impact - 0.012)
+	var after := _blade_edges(impact + 0.012)
+	var way := Vector3.ZERO
+	if after.size() == before.size():
+		for i in before.size():
+			way += after[i][0] - before[i][0]
+	return way.normalized()
 
 
 ## The weapon pulls arms and shoulders along with it.
 func _feel_blow() -> void:
-	var impact := _get_impact_time(_attack_heavy)
-	var before := _blade_edges(impact - 0.012)
-	var after := _blade_edges(impact + 0.012)
-	if before.is_empty() or after.size() != before.size():
-		return
-	var way := Vector3.ZERO
-	for i in before.size():
-		way += after[i][0] - before[i][0]
-	way = way.normalized() * (1.0 if _attack_heavy else 0.6)
+	var way := blow_way() * (1.0 if _attack_heavy else 0.6)
 	_sway_at_speed += way * Vector3(0.75, 0.75, 0.5)
 	_sway_turn_speed += Vector3(way.y, -way.x, -way.x * 1.3) * 1.7
 
@@ -244,6 +296,50 @@ func _advance_sway(delta: float) -> void:
 	# Turns around the forearms, so that the tips travel furthest.
 	var pivot := Vector3(0.0, -0.32, -0.22)
 	_sway.transform = Transform3D(basis_now, pivot - basis_now * pivot + _sway_at + breath_at)
+	_advance_parry(delta, pivot)
+
+
+func _advance_parry(delta: float, pivot: Vector3) -> void:
+	if _attack_active or _gesture != &"" and _gesture != &"inspect":
+		_raise_left = 0.0
+		_low_left = 0.0
+	_raise_left = maxf(_raise_left - delta, 0.0)
+	_low_left = maxf(_low_left - delta, 0.0)
+	# Up within a few frames, down again like something heavy.
+	_raised = lerpf(_raised, 1.0 if _raise_left > 0.0 else 0.0, 1.0 - exp(-(38.0 if _raise_left > 0.0 else 13.0) * delta))
+	_lowered = lerpf(_lowered, 1.0 if _low_left > 0.0 else 0.0, 1.0 - exp(-(16.0 if _low_left > 0.0 else 11.0) * delta))
+	if _raised < 0.002 and _lowered < 0.002:
+		return
+	var turn := Basis.from_euler(RAISED[1] * _raised + LOWERED[1] * _lowered)
+	_sway.transform = Transform3D(turn, pivot - turn * pivot + RAISED[0] * _raised + LOWERED[0] * _lowered) * _sway.transform
+
+
+## The weapon goes up against a blow and stays there for so long at most.
+func raise_weapon(seconds: float) -> void:
+	_ensure_built()
+	_gesture = &""
+	_equip_active = false
+	_attack_active = false
+	_leave_trail()
+	_raise_left = seconds
+	_low_left = 0.0
+	# A short jolt of the arms, so that it does not float up.
+	_sway_at_speed += Vector3(0.0, 0.5, -0.35)
+
+
+## The raised weapon met a blade.
+func meet_blade() -> void:
+	_raise_left = 0.10
+	_low_left = 0.0
+	_white = 1.0
+	_sway_at_speed += Vector3(0.0, 0.15, 1.5)
+	_sway_turn_speed += Vector3(1.8, 0.0, [-2.4, 2.4].pick_random())
+
+
+## The raised weapon met nothing and sinks.
+func lower_weapon(seconds: float) -> void:
+	_raise_left = 0.0
+	_low_left = seconds
 
 
 ## Steps, falling and drawing the weapon move the whole rig. `rate` holds the
@@ -495,6 +591,8 @@ func release_gesture() -> void:
 
 
 func cancel_gesture() -> void:
+	_raise_left = 0.0
+	_low_left = 0.0
 	if _gesture != &"":
 		_flow_on(0.12)
 	_gesture = &""
@@ -540,6 +638,7 @@ func play_attack(heavy: bool) -> void:
 	_attack_active = true
 	_attack_heavy = heavy
 	_connected = false
+	_leave_trail()
 	_blow_felt = false
 	_freeze_left = 0.0
 	_attack_time = 0.0
@@ -553,11 +652,35 @@ func play_attack(heavy: bool) -> void:
 func play_impact(freeze_seconds: float) -> void:
 	if _attack_active:
 		_connected = true
+		_white = 1.0
 		_attack_time = _get_impact_time(_attack_heavy)
 		_freeze_left = freeze_seconds
 		# The blow travels back into the arms.
 		_sway_at_speed += Vector3(0.0, 0.25, 0.9)
 		_sway_turn_speed += Vector3(1.6, 0.0, randf_range(-1.2, 1.2))
+
+
+## Something hard throws the weapon back into the hands.
+func bounce(weight: float) -> void:
+	var way := blow_way()
+	var strength := lerpf(0.8, 1.6, weight)
+	_sway_at_speed += Vector3(-way.x * 0.5, 0.2 - way.y * 0.3, 1.0) * strength
+	_sway_turn_speed += Vector3(1.2 - way.y, way.x, way.x * 1.3) * strength * 1.6
+
+
+## The blade met something on its way out: it stops where it is, instead of going back to the moment of the strike.
+func play_late_impact(freeze_seconds: float) -> void:
+	if _attack_active:
+		_white = 1.0
+		_freeze_left = freeze_seconds
+		_sway_at_speed += Vector3(0.0, 0.25, 0.9)
+		_sway_turn_speed += Vector3(1.6, 0.0, randf_range(-1.2, 1.2))
+
+
+## Lets a weapon that has just met something stick for at least this long.
+func hold(seconds: float) -> void:
+	if _attack_active and _attack_time < _get_impact_time(_attack_heavy) + 0.16:
+		_freeze_left = maxf(_freeze_left, seconds)
 
 
 ## Smooth value at `time` through keys of [time, Vector3, Vector3, ...]. Speed is
@@ -700,20 +823,68 @@ func _get_swing_start(heavy: bool) -> float:
 func _draw_trail() -> void:
 	_trail.clear_surfaces()
 	if not _attack_active:
+		_leave_trail()
 		return
 	var impact := _get_impact_time(_attack_heavy)
 	var length := TRAIL_SECONDS_HEAVY if _attack_heavy else TRAIL_SECONDS_QUICK
-	var from := maxf(_get_swing_start(_attack_heavy), impact - length * 0.7)
-	var last := impact + (0.012 if _connected else length * 0.55)
+	if _trail_end < 0.0:
+		_trail_end = _find_trail_end(impact)
+	var last := minf(impact + 0.012, _trail_end) if _connected else _trail_end
+	var to := minf(_attack_time, last)
+	# The start is drawn along behind the blade.
+	var from := maxf(maxf(_get_swing_start(_attack_heavy), impact - length * 0.7), to - length)
 	var gone := (_attack_time - last) / TRAIL_LINGER
-	if _attack_time - from < 0.008 or gone >= 1.0:
+	if to - from < 0.008 or gone >= 1.0:
+		_drawn = []
 		return
-	_throw_embers()
-	draw_slash(_trail, _trail_material, _blade_edges, from, minf(_attack_time, last), 1.0 - maxf(gone, 0.0), _trail_color, float(_cut))
+	_throw_bits()
+	var rows := slash_rows(_blade_edges, from, to)
+	_drawn = [rows, 1.0 - maxf(gone, 0.0), _trail_color, float(_cut)]
+	_trail_material.set_shader_parameter("white", _white)
+	_draw_rows(_trail, _trail_material, rows, _drawn[1], _trail_color, float(_cut))
 
 
-## High quality: glowing bits fly off the point of the blade.
-func _throw_embers() -> void:
+## The moment after the hit in which the blade has lost most of its speed.
+func _find_trail_end(impact: float) -> float:
+	var most := minf(impact + (TRAIL_AFTER_HEAVY if _attack_heavy else TRAIL_AFTER_QUICK), _attack_duration - TRAIL_LINGER * 0.5)
+	var least := impact + (TRAIL_SECONDS_HEAVY if _attack_heavy else TRAIL_SECONDS_QUICK) * 0.55
+	var fastest := 0.0
+	var before := _blade_edges(impact - 0.03)
+	var time := impact - 0.02
+	while time < most:
+		var edges := _blade_edges(time)
+		var pace := 0.0
+		for i in mini(edges.size(), before.size()):
+			pace = maxf(pace, edges[i][0].distance_to(before[i][0]))
+		fastest = maxf(fastest, pace)
+		if time > least and pace < fastest * TRAIL_SLOW:
+			return time
+		before = edges
+		time += 0.01
+	return maxf(most, least)
+
+
+## Whatever is still to be seen of the last cut goes out on its own, while the hands do something else.
+func _leave_trail() -> void:
+	if not _drawn.is_empty():
+		_fading = _drawn
+		_drawn = []
+	_trail_end = -1.0
+
+
+func _draw_old_trail(delta: float) -> void:
+	_old_trail_mesh.clear_surfaces()
+	if _fading.is_empty():
+		return
+	_fading[1] -= delta / TRAIL_LINGER
+	if _fading[1] <= 0.0:
+		_fading = []
+		return
+	_draw_rows(_old_trail_mesh, _old_trail_material, _fading[0], _fading[1], _fading[2], _fading[3])
+
+
+## High quality: glowing bits and what the character is made of fly off the point of the blade.
+func _throw_bits() -> void:
 	if not Graphics.high or _trail_node == null or not _trail_node.is_inside_tree():
 		return
 	if _embers == null:
@@ -721,31 +892,47 @@ func _throw_embers() -> void:
 		_embers.top_level = true
 		add_child(_embers)
 		_embers.global_transform = Transform3D.IDENTITY
+		_petals = Petals.create(_theme, true, 40)
+		_petals.top_level = true
+		add_child(_petals)
+		_petals.global_transform = Transform3D.IDENTITY
 	var edges := _blade_edges(_attack_time)
 	var before := _blade_edges(maxf(_attack_time - 0.012, 0.0))
-	if edges.is_empty() or _attack_time > _get_impact_time(_attack_heavy) + 0.09:
+	if edges.is_empty() or _attack_time > (_get_impact_time(_attack_heavy) + 0.012 if _connected else _trail_end):
 		return
 	var delta := get_process_delta_time()
 	for i in edges.size():
 		var to := _trail_node.global_transform * edges[i][0]
 		var from := _trail_node.global_transform * before[i][0]
-		_embers.along(to - (to - from) * clampf(delta / 0.012, 0.2, 2.0), to, delta, _trail_color, 75.0 if _attack_heavy else 40.0)
+		var back := to - (to - from) * clampf(delta / 0.012, 0.2, 2.0)
+		_embers.along(back, to, delta, _trail_color, 75.0 if _attack_heavy else 40.0)
+		_petals.along(back, to, delta)
 
 
 ## Draws what the blades of `edges` (time -> [point, base] of every blade) passed between two moments.
 static func draw_slash(mesh: ImmediateMesh, material: ShaderMaterial, edges: Callable, from: float, to: float, left: float, color: Color, seed_ := 0.0) -> void:
-	material.set_shader_parameter("tint", color)
-	material.set_shader_parameter("left", left)
-	material.set_shader_parameter("glow", 2.6 if Graphics.high else 1.0)
-	material.set_shader_parameter("seed", seed_ * 3.7)
+	_draw_rows(mesh, material, slash_rows(edges, from, to), left, color, seed_)
+
+
+static func slash_rows(edges: Callable, from: float, to: float) -> Array:
 	var rows: Array = []
 	for i in TRAIL_STEPS + 1:
 		rows.append(edges.call(lerpf(from, to, float(i) / TRAIL_STEPS)))
 	for blade in rows[0].size():
 		_widen(rows, blade)
+	return rows
+
+
+static func _draw_rows(mesh: ImmediateMesh, material: ShaderMaterial, rows: Array, left: float, color: Color, seed_: float) -> void:
+	material.set_shader_parameter("tint", color)
+	material.set_shader_parameter("left", left)
+	material.set_shader_parameter("glow", 2.6 if Graphics.high else 1.0)
+	material.set_shader_parameter("seed", seed_ * 3.7)
+	for blade in rows[0].size():
 		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
 		for i in TRAIL_STEPS:
 			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)]:
+				mesh.surface_set_color(Color.WHITE)
 				mesh.surface_set_uv(Vector2(float(i + corner.x) / TRAIL_STEPS, corner.y))
 				mesh.surface_add_vertex(rows[i + corner.x][blade][corner.y])
 		mesh.surface_end()

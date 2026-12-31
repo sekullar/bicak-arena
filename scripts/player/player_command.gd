@@ -11,3 +11,5 @@ var pitch := 0.0
 var jump_pressed := false
 ## Held. Only has an effect while moving forward.
 var sprint := false
+## Wants to slide as soon as there is ground.
+var slide_pressed := false

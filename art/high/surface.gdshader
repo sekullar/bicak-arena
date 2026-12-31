@@ -179,7 +179,7 @@ void fragment() {
 	BACKLIGHT = base * thin;
 	AO = clamp(dot(COLOR.rgb, vec3(0.333)) * mix(0.7, 1.15, detail.r * 1.6) * (1.0 - joint * 0.5), 0.0, 1.0);
 	AO_LIGHT_AFFECT = 0.25;
-	EMISSION = emission_color.rgb * emission_energy * (own ? 1.5 : 1.0) + edge + vec3(flash_amount * 1.6);
+	EMISSION = emission_color.rgb * emission_energy * (own ? 1.5 : 1.0) + edge + vec3(flash_amount * 1.1);
 	if (aura > 0.0) {
 		EMISSION += aura_color.rgb * aura * (0.10 + 3.2 * pow(1.0 - facing, 1.8)) * mix(0.5, 1.5, large);
 	}

@@ -7,3 +7,6 @@ https://creativecommons.org/publicdomain/zero/1.0/
   https://quaternius.com/animviewer.html
 - kaykit.glb: KayKit Character Animations (1.2) by Kay Lousberg
   https://www.kaylousberg.com
+
+mixamo/arena.glb (not in the repository): clips from Adobe Mixamo "Great Sword Pack" (https://www.mixamo.com),
+gathered with tools/models/mixamo_arena.py. They may ship inside the game but are not published as files.

@@ -5,6 +5,8 @@ uniform float spread : hint_range(0.0, 1.0) = 1.0;
 uniform float alpha_mul : hint_range(0.0, 1.0) = 1.0;
 uniform float glow_strength : hint_range(0.0, 2.0) = 1.1;
 uniform float seed = 0.0;
+// 1: broken plates with round edges; 0: only the cracks, which run out unevenly.
+uniform float rings : hint_range(0.0, 1.0) = 1.0;
 uniform vec4 crack_color : source_color = vec4(0.09, 0.07, 0.13, 1.0);
 uniform vec4 lava_color : source_color = vec4(1.0, 0.48, 0.12, 1.0);
 uniform vec4 scorch_color : source_color = vec4(0.26, 0.18, 0.16, 1.0);
@@ -35,8 +37,12 @@ void fragment() {
 	float ring_mid = 1.0 - smoothstep(0.032, 0.068, abs(r - (0.54 + ring_jag)));
 	float ring_out = 1.0 - smoothstep(0.026, 0.060, abs(r - (0.93 + ring_jag * 0.6)));
 
-	float crack_mask = clamp(max(max(crack1, crack2 * 0.85), max(ring_mid * 0.8, ring_out * 0.9)), 0.0, 1.0);
-	float center_crater = 1.0 - smoothstep(0.14, 0.28, r);
+	float crack_mask = clamp(max(max(crack1, crack2 * 0.85), max(ring_mid * 0.8, ring_out * 0.9) * rings), 0.0, 1.0);
+	// Without the rings every crack ends where it likes, and the middle is torn.
+	float reach = 0.66 + 0.20 * sin(a * 4.5 + seed * 2.0) + 0.13 * sin(a * 9.0 - seed);
+	crack_mask *= mix(1.0 - smoothstep(reach - 0.16, reach, r), 1.0, rings);
+	float torn = r * mix(1.0 + 0.45 * sin(a * 9.0 + seed) + 0.25 * sin(a * 5.0 - seed * 3.0), 1.0, rings);
+	float center_crater = 1.0 - smoothstep(0.14, 0.28, torn);
 	float scorch = (1.0 - smoothstep(0.25, 0.95, r)) * 0.45;
 	float edge_fade = 1.0 - smoothstep(max(spread - 0.08, 0.0), spread, r);
 

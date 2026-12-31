@@ -3,6 +3,9 @@ extends Node
 ## Turns keyboard and mouse into commands for the local fighter and drives the
 ## first-person camera and weapon.
 
+## The own swing meets these fighters, as far as this peer can tell. The host may see it differently.
+signal struck(victims: Array[Fighter], push: float)
+
 const DONKEY_VIEW := "res://art/weapons/donkey_viewmodel.tscn"
 const SETTINGS_PATH := "user://kontrol.cfg"
 ## Radians per pixel of mouse movement at sensitivity 1.
@@ -24,6 +27,15 @@ const EYE_SHAKE := 0.07
 const KICK_STIFFNESS := 260.0
 const KICK_DAMPING := 13.0
 
+## A click waits for the end of a swing: this share of its cooldown, within these seconds.
+const CLICK_SHARE := 0.45
+const CLICK_WAIT := Vector2(0.15, 0.3)
+## So long a swing that met nobody goes on looking for somebody.
+const WINDOW_QUICK := 0.08
+const WINDOW_HEAVY := 0.1
+const SLIDE_DROP := 0.55
+const SLIDE_LEAN := 0.05
+
 @export var match_: Match
 @export var camera: Camera3D
 
@@ -43,6 +55,12 @@ var _viewmodel: Node3D
 var _yaw := 0.0
 var _pitch := 0.0
 var _jump_queued := false
+var _slide_queued := false
+var _click_left := 0.0
+var _click_heavy := false
+var _window_left := 0.0
+var _lunge := Lunge.new()
+var _lean := 0.0
 var _dip := 0.0
 var _roll := 0.0
 var _shake := 0.0
@@ -107,10 +125,58 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		turn_view(event.screen_relative)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		press_attack(event.button_index == MOUSE_BUTTON_RIGHT)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2] \
+			or event.is_action_pressed("parry") and not event.is_echo():
+		press_parry()
 	elif event.is_action_pressed("jump"):
 		_jump_queued = true
+	elif event.is_action_pressed("slide"):
+		_slide_queued = true
 	elif event.is_action_pressed("inspect"):
 		inspect_weapon()
+
+
+## Remembers a click until the weapon is ready again. The last one counts.
+func press_attack(heavy: bool) -> void:
+	if not Feel.on or _fighter == null or not _fighter.alive:
+		return
+	_click_heavy = heavy
+	_click_left = clampf(_fighter.stats.weapon.cooldown(_fighter.swing_heavy) * CLICK_SHARE, CLICK_WAIT.x, CLICK_WAIT.y)
+
+
+## Holds the weapon up against a blow that is about to land.
+func press_parry() -> void:
+	if _fighter == null or not match_.parry.can_press(_fighter):
+		return
+	if _window_left > 0.0:
+		# The last swing ends here. The host refuses a parry as long as it waits for that blow.
+		match_.strike(_fighter)
+	_forget_swing()
+	if match_.parry.press(_fighter):
+		_viewmodel.raise_weapon(Parry.WINDOW + Parry.PATIENCE)
+
+
+## Two blades met: the own one was held up, or it was the one that struck.
+func meet_blade(defended: bool) -> void:
+	if _viewmodel == null:
+		return
+	if defended:
+		_viewmodel.meet_blade()
+		add_shake(0.5)
+		push_view(Vector3(0.9, 0.0, randf_range(-1.2, 1.2)))
+	else:
+		_forget_swing()
+		_viewmodel.bounce(1.0)
+		add_shake(0.75)
+		push_view(Vector3(2.4, 0.0, randf_range(-1.6, 1.6)))
+
+
+## The parry met nothing: the weapon hangs low for a moment.
+func miss_blade(seconds: float) -> void:
+	if _viewmodel != null:
+		_viewmodel.lower_weapon(seconds)
 
 
 func turn_view(pixels: Vector2) -> void:
@@ -122,19 +188,27 @@ func turn_view(pixels: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if _fighter == null or not _fighter.alive or match_.over:
 		_jump_queued = false
+		_slide_queued = false
+		_forget_swing()
 		return
+	_fighter.carries_speed = Feel.on and autopilot == null
+	_fighter.can_slide = Feel.on
 	var cmd := _read_command(delta)
 	_fighter.look_yaw = _yaw
 	_fighter.look_pitch = _pitch
 	_fighter.simulate(cmd, delta)
-	_run_weapon(delta)
+	_lunge.advance(_fighter, match_, delta)
+	_run_weapon(delta, cmd.move)
 
 
 func _read_command(delta: float) -> PlayerCommand:
 	if autopilot != null:
+		autopilot.clock = match_.clock()
 		var planned := autopilot.think(_fighter, match_.fighters.values(), delta)
 		_yaw = planned.yaw
 		_pitch = planned.pitch
+		if autopilot.wants_parry:
+			press_parry()
 		return planned
 	var cmd := PlayerCommand.new()
 	cmd.yaw = _yaw
@@ -143,12 +217,21 @@ func _read_command(delta: float) -> PlayerCommand:
 		cmd.move = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 		cmd.sprint = Input.is_action_pressed("sprint")
 		cmd.jump_pressed = _jump_queued
+		# Held in the air: slides on as soon as it lands.
+		cmd.slide_pressed = _slide_queued or Input.is_action_pressed("slide") and not _fighter.is_on_floor()
 	_jump_queued = false
+	_slide_queued = false
 	return cmd
 
 
-func _run_weapon(delta: float) -> void:
+func _run_weapon(delta: float, move := Vector2.ZERO) -> void:
+	_click_left = maxf(_click_left - delta, 0.0)
 	if _fighter.is_disabled() or _fighter.hands_busy():
+		_lunge.cancel()
+		if _window_left > 0.0:
+			_window_left = 0.0
+			if not _fighter.is_disabled():
+				match_.strike(_fighter)
 		_fighter.weapon_timer.advance(delta)
 		return
 	var quick := false
@@ -159,8 +242,15 @@ func _run_weapon(delta: float) -> void:
 	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		quick = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		heavy = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if match_.parry.holds_back(_fighter):
+		_fighter.weapon_timer.advance(delta)
+		return
+	if _click_left > 0.0:
+		quick = true
+		heavy = _click_heavy
 	var timer := _fighter.weapon_timer
 	if _fighter.donkey:
+		_forget_swing()
 		_bray_left = maxf(_bray_left - delta, 0.0)
 		if (quick or heavy) and _bray_left <= 0.0:
 			_bray_left = Referee.BRAY_PAUSE + 0.1
@@ -168,15 +258,41 @@ func _run_weapon(delta: float) -> void:
 			_viewmodel.play_attack(false)
 		return
 	if heavy and heavy_override.is_valid() and heavy_override.call(_fighter):
+		_forget_swing()
 		timer.advance(delta)
 		return
 	if (quick or heavy) and timer.try_start(_fighter.stats.weapon, heavy):
+		_forget_swing()
 		_fighter.swing_heavy = heavy
 		match_.start_attack(heavy)
 		_viewmodel.play_attack(heavy)
+		if Feel.on and autopilot == null:
+			_lunge.start(_fighter, match_, move, heavy)
 	if timer.advance(delta):
-		_feel_strike()
+		var contact := match_.predict_contact(_fighter)
+		if contact == Match.Contact.NONE and autopilot == null:
+			var pull := Feel.swing_pull(_viewmodel.body_way(), _fighter.stats.weapon.knockback(_fighter.swing_heavy))
+			_kick_speed += pull * Graphics.shake
+		if contact == Match.Contact.NONE and Feel.on and autopilot == null:
+			_window_left = WINDOW_HEAVY if _fighter.swing_heavy else WINDOW_QUICK
+			return
+		_feel_strike(contact)
 		match_.strike(_fighter)
+	elif _window_left > 0.0:
+		_window_left -= delta
+		if match_.predict_contact(_fighter) == Match.Contact.FIGHTER:
+			_window_left = 0.0
+			_feel_strike(Match.Contact.FIGHTER, true)
+			match_.strike(_fighter)
+		elif _window_left <= 0.0:
+			match_.strike(_fighter)
+
+
+## Nothing of an earlier click or swing is left.
+func _forget_swing() -> void:
+	_click_left = 0.0
+	_window_left = 0.0
+	_lunge.cancel()
 
 
 ## Shows the weapon off; an attack or ability interrupts it at once.
@@ -186,22 +302,45 @@ func inspect_weapon() -> void:
 
 
 ## Immediate feedback for the attacker, without waiting for the host.
-func _feel_strike() -> void:
+func _feel_strike(contact: Match.Contact, late := false) -> void:
 	var heavy := _fighter.swing_heavy
 	var weapon := _fighter.stats.weapon
 	# Heavier weapons kick more: 0 for a light knife, 1 for the axe.
 	var weight := clampf(weapon.knockback(heavy) / 13.0, 0.15, 1.0)
-	match match_.predict_contact(_fighter):
+	match contact:
 		Match.Contact.FIGHTER:
 			add_shake(lerpf(0.55, 1.0, weight))
 			_kick_speed += Vector3(-1.0, randf_range(-0.3, 0.3), [-0.7, 0.7].pick_random()) * lerpf(0.6, 2.6, weight)
 			_zoom = lerpf(2.5, 9.0, weight)
-			_viewmodel.play_impact(lerpf(0.045, 0.13, weight))
+			var push := weapon.knockback(heavy)
+			var stop := Feel.stop_seconds(push) if Feel.has_weight() else lerpf(0.045, 0.13, weight)
+			if late:
+				_viewmodel.play_late_impact(stop)
+			else:
+				_viewmodel.play_impact(stop)
+			if Feel.on:
+				struck.emit(match_.predicted, push)
 		Match.Contact.WALL:
 			add_shake(lerpf(0.4, 0.8, weight))
 			_kick_speed += Vector3(0.8, 0.0, 0.5) * lerpf(0.5, 1.8, weight)
-			_viewmodel.play_impact(0.04)
+			if Feel.has_weight():
+				_viewmodel.play_impact(lerpf(Feel.WALL_STOP.x, Feel.WALL_STOP.y, weight))
+				_viewmodel.bounce(weight)
+				# The view is thrown back from where the body was going.
+				_kick_speed -= Feel.swing_pull(_viewmodel.body_way(), weapon.knockback(heavy)) * Graphics.shake
+			else:
+				_viewmodel.play_impact(0.04)
 			CombatEffects.play_at(match_, &"hit_wall", camera.global_position - camera.global_basis.z)
+
+
+## The last blow killed somebody: everything stops for a moment longer.
+func feel_kill() -> void:
+	if not Feel.on or _fighter == null or not _fighter.alive:
+		return
+	add_shake(0.9)
+	_zoom = maxf(_zoom, 13.0)
+	if _viewmodel != null:
+		_viewmodel.hold(0.17)
 
 
 ## The local player was hit: the view is thrown away from the attacker.
@@ -214,6 +353,8 @@ func take_hit(attacker: Fighter, strong: bool) -> void:
 ## Hands and view of an ability. `points` are world positions to hold on to.
 func play_gesture(gesture: StringName, seconds: float, points: Array[Vector3] = [],
 		hold_at := -1.0) -> void:
+	# A click from before must not break off the ability.
+	_click_left = 0.0
 	if _viewmodel != null:
 		_viewmodel.play_gesture(gesture, seconds, points, hold_at)
 
@@ -316,7 +457,9 @@ func _process(delta: float) -> void:
 	_dip = lerpf(_dip, 0.0, 1.0 - exp(-10.0 * delta))
 	_roll = lerpf(_roll, 0.0, 1.0 - exp(-7.0 * delta))
 	var body := _fighter.get_global_transform_interpolated().origin
-	_crouch = lerpf(_crouch, 0.75 if _fighter.has_status(&"crouch") else 0.0, 1.0 - exp(-18.0 * delta))
+	var sliding := _fighter.is_sliding()
+	_crouch = lerpf(_crouch, 0.75 if _fighter.has_status(&"crouch") else (SLIDE_DROP if sliding else 0.0), 1.0 - exp(-18.0 * delta))
+	_lean = lerpf(_lean, SLIDE_LEAN if sliding else 0.0, 1.0 - exp(-12.0 * delta))
 	_dizzy = move_toward(_dizzy, 1.0 if _fighter.has_status(&"dizzy") else 0.0, delta * 2.5)
 	_dizzy_time += delta
 	camera.global_position = body + Vector3.UP * (EYE_HEIGHT - _dip - _crouch)
@@ -337,7 +480,7 @@ func _process(delta: float) -> void:
 	if _viewmodel != null:
 		motion += _viewmodel.get_camera_motion()
 	# Only the picture moves; the aim in _yaw and _pitch stays exact.
-	camera.rotation = Vector3(_pitch, _yaw, _roll) + motion + trembling
+	camera.rotation = Vector3(_pitch, _yaw, _roll + _lean) + motion + trembling
 	var speed := Vector2(_fighter.velocity.x, _fighter.velocity.z).length()
 	var kick := clampf((speed - _fighter.stats.run_speed) * 1.5, 0.0, MAX_FOV_KICK)
 	_speed_fov = lerpf(_speed_fov, kick, 1.0 - exp(-8.0 * delta))
@@ -345,9 +488,10 @@ func _process(delta: float) -> void:
 	camera.fov = BASE_FOV + _speed_fov - _zoom + sin(_dizzy_time * 2.7) * 9.0 * _dizzy
 	if _viewmodel != null:
 		var top := _fighter.stats.run_speed
-		_viewmodel.set_motion(speed, _fighter.is_on_floor(),
+		# No steps while sliding.
+		_viewmodel.set_motion(0.0 if sliding else speed, _fighter.is_on_floor(),
 				Basis.from_euler(Vector3(0.0, _yaw, 0.0)).inverse() * _fighter.velocity,
-				speed > lerpf(top, _fighter.stats.sprint_speed, 0.4))
+				not sliding and speed > lerpf(top, _fighter.stats.sprint_speed, 0.4))
 		_viewmodel.set_view(_yaw, _pitch)
 
 

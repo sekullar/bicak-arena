@@ -17,6 +17,8 @@ const PLACES: Array[float] = [0.68, 0.45, 0.85, 0.85]
 
 ## Combo rules for a game started here.
 var combos_on := true
+const MOST_BOTS := 8
+const USUAL_BOTS := 3
 
 var _built := false
 var _page := Page.HOME
@@ -44,6 +46,13 @@ var _kills_rule: Control
 var _kills_box: SpinBox
 var _minutes_box: SpinBox
 var _combo_button := Button.new()
+var _parry_button := Button.new()
+## Parrying is still on trial: on in practice, off among friends unless the host wants it.
+var _parry_wanted := {false: true, true: false}
+var _bots_box: SpinBox
+var _fill_button := Button.new()
+var _level_buttons: Array[Button] = []
+var _bot_level := BotBrain.Level.NORMAL
 var _start := Button.new()
 
 var _address_input := LineEdit.new()
@@ -126,6 +135,8 @@ func _open_match(hosting: bool) -> void:
 	_hosting = hosting
 	_match_title.text = "OYUN KUR" if hosting else "ANTRENMAN"
 	_start.text = "Oyunu başlat" if hosting else "Antrenmana gir"
+	_show_bot_rules()
+	_show_parry()
 	open_page(Page.MATCH)
 
 
@@ -249,6 +260,7 @@ func _build_match() -> Control:
 		_show_combos())
 	rules.add_child(_combo_button)
 	_show_combos()
+	column.add_child(_build_bot_rules())
 	_select_mode(int(_saved("mod", Match.Mode.FREE)), false)
 	_start.name = "StartButton"
 	_start.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -284,8 +296,83 @@ func cover(on: bool) -> void:
 		open_page(_page)
 
 
+## How many bots join, and how well they play. Among friends they only fill up the game, when the host wants that.
+func _build_bot_rules() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_fill_button.name = "FillToggle"
+	_fill_button.text = "Botlarla doldur"
+	_fill_button.toggle_mode = true
+	_fill_button.tooltip_text = "Boş yerlere bot girer, arkadaşların geldikçe çıkarlar"
+	UiStyle.apply_choice_theme(_fill_button)
+	_fill_button.button_pressed = bool(_saved("botla_doldur", false))
+	_fill_button.toggled.connect(func(on: bool) -> void:
+		_save("botla_doldur", on)
+		_show_bot_rules())
+	row.add_child(_fill_button)
+	_bots_box = _add_rule_box(row, "Bot", "tane", 0, MOST_BOTS, "bot", USUAL_BOTS)
+	for text in BotBrain.LEVEL_NAMES:
+		var button := Button.new()
+		button.text = text
+		button.toggle_mode = true
+		UiStyle.apply_choice_theme(button)
+		button.pressed.connect(_select_bot_level.bind(_level_buttons.size(), true))
+		row.add_child(button)
+		_level_buttons.append(button)
+	_select_bot_level(int(_saved("bot_seviye", BotBrain.Level.NORMAL)), false)
+	_parry_button.name = "ParryToggle"
+	_parry_button.toggle_mode = true
+	_parry_button.tooltip_text = "F ya da yan fare tuşu: tam zamanında basan, önden gelen bıçağı geri çevirir"
+	UiStyle.apply_choice_theme(_parry_button)
+	_parry_button.toggled.connect(func(on: bool) -> void:
+		_parry_wanted[_hosting] = on
+		_show_parry())
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 14.0
+	row.add_child(gap)
+	row.add_child(_parry_button)
+	_show_parry()
+	return row
+
+
+func _select_bot_level(level: int, by_hand: bool) -> void:
+	_bot_level = clampi(level, 0, _level_buttons.size() - 1) as BotBrain.Level
+	for index in _level_buttons.size():
+		_level_buttons[index].set_pressed_no_signal(index == _bot_level)
+	if by_hand:
+		_save("bot_seviye", _bot_level)
+
+
+func _show_bot_rules() -> void:
+	_fill_button.visible = _hosting
+	var used := not _hosting or _fill_button.button_pressed
+	_bots_box.editable = used
+	_bots_box.modulate.a = 1.0 if used else 0.4
+	for button in _level_buttons:
+		button.disabled = not used
+		button.modulate.a = 1.0 if used else 0.4
+
+
+func bot_level() -> BotBrain.Level:
+	return _bot_level
+
+
+## Bots for a practice, or to fill a game among friends with.
+func bots(hosting: bool) -> int:
+	return int(_bots_box.value) if not hosting or _fill_button.button_pressed else 0
+
+
 func _show_combos() -> void:
 	_combo_button.text = "Kombolar açık" if combos_on else "Kombolar kapalı"
+
+
+func _show_parry() -> void:
+	_parry_button.set_pressed_no_signal(parry_on(_hosting))
+	_parry_button.text = "Savuşturma açık" if parry_on(_hosting) else "Savuşturma kapalı"
+
+
+func parry_on(hosting: bool) -> bool:
+	return _parry_wanted[hosting]
 
 
 ## Number of the match rules, changed with the arrows, the wheel or by typing.

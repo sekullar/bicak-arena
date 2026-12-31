@@ -95,8 +95,8 @@ func _test_kill_and_respawn() -> void:
 	me.health = 40
 	await _swing(bulli, true)
 	_check(not me.alive and me.deaths == 1 and bulli.kills == 1, "kill is counted")
-	await _wait(2.5)
-	_check(not me.alive, "still dead after 2.5 s")
+	await _wait(Match.RESPAWN_SECONDS - 0.5)
+	_check(not me.alive, "still dead half a second before")
 	_match._request_character(1)
 	await _wait(0.6)
 	_check(me.alive and me.health == 140 and me.character == 1, "respawns as the chosen character",

@@ -29,7 +29,7 @@ Oyun her açılışta yeni sürüme bakar, varsa kendisi indirip yeniden açıl�
 Bağlantı koparsa oyun 25 saniye boyunca kendisi geri girmeyi dener.
 
 Tuşlar: WASD, Space, Shift koşma, sol/sağ tık saldırı, C Q E yetenek,
-X ulti, F silahı incele, B karakter değiştir, Tab skor, H yeteneklerin, Esc menü.
+X ulti, F savuşturma, V silahı incele, B karakter değiştir, Tab skor, H yeteneklerin, Esc menü.
 Antrenmanda ve F1 geliştirici modunda: F2 serbest kamera; antrenmanda ayrıca
 F3 botları dondurur, F4 botları siler ya da geri getirir.
 Oyunu kuran F5 ile yönetim sayfasını açar: oyuncu atar, yasaklar, eşeğe çevirir.

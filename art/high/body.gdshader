@@ -49,7 +49,7 @@ void fragment() {
 		facing = 1.0;
 		edge = 0.0;
 	}
-	EMISSION = mix(glow_color.rgb, base, glow_own) * smoothstep(0.45, 0.85, kind.r) * glow_energy + rim_color.rgb * edge * rim_strength + vec3(flash_amount * 1.6);
+	EMISSION = mix(glow_color.rgb, base, glow_own) * smoothstep(0.45, 0.85, kind.r) * glow_energy + rim_color.rgb * edge * rim_strength + vec3(flash_amount * 1.1);
 	if (aura > 0.0) {
 		EMISSION += aura_color.rgb * aura * (0.10 + 3.2 * pow(1.0 - facing, 1.8));
 	}

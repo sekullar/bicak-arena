@@ -1,57 +1,97 @@
 class_name HorrorSounds
 extends RefCounted
-## The sounds of the first slice, computed instead of recorded.
+## The sounds of the mode, mixed from recordings by tools/make_horror_sounds.py and make_fiend_sounds.py; only the siren is computed.
 
 const RATE := 22050
 
 static var _made: Dictionary = {}
 
+## How many takes of each recorded sound there are.
+const TAKES := {"step": 5, "paw": 4, "growl": 3, "roar": 3, "bite": 4, "howl": 2, "breath": 1, "scream": 3,
+		"swing": 3, "crystal": 4, "shatter": 2, "chain": 3, "ring": 1, "heart": 1, "drone": 1, "stinger": 1,
+		"whisper": 2, "hiss": 2, "shriek": 2, "creak": 2, "snap": 4, "click": 1, "gasp": 2, "gate": 1, "hum": 1, "gurgle": 2, "squeal": 2, "flesh": 2, "splat": 3}
+const LOOPS := ["breath", "heart", "drone", "hum"]
+const HALL := &"Horror Hall"
+const GUARD := "Horror Guard"
 
-static func get_sound(sound: StringName) -> AudioStreamWAV:
+
+## The bus of everything that sounds in the building: bare tiled corridors.
+static func hall() -> StringName:
+	if AudioServer.get_bus_index(HALL) < 0:
+		OwnAudio.make_bus(HALL)
+		var echo := AudioEffectReverb.new()
+		echo.room_size = 0.62
+		echo.damping = 0.55
+		echo.spread = 0.8
+		echo.hipass = 0.12
+		echo.predelay_msec = 28.0
+		echo.dry = 1.0
+		echo.wet = 0.2
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(HALL), echo)
+	return HALL
+
+
+## Between everything of the mode and the ears: screams, bites and music fall together in a catch, and on headphones
+## that crackles and hurts. Only while the mode is open.
+static func guard(on: bool) -> void:
+	for i in range(AudioServer.get_bus_effect_count(0) - 1, -1, -1):
+		if AudioServer.get_bus_effect(0, i).resource_name == GUARD:
+			AudioServer.remove_bus_effect(0, i)
+	if not on:
+		return
+	var press := AudioEffectCompressor.new()
+	press.resource_name = GUARD
+	# It presses about twice as hard as its ratio says: with 3 a catch became quieter than a walk.
+	press.threshold = -12.0
+	press.ratio = 1.2
+	press.attack_us = 1500.0
+	press.release_ms = 220.0
+	AudioServer.add_bus_effect(0, press)
+	var end := AudioEffectHardLimiter.new()
+	end.resource_name = GUARD
+	end.ceiling_db = -1.5
+	AudioServer.add_bus_effect(0, end)
+
+
+static func get_sound(sound: StringName) -> AudioStream:
 	if not _made.has(sound):
-		_made[sound] = _make(sound)
+		var name := String(sound)
+		if LOOPS.has(name):
+			_made[sound] = _loop(name)
+		elif TAKES.has(name):
+			_made[sound] = _recorded(name, TAKES[name])
+		else:
+			_made[sound] = _siren()
 	return _made[sound]
 
 
-static func _make(sound: StringName) -> AudioStreamWAV:
-	var random := RandomNumberGenerator.new()
-	random.seed = hash(sound)
-	match sound:
-		&"chain":
-			# Struck iron: a few partials that do not fit together.
-			return _wave(0.9, func(t: float) -> float:
-				return exp(-t * 6.0) * (sin(TAU * 820.0 * t) + sin(TAU * 1370.0 * t) * 0.7 + sin(TAU * 2210.0 * t) * 0.5) * 0.32)
-		&"ring":
-			return _wave(2.2, func(t: float) -> float:
-				return exp(-t * 2.0) * (sin(TAU * 1180.0 * t) + sin(TAU * 1760.0 * t) * 0.8 + sin(TAU * 3020.0 * t) * 0.4) * 0.42)
-		&"growl":
-			return _wave(0.7, func(t: float) -> float:
-				return sin(PI * t / 0.7) * (fmod(t * 62.0, 1.0) - 0.5) * (0.7 + 0.3 * sin(TAU * 23.0 * t)) * 0.9 + random.randf_range(-0.06, 0.06))
-		&"scream":
-			return _wave(1.3, func(t: float) -> float:
-				var pitch := 640.0 - t * 180.0 + sin(TAU * 11.0 * t) * 40.0
-				return sin(PI * t / 1.3) * (sin(TAU * pitch * t) * 0.35 + random.randf_range(-0.2, 0.2)))
-		&"stinger":
-			return _wave(1.0, func(t: float) -> float:
-				return exp(-t * 3.0) * (sin(TAU * 233.0 * t) + sin(TAU * 247.0 * t) + random.randf_range(-0.8, 0.8)) * 0.3)
-		&"heart":
-			return _wave(1.0, func(t: float) -> float:
-				var first := exp(-t * 22.0)
-				var second := exp(-(t - 0.28) * 22.0) if t > 0.28 else 0.0
-				return (first + second * 0.7) * sin(TAU * 52.0 * t) * 0.9)
-		&"step":
-			return _wave(0.16, func(t: float) -> float:
-				return exp(-t * 34.0) * random.randf_range(-0.5, 0.5))
-		&"swing":
-			return _wave(0.22, func(t: float) -> float:
-				return sin(PI * t / 0.22) * random.randf_range(-0.22, 0.22))
-		&"siren":
-			return _wave(3.0, func(t: float) -> float:
-				return sin(TAU * (520.0 * t - 46.0 * cos(TAU * t / 1.5))) * 0.4)
-		&"drone":
-			return _wave(4.0, func(t: float) -> float:
-				return (sin(TAU * 41.0 * t) + sin(TAU * 43.25 * t)) * 0.16 + random.randf_range(-0.012, 0.012), true)
-	return _wave(0.1, func(_t: float) -> float: return 0.0)
+## Loads everything once, so that nothing stalls the game in the middle of a hunt.
+static func warm_up() -> void:
+	for name: String in TAKES:
+		get_sound(StringName(name))
+	get_sound(&"siren")
+
+
+static func _siren() -> AudioStreamWAV:
+	return _wave(3.0, func(t: float) -> float:
+		return sin(TAU * (520.0 * t - 46.0 * cos(TAU * t / 1.5))) * 0.4)
+
+
+static func _loop(prefix: String) -> AudioStreamWAV:
+	var stream: AudioStreamWAV = load("res://horror/audio/%s_1.wav" % prefix).duplicate()
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	return stream
+
+
+## One of several takes each time, never quite at the same pitch and volume.
+static func _recorded(prefix: String, count: int) -> AudioStreamRandomizer:
+	var stream := AudioStreamRandomizer.new()
+	stream.random_pitch = 1.08
+	stream.random_volume_offset_db = 2.0
+	for i in count:
+		stream.add_stream(i, load("res://horror/audio/%s_%d.wav" % [prefix, i + 1]))
+	return stream
 
 
 static func _wave(seconds: float, sample: Callable, loop := false) -> AudioStreamWAV:

@@ -4,3 +4,6 @@ build/
 override.cfg
 __pycache__/
 oldVersiyon/
+# Mixamo clips: free to ship in the game, not to publish as files.
+horror/models/mixamo/
+art/animations/mixamo/

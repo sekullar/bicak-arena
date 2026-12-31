@@ -64,6 +64,8 @@ const CHARGE_REACH := 2.2
 const CHARGE_DAMAGE := 35
 const MISS_STUN_SECONDS := 0.7
 const RAGE_SECONDS := 5.0
+## Seconds until a bot does the second half of an ability, or looks again whether it is its turn.
+const BOT_FOLLOW_UP := 0.5
 const RAGE_DAMAGE := 1.3
 const RAGE_SPEED := 1.25
 const RAGE_TAKEN := 0.8
@@ -225,6 +227,8 @@ func _ready() -> void:
 	combos.name = "Combos"
 	combos.abilities = self
 	match_.combos = combos
+	match_.parry.abilities = self
+	match_.parry.local = local
 	add_child(combos)
 	for kit in _kits:
 		kit.abilities = self
@@ -308,7 +312,7 @@ func queue(me: Fighter, action: int, left: float, hold: bool, longest: float) ->
 ## Starts the ability in `slot` for a fighter simulated on this peer. With `hold`
 ## a chargeable ability waits for `release`.
 func use(me: Fighter, slot: int, hold := false) -> bool:
-	if match_.over or not me.alive or me.donkey or me.is_disabled() or me.is_forced():
+	if match_.over or not me.alive or me.donkey or me.is_disabled() or me.is_forced() or match_.parry.holds_back(me):
 		return false
 	var kit := _kit_of(me)
 	var free := dev_mode and me.brain == null
@@ -351,7 +355,8 @@ func use(me: Fighter, slot: int, hold := false) -> bool:
 			target = wall.normal
 	if slot != ULTIMATE and action not in FOLLOW_UPS and not (action == Action.HOOK and combos.spends_hook(me)):
 		me.cooldowns[slot] = combos.cooldown(me.character, slot)
-	_use_gap = 0.25
+	if me.brain == null:
+		_use_gap = 0.25
 	if kit != null:
 		kit.begin(me, action, hold)
 	else:
@@ -548,7 +553,8 @@ func _request(action: int, at: Vector3, yaw: float, pitch: float, target: Vector
 
 
 func _accept(fighter: Fighter, action: int, at: Vector3, yaw: float, pitch: float, target: Vector3) -> void:
-	if match_.over or not fighter.alive or fighter.donkey or fighter.is_disabled() or match_.referee.is_held(fighter):
+	if match_.over or not fighter.alive or fighter.donkey or fighter.is_disabled() or match_.referee.is_held(fighter) \
+			or match_.parry.forbids_attack(fighter):
 		return
 	var free := dev_mode and fighter.brain == null
 	var kit := _kit_of(fighter)
@@ -690,7 +696,12 @@ func _land(bull: Fighter, target: Vector3) -> void:
 
 ## Bots use an ability now and then, on normal cooldowns.
 func _run_bot(bot: Fighter, delta: float) -> void:
-	var wait: float = _bot_wait.get(bot.id, randf_range(3.0, 6.0)) - delta
+	var brain := bot.brain if bot.brain != null else local.autopilot
+	var wait: float = _bot_wait.get(bot.id, randf_range(3.0, 6.0)) - delta / BotBrain.ABILITY_WAIT[brain.level if brain != null else BotBrain.Level.NORMAL]
+	var follow_up := bot.has_status(&"ignited") or bot.has_status(&"crow") or bot.character == 4 and morvi.can_step(bot)
+	if follow_up:
+		# The second half of an ability is only possible for a short time.
+		wait = minf(wait, BOT_FOLLOW_UP)
 	_bot_wait[bot.id] = wait
 	if wait > 0.0:
 		return
@@ -712,6 +723,10 @@ func _run_bot(bot: Fighter, delta: float) -> void:
 		_bot_wait[bot.id] = 0.3
 		if nearest < FismoKit.QUAKE_RADIUS - 1.0:
 			use(bot, 2)
+		return
+	if brain != null and brain.is_waiting():
+		# Enough others are at this person already.
+		_bot_wait[bot.id] = BOT_FOLLOW_UP
 		return
 	if bot.character == 5:
 		# After a bite the cloud heals and carries him away; the claws cost health.
@@ -745,15 +760,16 @@ func _run_bot(bot: Fighter, delta: float) -> void:
 
 func _send_rules() -> void:
 	if match_.active and multiplayer.is_server():
-		_set_rules.rpc(dev_mode, combos.enabled)
+		_set_rules.rpc(dev_mode, combos.enabled, match_.parry.enabled)
 
 #endregion
 
 #region Everyone
 
 @rpc("authority", "call_local", "reliable")
-func _set_rules(on: bool, with_combos: bool) -> void:
+func _set_rules(on: bool, with_combos: bool, with_parry: bool) -> void:
 	combos.enabled = with_combos
+	match_.parry.enabled = with_parry
 	dev_mode = on
 	bar.set_dev_mode(on)
 
@@ -1007,12 +1023,13 @@ func _set_status(id: int, status: StringName, seconds: float) -> void:
 		# Whatever the hands were doing is interrupted.
 		fighter.statuses.erase(&"crouch")
 		for pose: StringName in [&"lift", &"aim", &"shadow", &"slam", &"beam", &"phase", &"crow", &"soul_crow",
-				&"claws", &"pounce", &"feast", &"spark", &"bolt", &"iai", &"guard", &"twin_cut", &"whirl", &"hunt_windup"]:
+				&"claws", &"pounce", &"feast", &"spark", &"bolt", &"iai", &"guard", &"twin_cut", &"whirl", &"hunt_windup", &"parry"]:
 			fighter.statuses.erase(pose)
 		if fighter.model != null:
 			fighter.model.release_gesture()
 		elif fighter == match_.local_fighter():
 			local.cancel_gesture()
+		match_.parry.interrupt(fighter)
 	if status == &"airborne" and match_.simulates(fighter):
 		fighter.stop_forced()
 		fighter.velocity = Vector3.UP * AIRBORNE_LIFT
@@ -1062,6 +1079,8 @@ func _apply_modifiers(fighter: Fighter) -> void:
 	if fighter.has_status(&"airborne"):
 		fighter.gravity_scale = AIRBORNE_GRAVITY
 		fighter.control_scale = 0.15
+	if fighter.has_status(&"rush"):
+		fighter.speed_scale *= Rewards.RUSH_SPEED
 	for kit in _kits:
 		kit.modify(fighter)
 

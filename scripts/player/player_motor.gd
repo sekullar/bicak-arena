@@ -13,6 +13,20 @@ const COYOTE_TIME := 0.1
 const JUMP_BUFFER_TIME := 0.12
 const WALL_REACH := 0.4
 const WALL_PROBES := 8
+## Metres per second lost every second on the ground while faster than the top speed.
+const CARRY_BRAKE := 28.0
+## A push by an enemy is not kept: knockback goes as far as ever.
+const SHOVE_SECONDS := 0.35
+const SLIDE_BUFFER := 0.2
+const SLIDE_PAUSE := 0.35
+const SLIDE_SHORT := 0.45
+const SLIDE_LONG := 0.75
+## Speed at the start of a slide against running or sprinting, and how often there is anything to gain.
+const SLIDE_BOOST := 1.28
+const SLIDE_BOOST_PAUSE := 2.5
+const SLIDE_BRAKE := 5.0
+## Radians per second.
+const SLIDE_TURN := 1.6
 
 @export var stats: CharacterStats
 
@@ -30,6 +44,10 @@ var drag_lifts := false
 ## Border of the map for ghosts and flyers.
 var limits: ArenaMap
 
+## Speed above the top speed runs out slowly on the ground instead of ending at once.
+var carries_speed := false
+var can_slide := false
+
 var _ghost := false
 var _ghost_in_wall := false
 ## Last free spot of the running shadow walk, and last floor stood on.
@@ -46,10 +64,20 @@ var _buffer_left := 0.0
 var _last_wall_id := 0
 var _wall_jumps := 0
 var _last_wall_normal := Vector3.ZERO
+var _shoved_left := 0.0
+var _slide_left := 0.0
+var _slide_wait := 0.0
+var _slide_rest := 0.0
+var _boost_rest := 0.0
 
 
 func simulate(cmd: PlayerCommand, delta: float) -> void:
 	rotation.y = cmd.yaw
+	_shoved_left = maxf(_shoved_left - delta, 0.0)
+	_slide_rest = maxf(_slide_rest - delta, 0.0)
+	_boost_rest = maxf(_boost_rest - delta, 0.0)
+	if _riding or _ghost or _forced_left > 0.0 or _fly_speed > 0.0:
+		stop_slide()
 	if _riding:
 		return
 	if _ghost:
@@ -69,6 +97,7 @@ func simulate(cmd: PlayerCommand, delta: float) -> void:
 	else:
 		_coyote_left = maxf(_coyote_left - delta, 0.0)
 	_buffer_left = JUMP_BUFFER_TIME if cmd.jump_pressed else maxf(_buffer_left - delta, 0.0)
+	_run_slide(cmd, grounded, delta)
 
 	_apply_horizontal(cmd, grounded, delta)
 	if not grounded:
@@ -90,6 +119,11 @@ func teleport(target: Vector3) -> void:
 	_coyote_left = 0.0
 	_buffer_left = 0.0
 	_forced_left = 0.0
+	_slide_left = 0.0
+	_slide_wait = 0.0
+	_slide_rest = 0.0
+	_boost_rest = 0.0
+	_shoved_left = 0.0
 	cancel_travel()
 	_last_floor = target
 	_forget_wall()
@@ -109,6 +143,50 @@ func stop_forced(exit_scale := 0.0) -> void:
 	if _forced_left > 0.0:
 		_forced_left = 0.0
 		velocity *= exit_scale
+
+
+## Somebody else pushed the body just now.
+func shove() -> void:
+	_shoved_left = SHOVE_SECONDS
+	stop_slide()
+
+
+func is_sliding() -> bool:
+	return _slide_left > 0.0
+
+
+func stop_slide() -> void:
+	if _slide_left > 0.0:
+		_slide_left = 0.0
+		_slide_rest = SLIDE_PAUSE
+
+
+## Whether somebody who walks to `at` still has ground below, or a step of at most a metre.
+func has_floor_at(at: Vector3) -> bool:
+	return not _floor_below(at + Vector3.UP * 0.5, 1.5 if is_on_floor() else 4.0).is_empty()
+
+
+func _run_slide(cmd: PlayerCommand, grounded: bool, delta: float) -> void:
+	_slide_wait = SLIDE_BUFFER if cmd.slide_pressed else maxf(_slide_wait - delta, 0.0)
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var free := can_slide and control_scale > 0.3 and speed_scale > 0.6 and not jump_locked
+	if _slide_left > 0.0:
+		_slide_left -= delta
+		if _slide_left <= 0.0 or not free or _coyote_left <= 0.0 or speed < stats.run_speed * 0.5:
+			_slide_left = 0.0
+			_slide_rest = SLIDE_PAUSE
+		return
+	if _slide_wait <= 0.0 or not grounded or not free or _slide_rest > 0.0 or speed < stats.run_speed * 0.6:
+		return
+	_slide_wait = 0.0
+	var long := speed > lerpf(stats.run_speed, stats.sprint_speed, 0.5) * speed_scale
+	_slide_left = SLIDE_LONG if long else SLIDE_SHORT
+	if _boost_rest <= 0.0:
+		_boost_rest = SLIDE_BOOST_PAUSE
+		var goal := (stats.sprint_speed if long else stats.run_speed) * SLIDE_BOOST * speed_scale
+		var scale_ := maxf(goal / speed, 1.0)
+		velocity.x *= scale_
+		velocity.z *= scale_
 
 
 func is_forced() -> bool:
@@ -287,6 +365,7 @@ func try_wall_jump(boost: float) -> bool:
 func _try_jump() -> void:
 	if _coyote_left > 0.0:
 		velocity.y = stats.jump_velocity
+		stop_slide()
 		_coyote_left = 0.0
 		_buffer_left = 0.0
 		jumped.emit()
@@ -300,7 +379,16 @@ func _apply_horizontal(cmd: PlayerCommand, grounded: bool, delta: float) -> void
 	var top_speed := stats.sprint_speed * sprint_scale if cmd.sprint and input.y > 0.0 else stats.run_speed
 	top_speed *= speed_scale
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
-	if grounded:
+	if grounded and _slide_left > 0.0:
+		var way := flat.normalized()
+		if wish.dot(way) > -0.2 and not wish.is_zero_approx():
+			var angle := way.signed_angle_to(wish, Vector3.UP)
+			way = way.rotated(Vector3.UP, clampf(angle, -SLIDE_TURN * delta, SLIDE_TURN * delta))
+		flat = way * maxf(flat.length() - SLIDE_BRAKE * delta, 0.0)
+	elif grounded and _carries(wish, flat, top_speed):
+		var pace := maxf(flat.length() - CARRY_BRAKE * delta, top_speed)
+		flat = flat.move_toward(wish.normalized() * pace, stats.ground_accel * control_scale * delta).normalized() * pace
+	elif grounded:
 		var rate := stats.ground_friction if wish.is_zero_approx() else stats.ground_accel
 		rate *= control_scale
 		flat = flat.move_toward(wish * top_speed, rate * delta)
@@ -311,6 +399,12 @@ func _apply_horizontal(cmd: PlayerCommand, grounded: bool, delta: float) -> void
 		flat = (flat + wish * stats.air_accel * control_scale * delta).limit_length(limit)
 	velocity.x = flat.x
 	velocity.z = flat.z
+
+
+## Whether the body goes on faster than it could run by itself.
+func _carries(wish: Vector3, flat: Vector3, top_speed: float) -> bool:
+	return carries_speed and _shoved_left <= 0.0 and speed_scale >= 1.0 and control_scale > 0.3 \
+			and flat.length() > top_speed + 0.1 and wish.length() > 0.5 and wish.normalized().dot(flat.normalized()) > 0.3
 
 
 func _find_wall() -> Dictionary:

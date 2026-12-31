@@ -67,6 +67,15 @@ var _charged: Dictionary[Vector2i, float] = {}
 var _sparks: Dictionary[int, Node3D] = {}
 
 
+func _ready() -> void:
+	# A new life begins without the charge of the last one.
+	match_.fighter_died.connect(func(victim: Fighter, _attacker: Fighter) -> void:
+		for marks: Dictionary[Vector2i, float] in [_soaked, _charged]:
+			for key: Vector2i in marks.keys():
+				if key.y == victim.id:
+					marks.erase(key))
+
+
 func clear() -> void:
 	for flying: Dictionary in _orbs + _bolts:
 		if is_instance_valid(flying.effect):

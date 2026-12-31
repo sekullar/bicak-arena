@@ -123,6 +123,11 @@ static func warm_up(stage: Node, at: Vector3) -> void:
 		var look: Dictionary = LOOKS[key].duplicate()
 		look.shake = 0.0
 		burst(stage, at, look, 0.8)
+	Petals.burst(stage, at, Vector3.UP, BlowTheme.of("windy"), 4, 1.0)
+	var ground := GroundBlow.new()
+	stage.add_child(ground)
+	ground.global_position = at
+	ground._start(BlowTheme.of("windy"), 0.8, false)
 	var fx := HighFx.new()
 	stage.add_child(fx)
 	fx.global_position = at
@@ -143,7 +148,9 @@ static func strike(stage: Node, at: Vector3, away: Vector3, strong: bool, color:
 	stage.add_child(fx)
 	fx.global_position = at
 	fx._add_light(color, 5.0 if strong else 2.2, 6.0 if strong else 3.5)
-	fx._flare(color, 1.5 if strong else 0.75)
+	fx._flare(color, 1.05 if strong else 0.65)
+	# The hit itself is white, whatever struck.
+	fx._flare(Color.WHITE, 0.65 if strong else 0.42, 0.07)
 	var hot := fx._sparks(color, 46 if strong else 18, 0.12, 13.0 if strong else 8.0, 0.5)
 	(hot.process_material as ParticleProcessMaterial).direction = (away + Vector3.UP * 0.4).normalized()
 	(hot.process_material as ParticleProcessMaterial).spread = 65.0
@@ -264,13 +271,13 @@ func _add_light(color: Color, energy: float, reach: float, fading := true) -> vo
 		tween.tween_property(_light, "light_energy", 0.0, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 
 
-func _flare(color: Color, size: float) -> void:
+func _flare(color: Color, size: float, seconds := 0.2) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = FLARE
 	material.set_shader_parameter("color", color)
 	var node := _quad(self, global_position + Vector3.UP * 0.2, material, size * 2.0)
 	var tween := node.create_tween()
-	tween.tween_method(func(left: float) -> void: material.set_shader_parameter("power", left), 1.0, 0.0, 0.2)
+	tween.tween_method(func(left: float) -> void: material.set_shader_parameter("power", left), 1.0, 0.0, seconds)
 	tween.tween_callback(node.queue_free)
 
 

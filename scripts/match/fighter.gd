@@ -64,6 +64,11 @@ var change_at := 0.0
 var attack_ready_at := 0.0
 var strike_at := -1.0
 var strike_heavy := false
+## The window of a parry, whether it met a blade, and how long the weapon hangs low after one that did not.
+var parry_ready_at := 0.0
+var parry_until := -1.0
+var parry_met := false
+var open_until := -1.0
 var respawn_at := 0.0
 var protected_until := 0.0
 
@@ -71,6 +76,9 @@ var _squash := 1.0
 var visual: Node3D
 var model: Node3D
 var tag: Label3D
+## The last push by a blow and its time, for the way the body falls.
+var last_push := Vector3.ZERO
+var last_push_at := -100.0
 ## Pitch currently shown to this peer.
 var shown_pitch := 0.0
 ## Shown place on a course that every peer computes itself, for as long as
@@ -80,10 +88,22 @@ var ride_yaw := 0.0
 var ride_left := 0.0
 
 var _history: Array[Dictionary] = []
+var _shown_slide := false
+## A struck body is shown where it was hit until this time, and is back in its true place a little later.
+const CATCH_UP := 0.1
+var _shown_time := 0.0
+var _still_until := -100.0
+var _still_at := Vector3.ZERO
+var _blow_shown_msec := -10000
 
 
 func has_status(status: StringName) -> bool:
 	return statuses.has(status)
+
+
+## Whether this peer sees the fighter slide.
+func shows_slide() -> bool:
+	return alive and (_shown_slide if visual != null else is_sliding())
 
 
 ## Cannot act at all.
@@ -122,6 +142,9 @@ func stop_attached() -> void:
 func clear_effects() -> void:
 	stop_attached()
 	statuses.clear()
+	parry_ready_at = 0.0
+	parry_until = -1.0
+	open_until = -1.0
 	shield = 0
 	shield_effect = null
 	ambush = false
@@ -167,10 +190,10 @@ static func make_tag(text: String) -> Label3D:
 
 
 func record(time: float, position_: Vector3, velocity_: Vector3, yaw: float, pitch: float,
-		on_floor: bool) -> void:
+		on_floor: bool, sliding := false) -> void:
 	_history.append({
 		"time": time, "position": position_, "velocity": velocity_,
-		"yaw": yaw, "pitch": pitch, "on_floor": on_floor,
+		"yaw": yaw, "pitch": pitch, "on_floor": on_floor, "sliding": sliding,
 	})
 	while _history.size() > 2 and _history[0].time < time - HISTORY_SECONDS:
 		_history.pop_front()
@@ -178,6 +201,28 @@ func record(time: float, position_: Vector3, velocity_: Vector3, yaw: float, pit
 
 func clear_history() -> void:
 	_history.clear()
+	_still_until = -100.0
+
+
+## The body leans away from a blow. With `stop` it stands still that long, together with the blade that hit it;
+## this only concerns the picture.
+func show_blow(push: Vector3, stop := 0.0) -> void:
+	if model == null or not alive:
+		return
+	model.play_hit(Feel.reaction(push.length()) if push != Vector3.ZERO else 0.35, push if Feel.on else Vector3.ZERO)
+	if stop <= 0.0:
+		return
+	model.hold_still(stop)
+	_still_at = visual.global_position
+	_still_until = _shown_time + stop
+	_blow_shown_msec = Time.get_ticks_msec()
+
+
+## Whether the blow that the host reports now was shown before; asked once.
+func has_shown_blow() -> bool:
+	var shown := Time.get_ticks_msec() - _blow_shown_msec < 500
+	_blow_shown_msec = -10000
+	return shown
 
 
 ## State at `time`, interpolated between snapshots. Empty when nothing is known.
@@ -206,15 +251,20 @@ func show_at(time: float) -> void:
 	var state := sample(time)
 	if state.is_empty():
 		return
+	_shown_time = time
 	var ride := clampf(ride_left / 0.1, 0.0, 1.0)
 	_squash = lerpf(_squash, 0.65 if has_status(&"crouch") else 1.0, 0.3)
 	# All at once: every single change would run through all the joints of the body.
 	var place := Transform3D(Basis(Vector3.UP, lerp_angle(state.yaw, ride_yaw, ride)).scaled_local(Vector3(1.0, _squash, 1.0)),
 			(state.position as Vector3).lerp(ride_at, ride))
+	if time < _still_until + CATCH_UP and ride <= 0.0:
+		place.origin = _still_at.lerp(place.origin, smoothstep(_still_until, _still_until + CATCH_UP, time))
 	if not place.is_equal_approx(visual.transform):
 		visual.transform = place
 	var flat: Vector3 = state.velocity
 	model.set_motion(Vector2(flat.x, flat.z).length(), state.on_floor)
+	_shown_slide = state.sliding
+	model.set_sliding(_shown_slide)
 	shown_pitch = state.pitch
 	model.set_look_pitch(state.pitch)
 	model.set_struggling(has_status(&"caught") or has_status(&"airborne"))

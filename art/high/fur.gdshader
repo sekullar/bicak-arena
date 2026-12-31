@@ -58,5 +58,5 @@ void fragment() {
 	ALBEDO = mix(base * mix(0.30, 0.95, shell), vec3(1.0), flash_amount);
 	ROUGHNESS = 0.9;
 	BACKLIGHT = base * 0.35 * shell;
-	EMISSION = vec3(flash_amount * 1.6) + aura_color.rgb * aura * shell * 0.55;
+	EMISSION = vec3(flash_amount * 1.1) + aura_color.rgb * aura * shell * 0.55;
 }

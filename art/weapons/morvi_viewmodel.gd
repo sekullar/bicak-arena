@@ -4,7 +4,7 @@ extends ViewmodelBase
 
 const QUICK_IMPACT := 0.07
 ## Longer than the pause between two cuts, so that they flow into each other.
-const QUICK_DURATION := 0.50
+const QUICK_DURATION := 0.60
 const HEAVY_IMPACT := 0.24
 const HEAVY_DURATION := 1.00
 
@@ -223,11 +223,12 @@ func _cut_hand(side: float, time: float) -> Transform3D:
 				[0.27, Vector3(0.52, -0.04, -0.40), Vector3(44.0, 10.0, 74.0)], rest]
 		_:
 			keys = [from,
-				[0.032, Vector3(0.40, -0.20, -0.14), Vector3(-20.0, 14.0, 84.0)],
-				[QUICK_IMPACT, Vector3(0.13, -0.13, -0.70), Vector3(6.0, -30.0, 96.0)],
-				[0.115, Vector3(0.06, -0.10, -0.80), Vector3(4.0, -34.0, 112.0)],
-				[0.17, Vector3(0.05, -0.11, -0.79), Vector3(2.0, -32.0, 122.0), HOLD],
-				[0.26, Vector3(0.12, -0.18, -0.62), Vector3(-10.0, -10.0, 110.0)], rest]
+				# Flat across the throat. A thrust looks like a punch from behind the hand.
+				[0.032, Vector3(0.58, -0.14, -0.28), Vector3(46.0, 0.0, 96.0)],
+				[QUICK_IMPACT, Vector3(0.24, -0.15, -0.60), Vector3(0.0, -6.0, 106.0)],
+				[0.115, Vector3(-0.14, -0.22, -0.50), Vector3(-46.0, 4.0, 112.0)],
+				[0.17, Vector3(-0.20, -0.26, -0.42), Vector3(-54.0, 8.0, 112.0), HOLD],
+				[0.28, Vector3(-0.14, -0.30, -0.42), Vector3(-42.0, 0.0, 100.0)], rest]
 	if _connected:
 		# Bites, and is torn back out of the wound.
 		keys = keys.slice(0, 3) + [[0.105, (keys[2][1] as Vector3) + Vector3(0.0, -0.01, -0.03), (keys[2][2] as Vector3) + Vector3(-8.0, 0.0, 6.0), HOLD],
@@ -616,11 +617,13 @@ func _hand_attack_pose(side: float, time: float) -> Array[Vector3]:
 				contact,
 			]
 		elif _connected:
-			# Hit bounce-back recoil inward from the rip!
+			# Both blades catch, then tear free to the sides and sink back slowly.
 			keys = [
 				contact,
-				[0.33, Vector3(0.16, -0.14, -0.44), Vector3(0.18, 0.24, 0.28)],
-				[0.44, Vector3(0.24, -0.18, -0.44), Vector3(0.16, 0.10, 0.14), HOLD],
+				[0.30, Vector3(0.44, -0.15, -0.47), Vector3(0.24, -0.50, -0.80), HOLD],
+				[0.41, Vector3(0.57, -0.18, -0.42), Vector3(-0.20, -0.94, -1.12)],
+				[0.54, Vector3(0.55, -0.23, -0.42), Vector3(-0.20, -0.88, -1.06), HOLD],
+				[0.76, Vector3(0.47, -0.30, -0.42), Vector3(-0.06, -0.40, -0.50)],
 				[HEAVY_DURATION, REST_POS, REST_ROT, HOLD],
 			]
 		else:

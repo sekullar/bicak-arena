@@ -235,7 +235,7 @@ func _test_morvi() -> void:
 	who[1].health = 50
 	_abilities.use(who[0], X)
 	await _wait(1.4)
-	_check(not who[1].alive and who[0].health == 20 and not _ultimate_full(who[0]), "the kill alone gives nothing back", who[0].ultimate_charge)
+	_check(not who[1].alive and who[0].health == 20 + Rewards.HEALTH and not _ultimate_full(who[0]), "the kill alone gives only what everybody gets", [who[0].health, who[0].ultimate_charge])
 	_check(_abilities.use(who[0], C), "C jumps to the soul")
 	await _wait(0.2)
 	_check(_lost(who[0]) == 0 and _ultimate_full(who[0]), "jump fills health and ultimate", who[0].health)

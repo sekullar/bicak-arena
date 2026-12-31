@@ -6,7 +6,7 @@ const KILL_FEED_LIFETIME := 5.5
 const KILL_FEED_FADE := 0.6
 const KILL_FEED_ENTER := 0.22
 const HIT_DURATION := 0.22
-const KILL_HIT_DURATION := 0.34
+const KILL_HIT_DURATION := 0.45
 const DAMAGE_DURATION := 0.85
 
 
@@ -47,6 +47,10 @@ class ReticleCanvas extends Control:
 			var gap := (9.0 if hit_killed else 8.0) + (1.0 - t) * (12.0 if hit_killed else 5.0)
 			var length := 17.0 if hit_killed else 10.0
 			var color := Color(1.0, 0.16, 0.18, t) if hit_killed else Color(1.0, 1.0, 1.0, t)
+			if hit_killed:
+				# A ring that opens fast and thins out.
+				var open := 1.0 - pow(t, 3.0)
+				draw_arc(center, 16.0 + 34.0 * open, 0.0, TAU, 48, Color(1.0, 0.16, 0.18, t * 0.8), 1.0 + 3.0 * t, true)
 			for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 				var way := d.normalized()
 				draw_line(center + way * (gap - 1.0), center + way * (gap + length + 1.0), Color(0.0, 0.0, 0.0, t * 0.5), 4.6, true)
@@ -182,6 +186,7 @@ var _match_end_overlay: Control
 var podium: Podium
 var _match_winner_label: Label
 var _match_time_label: Label
+var _votes := ""
 
 
 func _ready() -> void:
@@ -365,6 +370,12 @@ func show_damage(from_angle: float) -> void:
 	_reticle.queue_redraw()
 
 
+func clear_kill_feed() -> void:
+	for item in _kill_entries:
+		item["node"].queue_free()
+	_kill_entries.clear()
+
+
 func add_kill(killer: String, victim: String) -> void:
 	_ensure_built()
 	while _kill_entries.size() >= MAX_KILL_FEED:
@@ -415,7 +426,12 @@ func show_match_end(winner: String, seconds_left: float) -> void:
 	_ensure_built()
 	_match_end_overlay.visible = true
 	_match_winner_label.text = "KAZANAN: %s" % winner
-	_match_time_label.text = "Yeni maç: %d sn" % int(ceilf(maxf(seconds_left, 0.0)))
+	_match_time_label.text = "Yeni maç: %d sn  •  %s" % [int(ceilf(maxf(seconds_left, 0.0))), _votes if not _votes.is_empty() else "Enter: hemen başla"]
+
+
+## Who is ready for the next match; nothing to tell as long as nobody is.
+func set_votes(voted: int, needed: int) -> void:
+	_votes = "" if voted == 0 else "Hazır: %d/%d" % [voted, needed]
 
 
 func hide_match_end() -> void:

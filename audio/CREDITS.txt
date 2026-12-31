@@ -2,6 +2,12 @@ All recordings are CC0 (public domain), mixed by tools/make_sounds.py:
 - 50 RPG sound effects, Kenney: https://opengameart.org/content/50-rpg-sound-effects
 - 37 hits/punches: https://opengameart.org/content/37-hitspunches
 - Swishes Sound Pack: https://opengameart.org/content/swishes-sound-pack
+hit_deep_*, kill_deep_1, swing_deep_*, style_*, parry_miss_1, rush_1 and slide_*: mixed by tools/make_feel_sounds.py from the files above and synthesised tones and noise.
+
+horror/audio/: mixed by tools/make_horror_sounds.py from the Kenney pack above and these CC0 recordings from
+opengameart.org/content/...: 80-cc0-creature-sfx, 80-cc0-creture-sfx-2, 80-cc0-rpg-sfx, monster-snarls,
+16-monster-growls, wolf-monster-sound, dog-snarl-grunt-grumble, horror-scream1, ghost-breath, heartbeat-sounds,
+ambient-horror, 8-wet-squish-slurp-impacts, glass-break, 75-cc0-breaking-falling-hit-sfx.
 
 audio/voice/: spoken lines generated with ElevenLabs (free plan) from our own texts. The free plan does not
 cover commercial use and asks for attribution; check the terms before publishing or selling the game.

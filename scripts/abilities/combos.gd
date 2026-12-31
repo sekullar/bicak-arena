@@ -122,7 +122,7 @@ func swing_hit(attacker: Fighter, victim: Fighter, heavy: bool, ambush: bool) ->
 	match attacker.character:
 		0:
 			var grounded: bool = attacker.is_on_floor() if match_.simulates(attacker) \
-					else attacker.get_meta("on_floor", true)
+					else int(attacker.get_meta("footing", 1)) > 0
 			if not grounded:
 				_set_cooldown.rpc(attacker.id, 0, 0.0)
 				_tell(attacker, "HAVADA VURUŞ: C hazır")

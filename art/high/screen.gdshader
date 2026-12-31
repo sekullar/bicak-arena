@@ -6,6 +6,7 @@ uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
 // How hard something hit just now.
 uniform float jolt : hint_range(0.0, 1.0) = 0.0;
 uniform float pain : hint_range(0.0, 1.0) = 0.0;
+uniform float triumph : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec2 p = SCREEN_UV - 0.5;
@@ -22,5 +23,6 @@ void fragment() {
 	}
 	color *= 1.0 - smoothstep(0.14, 0.62, r) * 0.42;
 	color = mix(color, vec3(0.55, 0.0, 0.02), smoothstep(0.08, 0.5, r) * pain * 0.6);
+	color += vec3(1.0, 0.72, 0.36) * smoothstep(0.10, 0.5, r) * triumph * 0.55;
 	COLOR = vec4(color, 1.0);
 }

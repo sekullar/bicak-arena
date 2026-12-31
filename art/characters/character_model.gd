@@ -5,6 +5,8 @@ extends Node3D
 ## Smaller parts throw no shadow of their own, in metres.
 const SHADOW_SIZE := 0.16
 const HIT_FLASH_DURATION := 0.15
+## A flash that does not cover the reaction.
+const SHORT_FLASH := 0.05
 const DEATH_COLLAPSE_DURATION := 0.34
 const BODY_SHADER: Shader = preload("res://art/toon/toon.gdshader")
 ## Abilities in which the weapon cuts.
@@ -38,9 +40,20 @@ var _struggle := 0.0
 var _struggling := false
 
 var _hit_timer := 0.0
+var _flash_length := HIT_FLASH_DURATION
+## Seconds for which the body still stands still because a blade is stuck in it.
+var _held_left := 0.0
 var _recoil := 0.0
 var _recoil_time := 0.0
 var _recoil_side := 1.0
+## Where the last blow pushes the body, flat and in the space of this model. Zero without a direction.
+var _recoil_way := Vector3.ZERO
+var _sliding := false
+var _slide_time := 0.0
+## The way a killed body goes: direction, metres and the height of the ground there.
+var _fall_way := Vector3.ZERO
+var _fall_length := 0.0
+var _fall_height := 0.0
 var _dead := false
 var _death_timer := 0.0
 var _death_popped := false
@@ -68,6 +81,7 @@ var _sculpture_wanted := false
 ## Moves less often where nobody can tell: far away and outside of the picture.
 var thrifty := false
 var _saved := 0.0
+var _stuck := 0.0
 static var _cloak_material: ShaderMaterial
 
 
@@ -118,7 +132,14 @@ func _process(delta: float) -> void:
 		delta = _saved
 		_saved = 0.0
 
+	var passed := delta
+	var held := _held_left > 0.0
+	_held_left = maxf(_held_left - passed, 0.0)
+	if held and not _attack_active and _gesture == &"":
+		# What the body does by itself goes on: an own blow must not be shown late.
+		delta = 0.0
 	_idle_time += delta
+	_slide_time = _slide_time + delta if _sliding else 0.0
 	_struggle = move_toward(_struggle, 1.0 if _struggling else 0.0, delta * 6.0)
 	if _gesture != &"":
 		_gesture_time += delta
@@ -128,8 +149,9 @@ func _process(delta: float) -> void:
 			_gesture = &""
 
 	if _hit_timer > 0.0:
-		_hit_timer = maxf(_hit_timer - delta, 0.0)
-		var flash := _hit_timer / HIT_FLASH_DURATION
+		_hit_timer = maxf(_hit_timer - passed, 0.0)
+		# Pure white for the first frames, then it fades.
+		var flash := minf(_hit_timer / (_flash_length * 0.65), 1.0)
 		ToonMaterial.set_flash(_toon_materials, flash)
 
 	_follow_quality()
@@ -145,6 +167,9 @@ func _process(delta: float) -> void:
 		var ease_t := collapse_t * collapse_t
 		_body_root.position.y = lerpf(0.0, -0.38, ease_t)
 		_body_root.rotation.x = lerpf(0.0, 1.38, ease_t)
+		if _fall_way != Vector3.ZERO:
+			_body_root.basis = Basis(Vector3.UP.cross(_fall_way), 1.38 * (1.0 - pow(1.0 - collapse_t, 2.0)))
+			_body_root.position = Vector3(0.0, _body_root.position.y, 0.0) + thrown(_death_timer)
 		_body_root.scale = Vector3.ONE * lerpf(1.0, 0.72, ease_t)
 		if not _death_popped and _death_timer >= DEATH_COLLAPSE_DURATION:
 			_death_popped = true
@@ -155,15 +180,24 @@ func _process(delta: float) -> void:
 		return
 
 	if _recoil > 0.0:
-		_recoil_time += delta
+		_recoil_time += passed
+		if held:
+			_recoil_time = minf(_recoil_time, FULL_LEAN)
 		_apply_recoil()
 
-	if _attack_active:
+	if is_stuck():
+		_stuck -= delta
+	elif _attack_active:
 		_attack_time += delta
 		if _attack_time >= _attack_duration:
 			_attack_active = false
 			_attack_time = 0.0
 
+	if _ward_state != 0:
+		_ward_time += delta
+		_ward_left -= delta
+		if _ward_left <= 0.0 or _attack_active or _gesture != &"":
+			_ward_state = 0
 	_apply_pose(delta)
 	if _fx != null:
 		_fx.advance(delta)
@@ -320,14 +354,23 @@ func weapon_nodes() -> Array[Node3D]:
 	return []
 
 
-func is_cutting() -> bool:
-	if _attack_active:
-		var impact := _get_attack_impact(_attack_heavy)
-		var duration := _get_attack_duration(_attack_heavy)
-		var start := maxf(0.0, impact - (0.09 if _attack_heavy else 0.06))
-		var stop := minf(duration * 0.72, impact + (0.22 if _attack_heavy else 0.14))
-		return _attack_time >= start and _attack_time <= stop
-	return _gesture in CUTTING
+## Time of the blow against the moment of its hit, or INF without a blow.
+func swing_clock() -> float:
+	return _attack_time - _get_attack_impact(_attack_heavy) if _attack_active else INF
+
+
+## The blade sticks in what it hit.
+func is_stuck() -> bool:
+	return _stuck > 0.0 and _attack_active
+
+
+## The blow of this moment has met a body: the weapon sticks for a blink, and its light turns white.
+func land_blow(strong: bool) -> void:
+	if _dead or not _attack_active or absf(swing_clock()) > 0.16:
+		return
+	_stuck = 0.065 if strong else 0.035
+	if _fx != null:
+		_fx.whiten()
 
 
 ## High quality: glows for a moment in the colour of the blow it received.
@@ -344,6 +387,10 @@ func light_color() -> Color:
 func set_motion(speed: float, on_floor: bool) -> void:
 	_speed = maxf(speed, 0.0)
 	_on_floor = on_floor
+
+
+func set_sliding(on: bool) -> void:
+	_sliding = on
 
 
 func set_look_pitch(pitch: float) -> void:
@@ -384,6 +431,7 @@ func play_attack(heavy: bool) -> void:
 	if _dead:
 		return
 	_attack_active = true
+	_stuck = 0.0
 	_attack_heavy = heavy
 	_attack_time = 0.0
 	_attack_duration = _get_attack_duration(heavy)
@@ -393,6 +441,9 @@ func play_attack(heavy: bool) -> void:
 
 ## Snaps back, squashes and wobbles upright again. `strength` is 0 to 1.
 func _apply_recoil() -> void:
+	if _recoil_way != Vector3.ZERO:
+		_apply_push()
+		return
 	var fade := exp(-_recoil_time * 7.0)
 	if fade < 0.03:
 		_recoil = 0.0
@@ -408,24 +459,114 @@ func _apply_recoil() -> void:
 		_body_root.rotation.y = wobble * 0.5 * _recoil * _recoil_side
 
 
-func play_hit(strength := 0.5) -> void:
+## Seconds until the body leans the farthest.
+const FULL_LEAN := 0.02
+
+
+## The body stands still in the middle of the blow.
+func hold_still(seconds: float) -> void:
+	_held_left = seconds
+
+
+## How far the body gives way to the last blow, from 1 down to 0 with one small swing past the middle.
+## `later` lets a part follow the others.
+func _give(later := 0.0) -> float:
+	var time := _recoil_time - later
+	if _recoil <= 0.0 or time < 0.0:
+		return 0.0
+	return minf(time / FULL_LEAN, 1.0) * exp(-time * lerpf(9.0, 5.5, _recoil)) * cos(time * 8.5) * _recoil
+
+
+## The whole body is knocked along the push; the rest of the movement is in the joints of `ActingModel`.
+func _apply_push() -> void:
+	if _recoil_time > 0.8:
+		_recoil = 0.0
+	var give := _give()
+	var rattle := sin(_recoil_time * 95.0) * maxf(1.0 - _recoil_time / 0.10, 0.0) * _recoil
+	var side := Vector3.UP.cross(_recoil_way)
+	_body_root.basis = Basis(side, give * 0.24)
+	_body_root.position = _recoil_way * give * 0.17 + side * rattle * 0.05
+	if _held_left > 0.0:
+		_body_root.position += side * sin(_held_left * 150.0) * 0.03 * _recoil
+	_body_root.scale = Vector3.ONE
+
+
+## `push` is the direction of the blow in the world.
+func play_hit(strength := 0.5, push := Vector3.ZERO) -> void:
 	_ensure_built()
 	if _dead:
 		return
-	_recoil = clampf(strength, 0.2, 1.0)
+	_recoil_way = _own_way(push)
+	_recoil = clampf(strength, 0.2, 1.3)
 	_recoil_time = 0.0
 	_recoil_side = -_recoil_side
-	_hit_timer = HIT_FLASH_DURATION
+	_flash_length = SHORT_FLASH if Feel.has_weight() and _recoil_way != Vector3.ZERO else HIT_FLASH_DURATION
+	_hit_timer = _flash_length
 	ToonMaterial.set_flash(_toon_materials, 1.0)
 
 
-func play_death() -> void:
+## A direction of the world, flat, in the space of this model.
+func _own_way(push: Vector3) -> Vector3:
+	push.y = 0.0
+	if push.length() < 0.05 or not is_inside_tree():
+		return Vector3.ZERO
+	var way := global_basis.inverse() * push
+	way.y = 0.0
+	return way.normalized()
+
+
+## Metres a body flies when the push that kills it is this strong.
+const THROW_RANGE := Vector2(1.0, 2.6)
+const THROW_SECONDS := 0.5
+
+
+## How far a killed body goes: not through walls and not over an edge.
+func _plan_fall(push: Vector3) -> void:
+	_fall_way = _own_way(push)
+	_fall_length = 0.0
+	_fall_height = 0.0
+	if _fall_way == Vector3.ZERO:
+		return
+	var way := (push * Vector3(1.0, 0.0, 1.0)).normalized()
+	var space := get_world_3d().direct_space_state
+	var chest := global_position + Vector3.UP * 0.9
+	var most := remap(clampf(push.length(), 1.5, 14.0), 1.5, 14.0, THROW_RANGE.x, THROW_RANGE.y)
+	# The body ends up lying with its head this far ahead of its feet.
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + way * (most + 1.6), Melee.WORLD_MASK))
+	if not wall.is_empty():
+		most = maxf(chest.distance_to(wall.position) - 1.6, 0.0)
+	while _fall_length < most:
+		var next := minf(_fall_length + 0.4, most)
+		var at := chest + way * next
+		var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 1.7, Melee.WORLD_MASK))
+		if ground.is_empty():
+			return
+		_fall_length = next
+		_fall_height = ground.position.y - global_position.y
+
+
+## Where the killed body is after `time`, in the space of this model.
+func thrown(time: float) -> Vector3:
+	var part := clampf(time / THROW_SECONDS, 0.0, 1.0)
+	var gone := 1.0 - (1.0 - part) * (1.0 - part)
+	return _fall_way * _fall_length * gone + Vector3.UP * (_fall_height * gone + sin(PI * part) * 0.10 * _fall_length)
+
+
+func play_death(push := Vector3.ZERO) -> void:
 	_ensure_built()
 	if _dead:
 		return
+	if _held_left > 0.0:
+		_recoil_time = FULL_LEAN
+		_apply_pose(0.0)
+		if _sculpture != null:
+			_sculpture.follow(0.0)
 	_dead = true
+	_plan_fall(push)
 	_recoil = 0.0
-	_death_timer = 0.0
+	# A body that is held falls when the blade lets go of it.
+	_death_timer = -_held_left
+	_held_left = 0.0
 	_death_popped = false
 	_attack_active = false
 	_hit_timer = 0.0
@@ -439,9 +580,14 @@ func reset_pose() -> void:
 	_struggling = false
 	_dead = false
 	_recoil = 0.0
+	_recoil_way = Vector3.ZERO
+	_fall_way = Vector3.ZERO
+	_held_left = 0.0
+	_sliding = false
 	_death_timer = 0.0
 	_death_popped = false
 	_attack_active = false
+	_ward_state = 0
 	_attack_time = 0.0
 	_hit_timer = 0.0
 	_speed = 0.0
@@ -486,6 +632,41 @@ func set_shaded(on: bool) -> void:
 ## Turns a blade away while guarding.
 func parry() -> void:
 	pass
+
+
+## 0 while there is no parry, 1 with the weapon held up, 2 while it hangs low after one that met nothing.
+var _ward_state := 0
+var _ward_left := 0.0
+var _ward_time := 0.0
+
+
+func raise_weapon(seconds: float) -> void:
+	_start_parry(1, seconds + 0.1)
+
+
+## Holds on a moment longer, and the blow goes through the arms.
+func meet_blade() -> void:
+	_start_parry(1, 0.22)
+
+
+func lower_weapon(seconds: float) -> void:
+	_start_parry(2, seconds)
+
+
+func drop_parry() -> void:
+	_ward_state = 0
+
+
+func _start_parry(state: int, seconds: float) -> void:
+	_ensure_built()
+	if _dead:
+		return
+	_attack_active = false
+	_gesture = &""
+	if state != _ward_state:
+		_ward_time = 0.0
+	_ward_state = state
+	_ward_left = seconds
 
 
 func _apply_highlight_state() -> void:

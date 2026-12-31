@@ -44,7 +44,7 @@ func is_flying() -> bool:
 	return local.free_view
 
 
-func _practising() -> bool:
+func is_practising() -> bool:
 	return multiplayer.multiplayer_peer is OfflineMultiplayerPeer
 
 
@@ -53,9 +53,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("free_camera"):
 		set_flying(not local.free_view)
-	elif event.is_action_pressed("freeze_bots") and _practising():
+	elif event.is_action_pressed("freeze_bots") and is_practising():
 		match_.bots_frozen = not match_.bots_frozen
-	elif event.is_action_pressed("remove_bots") and _practising():
+	elif event.is_action_pressed("remove_bots") and is_practising():
 		toggle_bots()
 	elif local.free_view and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event is InputEventMouseMotion:
@@ -112,6 +112,7 @@ func _show_body(me: Fighter) -> void:
 
 func _on_session_reset() -> void:
 	_missing = 0
+	Feel.reset()
 	set_flying(false)
 
 
@@ -138,7 +139,8 @@ func _write() -> void:
 		lines.append("      WASD uç, Space yukarı, Ctrl aşağı")
 		lines.append("      Shift hızlı, tekerlek hız ayarı")
 		lines.append("      Saldırı ve yetenekler çalışır")
-	if _practising():
+	if is_practising():
 		lines.append("F3  Botları dondur" + (": DONUK" if match_.bots_frozen else ""))
 		lines.append("F4  Botları geri getir" if _missing > 0 else "F4  Botları sil")
+		lines.append("F6  Vuruş hissi: " + Feel.label())
 	text = "\n".join(lines)

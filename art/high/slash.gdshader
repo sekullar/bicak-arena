@@ -7,6 +7,10 @@ uniform vec4 tint : source_color = vec4(0.6, 0.9, 1.0, 1.0);
 uniform float left = 1.0;
 uniform float glow = 1.0;
 uniform float seed = 0.0;
+// Into how many strands the light tears; 0 keeps it whole.
+uniform float strands = 0.0;
+// 1 in the moment in which the blade meets a body.
+uniform float white : hint_range(0.0, 1.0) = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453);
@@ -21,7 +25,13 @@ float noise(vec2 p) {
 
 void fragment() {
 	vec2 p = clamp(UV, 0.0, 1.0);
-	float gone = 1.0 - clamp(left, 0.0, 1.0);
+	// COLOR.r is what is left of this part alone.
+	float gone = 1.0 - clamp(left, 0.0, 1.0) * COLOR.r;
+	// The older part tears into ragged strands that drift apart.
+	float drift = (noise(vec2(p.x * 4.0 + seed, 3.0)) - 0.5) * 0.16 * (1.0 - p.x);
+	float rag = noise(vec2(p.x * 1.6 + seed, (p.y + drift) * strands)) * 0.75 + noise(vec2(p.x * 5.0 - seed, (p.y + drift) * strands * 2.3)) * 0.25;
+	float loose = smoothstep(0.96, 0.30, p.x) * 0.52 + gone * 0.34;
+	float shred = mix(1.0, smoothstep(loose - 0.10, loose + 0.06, rag + 0.04), step(0.5, strands));
 	// The flames are drawn back along the cut while it fades.
 	float flow = noise(vec2(p.x * 3.0 - gone * 1.6 + seed, p.y * 9.0 + seed)) * 0.55
 			+ noise(vec2(p.x * 7.0 - gone * 3.0 - seed, p.y * 26.0)) * 0.30 + noise(vec2(p.x * 16.0, p.y * 70.0 + seed)) * 0.15;
@@ -34,7 +44,7 @@ void fragment() {
 	float heat = clamp(core * 1.1 + body * (0.35 + flow * 0.65) * mix(0.25, 1.0, p.x) - gone * 0.55, 0.0, 1.0);
 	// It breaks up from the old end.
 	float torn = smoothstep(0.0, 0.16, flow + p.x * 0.45 + 0.25 - gone * 1.55);
-	float alive = smoothstep(0.0, 0.35, p.x) * torn;
+	float alive = smoothstep(0.0, 0.35, p.x) * torn * shred;
 	vec3 hue = tint.rgb / max(max(tint.r, tint.g), max(tint.b, 0.01));
 	vec3 deep = pow(hue, vec3(2.4)) * 0.7;
 	vec3 color = mix(deep, hue, smoothstep(0.08, 0.5, heat));
@@ -43,6 +53,8 @@ void fragment() {
 	float fringe = smoothstep(0.42, 0.10, heat) * (1.0 - core);
 	color = mix(color, mix(deep, vec3(0.30, 0.06, 0.34), 0.45), fringe * 0.7);
 	float power = mix(0.6, 3.8, heat * heat) * mix(0.5, 1.0, glow / 2.6);
+	color = mix(color, vec3(1.0), white);
+	power = mix(power, 4.2, white * 0.8);
 	float shape = clamp(max(core, body * (0.35 + flow)), 0.0, 1.0) * alive * tint.a;
 	// Adds light and hides only a little of what lies behind.
 	ALBEDO = color * power * shape;

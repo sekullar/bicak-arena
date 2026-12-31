@@ -4,6 +4,7 @@ extends CenterContainer
 
 var _title := Label.new()
 var _numbers := Label.new()
+var _moves := Label.new()
 var _sheet := CharacterSheet.new()
 
 
@@ -21,6 +22,9 @@ func _ready() -> void:
 	page.add_child(_title)
 	UiStyle.style_label(_numbers, 14, UiStyle.TEXT_WHITE, 3)
 	page.add_child(_numbers)
+	UiStyle.style_label(_moves, 14, UiStyle.TEXT_WHITE, 3)
+	_moves.text = "Shift: depar  •  Ctrl: koşarken kay, zıplarsan hızın kalır  •  F ya da yan fare tuşu: savuştur  •  V: silahına bak"
+	page.add_child(_moves)
 	_sheet.compact = true
 	page.add_child(_sheet)
 

@@ -4,11 +4,17 @@ extends RefCounted
 ## Everything that happens is put into `events` as [name, arguments...] for the game to show and pass on.
 
 enum Role { SURVIVOR, WOLF }
+## What a hunter is. Role.WOLF stands for every hunter; the kind says which one.
+enum Kind { WOLF, WITCH, MIMIC }
 enum State { UP, PINNED, DOWNED, DEAD, ESCAPED }
 enum Phase { HUNT, SIREN, OPEN, OVER }
 
 const CHAINS := 3
-const PIN_SECONDS := 2.5
+const PIN_SECONDS := 5.0
+## Blows a survivor takes before dying: a claw strike is one, being torn down is two.
+const HITS_TO_DIE := 4
+const MAUL_HITS := 2
+const SAFE_AFTER_HIT := 0.6
 const DOWN_SECONDS := 45.0
 const REVIVE_SECONDS := 5.0
 ## A chain cut sooner than this after the one before rings through the whole map.
@@ -18,25 +24,36 @@ const HIT_PAUSE := 0.45
 const SIREN_SECONDS := 15.0
 const SAFE_AFTER_FREE := 2.0
 const STUN_SECONDS := 3.0
+## Alone there is no friend to help: the first time the prey fights itself free, the second time it dies.
+const STRUGGLE_SECONDS := 3.0
 
 var phase := Phase.HUNT
 var clock := 0.0
-## id -> {role, state, catches, left, revived, safe_until, stunned_until, prey, hunter}
+## id -> {role, kind, state, hits, left, revived, safe_until, stunned_until, prey, hunter}
 var players: Dictionary = {}
 ## Per seal: chains left and the time of the last cut.
 var seals: Array[Dictionary] = []
 var events: Array = []
+## Why the hunt ended without being played out; empty otherwise.
+var ended_by := ""
 var survivors_won := false
+## One survivor against the machine.
+var lone := false
 
 var _siren_left := 0.0
 
 
-func _init(roles: Dictionary = {}, seal_count := 4) -> void:
+func _init(roles: Dictionary = {}, seal_count := 4, kinds: Dictionary = {}) -> void:
 	for id: int in roles:
-		players[id] = {"role": roles[id], "state": State.UP, "catches": 0, "left": 0.0, "revived": 0.0,
+		players[id] = {"role": roles[id], "kind": kinds.get(id, Kind.WOLF), "state": State.UP, "hits": 0, "left": 0.0, "revived": 0.0,
 				"safe_until": 0.0, "stunned_until": 0.0, "prey": 0, "hunter": 0}
 	for i in seal_count:
 		seals.append({"chains": CHAINS, "last": -100.0})
+
+
+## Seals that so many survivors can find in a hunt of bearable length; the host may choose another number.
+static func seals_for(survivors: int) -> int:
+	return 2 if survivors <= 1 else (3 if survivors <= 3 else 4)
 
 
 ## Random roles: `wolves` of the players hunt the others.
@@ -56,6 +73,23 @@ static func draw_roles(ids: Array, wolves: int, random: RandomNumberGenerator) -
 
 func is_wolf(id: int) -> bool:
 	return players.has(id) and players[id].role == Role.WOLF
+
+
+func kind_of(id: int) -> Kind:
+	return players[id].kind if is_wolf(id) else Kind.WOLF
+
+
+## A different monster for each hunter, as long as there are enough of them.
+static func draw_kinds(roles: Dictionary, random: RandomNumberGenerator, only := -1) -> Dictionary:
+	var kinds := {}
+	var left: Array = []
+	for id: int in roles:
+		if roles[id] != Role.WOLF:
+			continue
+		if left.is_empty():
+			left = Kind.values()
+		kinds[id] = only if only >= 0 else left.pop_at(random.randi_range(0, left.size() - 1))
+	return kinds
 
 
 func state_of(id: int) -> State:
@@ -105,8 +139,23 @@ func pin(wolf: int, survivor: int) -> void:
 	players[wolf].prey = survivor
 	players[survivor].state = State.PINNED
 	players[survivor].hunter = wolf
-	players[survivor].left = PIN_SECONDS
+	players[survivor].left = STRUGGLE_SECONDS if lone and not players[survivor].has("fought") else PIN_SECONDS
 	events.append(["pin", survivor, wolf])
+
+
+## A blow of the claws, short of pulling the prey down.
+func claw(wolf: int, survivor: int) -> void:
+	if not can_pin(wolf, survivor):
+		return
+	var player: Dictionary = players[survivor]
+	player.hits += 1
+	player.safe_until = clock + SAFE_AFTER_HIT
+	if player.hits >= HITS_TO_DIE:
+		player.state = State.DEAD
+		events.append(["dead", survivor])
+		_check_end()
+	else:
+		events.append(["hurt", survivor, wolf, player.hits])
 
 
 ## A friend's knife on the wolf.
@@ -146,18 +195,48 @@ func escape(id: int) -> void:
 		_check_end()
 
 
+## A player who came back has a new number.
+func rename(old: int, new: int) -> void:
+	if not players.has(old):
+		return
+	players[new] = players[old]
+	players.erase(old)
+	for player: Dictionary in players.values():
+		if player.prey == old:
+			player.prey = new
+		if player.hunter == old:
+			player.hunter = new
+
+
+## A hunter who is no longer there holds nobody. The prey gets no such gift: pulling the plug must not save it.
+func let_go(id: int) -> void:
+	if not is_wolf(id) or players[id].prey == 0:
+		return
+	var survivor: int = players[id].prey
+	_release(survivor, id)
+	players[survivor].state = State.UP
+	players[survivor].safe_until = clock + SAFE_AFTER_FREE
+	events.append(["freed", survivor, id, 0])
+
+
 func leave(id: int) -> void:
 	if not players.has(id):
 		return
 	var player: Dictionary = players[id]
 	if player.role == Role.WOLF and player.prey != 0:
-		var survivor: int = player.prey
-		_release(survivor, id)
-		players[survivor].state = State.UP
-		events.append(["freed", survivor, id, 0])
+		let_go(id)
 	elif player.hunter != 0:
 		_release(id, player.hunter)
+	# Who is out or dead already counts at the end, whether they stay to watch or not.
+	if player.role == Role.SURVIVOR and player.state in [State.DEAD, State.ESCAPED]:
+		return
 	players.erase(id)
+	# Nobody left to hunt, or nobody left to run: there is no hunt.
+	if phase != Phase.OVER and player.role == Role.WOLF and not players.values().any(
+			func(other: Dictionary) -> bool: return other.role == Role.WOLF):
+		_abandon(true, "Canavar oyundan ayrıldı.")
+	elif phase != Phase.OVER and player.role == Role.SURVIVOR and _survivors().is_empty():
+		_abandon(false, "Kaçan kalmadı.")
 	_check_end()
 
 
@@ -188,9 +267,19 @@ func tick(delta: float) -> void:
 
 func _maul(id: int) -> void:
 	var player: Dictionary = players[id]
-	_release(id, player.hunter)
-	player.catches += 1
-	if player.catches >= 2:
+	var hunter: int = player.hunter
+	_release(id, hunter)
+	if lone and not player.has("fought"):
+		player["fought"] = true
+		player.hits = mini(player.hits + MAUL_HITS, HITS_TO_DIE - 1)
+		player.state = State.UP
+		player.safe_until = clock + SAFE_AFTER_FREE
+		if players.has(hunter):
+			players[hunter].stunned_until = clock + STUN_SECONDS
+		events.append(["freed", id, hunter, id])
+		return
+	player.hits += MAUL_HITS
+	if player.hits >= HITS_TO_DIE or lone:
 		player.state = State.DEAD
 		events.append(["dead", id])
 	else:
@@ -209,6 +298,15 @@ func _release(survivor: int, wolf: int) -> void:
 
 func _survivors() -> Array:
 	return players.keys().filter(func(id: int) -> bool: return players[id].role == Role.SURVIVOR)
+
+
+func _abandon(won: bool, why: String) -> void:
+	phase = Phase.OVER
+	survivors_won = won
+	ended_by = why
+	var survivors := _survivors()
+	var out := survivors.filter(func(id: int) -> bool: return players[id].state == State.ESCAPED).size()
+	events.append(["over", won, out, survivors.size()])
 
 
 func _check_end() -> void:

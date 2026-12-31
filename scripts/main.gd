@@ -3,7 +3,6 @@ extends Node3D
 
 const PORT := 24555
 const CONNECT_TIMEOUT := 8.0
-const PRACTICE_BOTS := 3
 ## After a broken connection the game tries to get back in for this long.
 const RETRY_SECONDS := 25.0
 const RETRY_PAUSE := 1.0
@@ -32,6 +31,7 @@ var _finale_left := 0.0
 ## Time of the last kill on the clock of the match.
 var _killed_at := -10.0
 var _was_over := false
+var _styles := StyleFeed.new()
 
 @onready var _match: Match = $Match
 @onready var _local: LocalPlayer = $LocalPlayer
@@ -80,6 +80,7 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_no_connection)
 	multiplayer.server_disconnected.connect(_on_host_lost)
+	multiplayer.peer_connected.connect(func(id: int) -> void: LanDiscovery.be_patient(multiplayer.multiplayer_peer, id))
 
 	_lan.name = "LanDiscovery"
 	_lan.describe = _describe_game
@@ -111,6 +112,15 @@ func _ready() -> void:
 	_match.referee.caught.connect(func(fighter: Fighter) -> void:
 		_notice.say("%s hile deniyor, %s  •  Yönetim: F5" % [fighter.player_name, "eşek oldu" if fighter.donkey else "engellendi"], 6.0))
 	_match.referee.cursed.connect(_on_cursed)
+	_styles.watch(_match.rewards)
+	_match.parry.turned_away.connect(_styles.show_parry)
+	# The next match can start at once, so nothing of the last one may stay on the screen.
+	_match.match_restarted.connect(func() -> void:
+		_styles.clear()
+		$Announcer.clear()
+		_hud.clear_kill_feed())
+	add_child(_styles)
+	_match.rewards.votes_changed.connect(func(voted: int, needed: int) -> void: _hud.set_votes(voted, needed))
 	_match.fighter_transformed.connect(func(fighter: Fighter) -> void:
 		if fighter == _match.local_fighter():
 			_show_own_status(fighter))
@@ -144,7 +154,7 @@ func _process(delta: float) -> void:
 	_hud.follow_view(delta, _local.look(), me.velocity.y, _local.tremble())
 	_hud.set_time_left(0.0 if _match.over else _match.time_left)
 	if _match.warmup:
-		_lobby.show_waiting(_match.fighters.size(), multiplayer.is_server(), _own_address,
+		_lobby.show_waiting(_match.people(), multiplayer.is_server(), _own_address,
 				"%s  •  %d dakika" % ["Silah yarışı: her öldürmede sıradaki karakter" if _match.mode == Match.Mode.RACE
 				else "%d öldürme kazanır" % _match.kills_to_win, roundi(_match.time_left / 60.0)])
 	else:
@@ -192,8 +202,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		var closing: bool = _pause.visible and _pause.admin.visible
 		_pause.show_page(PauseMenu.ADMIN)
 		_set_paused(not closing)
+	elif event.is_action_pressed("toggle_feel"):
+		if _tools.is_practising() and not event.is_echo():
+			Feel.next()
+			_notice.say("Vuruş hissi: %s  •  Değiştir: F6" % Feel.label(), 3.0)
 	elif event.is_action_pressed("start_match"):
-		_match.begin()
+		if _match.over:
+			_match.rewards.vote()
+		else:
+			_match.begin()
 	elif event.is_action_pressed("scoreboard"):
 		_hud.set_scoreboard_visible(true)
 	elif event.is_action_pressed("show_help"):
@@ -218,11 +235,14 @@ func _on_host_requested(player_name: String, character: int, map := 0) -> void:
 	_character = character
 	_host_name = player_name
 	$Abilities.combos.enabled = _menu.combos_on
+	_match.parry.enabled = _menu.parry_on(true)
 	_match.mode = _menu.mode()
 	_match.kills_to_win = _menu.kills_to_win()
 	_match.match_seconds = _menu.match_minutes() * 60.0
 	$Abilities.dev_mode = false
-	_match.start_host(player_name, character, 0, map, true)
+	_match.bot_level = _menu.bot_level()
+	_match.fill_to = _menu.bots(true) + 1 if _menu.bots(true) > 0 else 0
+	_match.start_host(player_name, character, _menu.bots(true), map, true)
 	_lan.start_hosting()
 	_show_own_address()
 
@@ -230,7 +250,7 @@ func _on_host_requested(player_name: String, character: int, map := 0) -> void:
 func _describe_game() -> Dictionary:
 	if not _match.active:
 		return {}
-	return {"name": _host_name, "map": _match.arena.map_index, "players": _match.fighters.size(),
+	return {"name": _host_name, "map": _match.arena.map_index, "players": _match.people(),
 			"mode": _match.mode, "max": Match.MAX_PLAYERS}
 
 
@@ -246,11 +266,15 @@ func _on_practice_requested(player_name: String, character: int, map := 0) -> vo
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_character = character
 	$Abilities.combos.enabled = _menu.combos_on
+	_match.parry.enabled = _menu.parry_on(false)
 	_match.mode = _menu.mode()
 	_match.kills_to_win = _menu.kills_to_win()
 	_match.match_seconds = _menu.match_minutes() * 60.0
 	$Abilities.dev_mode = true
-	_match.start_host(player_name, character, PRACTICE_BOTS, map)
+	_match.bot_level = _menu.bot_level()
+	_match.fill_to = 0
+	_match.start_host(player_name, character, _menu.bots(false), map)
+	_notice.say("F ya da yan fare tuşu: savuştur  •  Ctrl: koşarken kay  •  F6: vuruş hissi", 5.0)
 
 
 func _on_join_requested(player_name: String, character: int, address: String) -> void:
@@ -353,6 +377,7 @@ func _leave(message: String, is_error: bool) -> void:
 	_match.stop()
 	_hud.podium.close()
 	_help.hide()
+	_styles.clear()
 	# Dropping the peer inside its own signal is not safe.
 	_drop_peer.call_deferred(multiplayer.multiplayer_peer)
 	_hud.hide()

@@ -81,11 +81,33 @@ var _clip_fade := 1.0
 var _clip_pose := {}
 var _clip_prev := {}
 var _clip_blow := 0
+## The blow whose follow through still runs after the attack is over: its number, its time and until when.
+var _follow_blow := 0
+var _follow_time := 0.0
+var _follow_end := 0.0
+var _follow_impact := 0.0
+## The blow goes on underneath while the next movement fades in over it, so that no arm stops dead.
+var _clip_leaving := false
+var _clip_fade_time := ClipPlayer.FADE
+## How much the legs run on under a blow.
+var _clip_legs := 0.0
+## Seconds after the hit for which somebody on the move goes on with the swing.
+const FOLLOW_MOVING := 0.5
+## Time in which a finished blow gives way to stance or run.
+const LEAVE := 0.34
+const LEAVE_MOVING := 0.42
 var _clip_carry := 0.0
 var _clip_keep := 0.0
 var _clip_both := 0.0
 var _clip_level := 0.0
 var _clip_square := 0.0
+## Where the hands of a long shaft were, and how it lay. The way around the body can flip from one side to the
+## other within a frame; after the strike the hands take their time for it.
+var _shaft_hands: Array[Vector3] = [Vector3.INF, Vector3.INF]
+var _shaft_turn := Quaternion.IDENTITY
+## Metres and radians per second.
+const SHAFT_PACE := 5.0
+const SHAFT_TURN := 13.0
 
 
 #region Poses
@@ -218,6 +240,13 @@ func play_attack(heavy: bool) -> void:
 	_take_over()
 
 
+## The follow through belongs to the blow.
+func swing_clock() -> float:
+	if _follows() and _gesture == &"" and _on_floor:
+		return _follow_time - _follow_impact
+	return super()
+
+
 func play_gesture(gesture: StringName, seconds: float, hold_at := -1.0) -> void:
 	super(gesture, seconds, hold_at)
 	_take_over()
@@ -285,11 +314,41 @@ func _act(delta: float) -> float:
 		pose = blend(_before, pose, smoothstep(0.0, 1.0, _taken))
 	_now = pose
 	_show(pose)
-	if _on_floor and _gesture == &"" and _struggle <= 0.0:
+	if (_on_floor or _ward_state != 0) and _gesture == &"" and _struggle <= 0.0:
 		_apply_clip(delta)
+	else:
+		_follow_end = 0.0
+		_shaft_hands = [Vector3.INF, Vector3.INF]
 	if _struggle > 0.0:
 		_flail([_left_arm, _right_arm], [_left_leg, _right_leg])
 	return minf(absf(pose[TORSO].y), 1.0) if busy else 0.0
+
+
+## From the start of a blow until shortly after the hit: nothing slows the weapon then.
+func _is_striking() -> bool:
+	return _attack_active and _attack_time < _get_attack_impact(_attack_heavy) + 0.15
+
+
+## Whether the blow is still being finished after the attack is over.
+func _follows() -> bool:
+	return not _attack_active and _follow_time < (_follow_end if _speed <= 0.35 else minf(_follow_end, _follow_impact + FOLLOW_MOVING))
+
+
+## The upper body strikes while the legs run on; the chest stays where the blow wants it.
+func _on_running_legs(blow: Dictionary, delta: float) -> Dictionary:
+	_clip_legs = move_toward(_clip_legs, clampf((_speed - 0.35) / 2.5, 0.0, 1.0), delta / 0.12)
+	if _clip_legs <= 0.0 or blow.is_empty():
+		return blow
+	var run := ClipPlayer.sample_slide(_slide_time) if _sliding else ClipPlayer.sample_run(_speed, _idle_time)
+	if run.is_empty():
+		return blow
+	var result := blow.duplicate()
+	for part: String in ["hips", "leg_l", "leg_r", "shin_l", "shin_r", "foot_l", "foot_r"]:
+		result[part] = (blow[part] as Quaternion).slerp(run[part], _clip_legs)
+	result.torso = (result.hips as Quaternion).inverse() * (blow.hips as Quaternion) * (blow.torso as Quaternion)
+	for part: String in ["at", "floor"]:
+		result[part] = lerp(blow[part], run[part], _clip_legs)
+	return result
 
 
 ## Applies the CC0 recorded clip pose for idle, run, and basic attacks, preserving weapon hold and look pitch.
@@ -306,7 +365,27 @@ func _apply_clip(delta: float) -> void:
 		striking = true
 		var blow := 2 if _attack_heavy else _clip_blow
 		state = 10 + blow
-		fresh = ClipPlayer.sample_attack(key, blow, _attack_time, _get_attack_impact(_attack_heavy), _attack_duration)
+		if _attack_time < _follow_time:
+			# A new blow, even if it is the same one again: it is faded into, not jumped to.
+			_clip_state = -1
+		_follow_blow = blow
+		_follow_impact = _get_attack_impact(_attack_heavy)
+		_follow_time = _attack_time
+		_follow_end = ClipPlayer.follow_end(key, blow, _follow_impact)
+		fresh = _on_running_legs(ClipPlayer.sample_attack(key, blow, _attack_time, _follow_impact), delta)
+	elif _ward_state != 0:
+		striking = true
+		state = 20 + _ward_state
+		_follow_end = 0.0
+		fresh = _on_running_legs(ClipPlayer.sample_parry(_ward_state == 2, _ward_time), delta)
+	elif _follows():
+		striking = true
+		state = 10 + _follow_blow
+		_follow_time += delta
+		fresh = _on_running_legs(ClipPlayer.sample_attack(key, _follow_blow, _follow_time, _follow_impact), delta)
+	elif _sliding:
+		state = 3
+		fresh = ClipPlayer.sample_slide(_slide_time)
 	elif _speed > 0.35:
 		running = true
 		state = 2 if _speed > 10.5 else 1
@@ -320,11 +399,18 @@ func _apply_clip(delta: float) -> void:
 		if not _clip_pose.is_empty():
 			_clip_prev = _clip_pose
 			_clip_fade = 0.0
+		# Into a blow fast, or the fade hides the drawing back; out of it slowly.
+		_clip_leaving = _clip_state >= 10 and _clip_state < 20 and not striking
+		_clip_fade_time = (0.05 if state == 21 else 0.10) if state > 20 else minf(0.07, _follow_impact * 0.8) if striking else ((LEAVE_MOVING if running else LEAVE) if _clip_leaving else ClipPlayer.FADE)
 		_clip_state = state
-	_clip_fade = minf(_clip_fade + delta / ClipPlayer.FADE, 1.0)
+	if _clip_leaving and _clip_fade < 1.0:
+		_follow_time += delta
+		_clip_prev = _on_running_legs(ClipPlayer.sample_attack(key, _follow_blow, _follow_time, _follow_impact), delta)
+	_clip_fade = minf(_clip_fade + delta / _clip_fade_time, 1.0)
 	var shown: Dictionary = ClipPlayer.mix(_clip_prev, fresh, smoothstep(0.0, 1.0, _clip_fade)) if _clip_fade < 1.0 and not _clip_prev.is_empty() else fresh
 	_clip_pose = shown
-	var pace := delta / ClipPlayer.FADE
+	# The grip changes along with the pose, or the hands run ahead of the arms.
+	var pace := delta / (_clip_fade_time if _clip_leaving else ClipPlayer.FADE)
 	var rests: bool = cast.get("keep", false)
 	_clip_keep = move_toward(_clip_keep, 1.0 if rests and not striking else 0.0, pace)
 	_clip_carry = move_toward(_clip_carry, 1.0 if running and not rests else 0.0, pace)
@@ -346,19 +432,20 @@ func _apply_clip(delta: float) -> void:
 	# Clips made for a slimmer body fold these fighters double and hide their faces.
 	_hold_up(_torso, _hips.basis, MOST_LEAN)
 	_hold_up(_head, _hips.basis * _torso.basis, MOST_NOD)
-	var flinch := (_hit_timer / HIT_FLASH_DURATION) if _hit_timer > 0.0 else 0.0
+	var flinch := _flinch()
 	_torso.basis = _torso.basis * Basis.from_euler(Vector3(_look_pitch * 0.45 + flinch * 0.24, 0.0, 0.0))
 	# A high collar or a hood makes a leaning head look like a crooked face: it is kept level there. Less so in a
 	# blow, where the chest turns too far for the neck.
 	var level: float = cast.get("level", 0.0)
-	_clip_level = move_toward(_clip_level, level * (0.4 if striking else 1.0), delta / ClipPlayer.FADE)
+	_clip_level = move_toward(_clip_level, level * (0.4 if striking else 1.0), pace)
 	if _clip_level > 0.0:
 		var chest_now := (_hips.basis * _torso.basis).get_rotation_quaternion()
 		_head.basis = Basis(_head.basis.get_rotation_quaternion().slerp(chest_now.inverse(), _clip_level))
 	_head.basis = _head.basis * Basis.from_euler(Vector3(_look_pitch * 0.40 + flinch * 0.16, 0.0, 0.0))
+	_give_way()
 	if cast.get("front", false):
 		# A chest turned aside hides the far arm behind itself. Both arms of a two-handed stance are to be seen.
-		_clip_square = move_toward(_clip_square, 0.0 if striking else 0.9, delta / ClipPlayer.FADE)
+		_clip_square = move_toward(_clip_square, 0.0 if striking else 0.9, pace)
 		var turned := (_hips.basis * _torso.basis).get_euler().y
 		_torso.basis = _hips.basis.inverse() * Basis(Vector3.UP, -turned * _clip_square) * _hips.basis * _torso.basis
 	_hips.position = Vector3(shown.at.x, shown.at.y, 0.0) * _hip_height
@@ -415,6 +502,16 @@ func _apply_clip(delta: float) -> void:
 				# The hand gives way too, and drifts outwards, or head and butt of the shaft take turns inside.
 				_reach(arm, forearm, hand + chest.inverse() * push.out * 0.5 + Vector3(0.025, 0.0, 0.0), Vector3(0.9, -0.6, 0.1), _upper, _lower)
 				hand = arm.transform * forearm.transform * Vector3(0.0, -_lower, 0.0)
+			var turn := body.get_rotation_quaternion()
+			if _shaft_hands[1].is_finite() and not _is_striking():
+				hand = _shaft_hands[1].move_toward(hand, SHAFT_PACE * delta)
+				turn = _shaft_turn.slerp(turn, minf(SHAFT_TURN * delta / maxf(_shaft_turn.angle_to(turn), 0.001), 1.0))
+				_reach(arm, forearm, hand, Vector3(0.9, -0.6, 0.1), _upper, _lower)
+				hand = arm.transform * forearm.transform * Vector3(0.0, -_lower, 0.0)
+				# `body` is meant for the chest, like the arms.
+				body = Basis(turn)
+			_shaft_hands[1] = hand
+			_shaft_turn = turn
 		if not cast.get("front", false):
 			# A short blade is turned in the wrist until it is out of chest and face.
 			var frame := _hips.transform * _torso.transform
@@ -435,10 +532,16 @@ func _apply_clip(delta: float) -> void:
 		target.z = minf(target.z, -0.08)
 		target.y = maxf(target.y, -0.06)
 		var blend_target := free.lerp(target, _clip_both)
+		if cast.get("front", false):
+			if _shaft_hands[0].is_finite() and not _is_striking():
+				blend_target = _shaft_hands[0].move_toward(blend_target, SHAFT_PACE * delta)
+			_shaft_hands[0] = blend_target
 		_shift_shoulder(0, blend_target)
 		var elbow := Vector3(-1.0, -0.45, -0.05) if cast.get("front", false) else Vector3(-0.85, -0.45, -0.45)
 		_reach(_left_arm, _left_forearm, blend_target, elbow, _upper, _lower)
 		_held[0] = _held[1] if _clip_both > 0.5 else Vector3.ZERO
+	else:
+		_shaft_hands[0] = Vector3.INF
 
 
 ## Turns a joint back up until it leans no further than `most` from upright. What goes beyond that is only a fifth
@@ -585,12 +688,30 @@ func _pump(pose: PackedVector3Array, stride: float) -> void:
 	pose[R] += Vector3(0.0, 0.03 * absf(stride), -0.16 * stride) * _arm_swing
 
 
+## Without a direction chest and head just start back.
+func _flinch() -> float:
+	return _hit_timer / HIT_FLASH_DURATION if _hit_timer > 0.0 and _recoil_way == Vector3.ZERO else 0.0
+
+
+## Chest and head are thrown along the push, the head a little later, and the chest turns away on one side.
+func _give_way() -> void:
+	if _recoil <= 0.0 or _recoil_way == Vector3.ZERO:
+		return
+	var side := Vector3.UP.cross(_recoil_way)
+	var hips := _hips.basis.orthonormalized()
+	var chest := _give()
+	_torso.basis = hips.inverse() * Basis(side, chest * 0.46) * Basis(Vector3.UP, chest * 0.42 * _recoil_side) * hips * _torso.basis
+	var trunk := (hips * _torso.basis).orthonormalized()
+	_head.basis = trunk.inverse() * Basis(side, _give(0.04) * 0.40) * trunk * _head.basis
+
+
 func _show(pose: PackedVector3Array) -> void:
-	var flinch := (_hit_timer / HIT_FLASH_DURATION) if _hit_timer > 0.0 else 0.0
+	var flinch := _flinch()
 	_hips.position = Vector3(0.0, _hip_height, 0.0) + pose[HIPS]
 	_hips.rotation = pose[HIPS_TURN]
 	_torso.rotation = pose[TORSO] + Vector3(_look_pitch * 0.45 + flinch * 0.24, 0.0, 0.0)
 	_head.rotation = pose[HEAD] + Vector3(_look_pitch * 0.40 + flinch * 0.16, 0.0, 0.0)
+	_give_way()
 	_both = pose[MISC].x
 	pose = _weigh(pose)
 	_shift_shoulder(1, pose[R])

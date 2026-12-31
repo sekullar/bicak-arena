@@ -7,15 +7,17 @@ const PACKS := [
 	"res://art/animations/ual1.glb",
 	"res://art/animations/ual2.glb",
 	"res://art/animations/kaykit.glb",
+	# Mixamo's clips: not in the public repository (tools/models/mixamo_arena.py makes the file).
+	"res://art/animations/mixamo/arena.glb",
 ]
 const BONES := {
-	"hips": ["pelvis", "DEF-hips", "hips"], "torso": ["spine_03", "DEF-spine.003", "chest"], "head": ["Head", "DEF-head", "head"],
-	"arm_l": ["upperarm_l", "DEF-upper_arm.L", "upperarm.l"], "forearm_l": ["lowerarm_l", "DEF-forearm.L", "lowerarm.l"], "hand_l": ["hand_l", "DEF-hand.L", "hand.l"],
-	"arm_r": ["upperarm_r", "DEF-upper_arm.R", "upperarm.r"], "forearm_r": ["lowerarm_r", "DEF-forearm.R", "lowerarm.r"], "hand_r": ["hand_r", "DEF-hand.R", "hand.r"],
-	"leg_l": ["thigh_l", "DEF-thigh.L", "upperleg.l"], "shin_l": ["calf_l", "DEF-shin.L", "lowerleg.l"], "foot_l": ["foot_l", "DEF-foot.L", "foot.l"],
-	"leg_r": ["thigh_r", "DEF-thigh.R", "upperleg.r"], "shin_r": ["calf_r", "DEF-shin.R", "lowerleg.r"], "foot_r": ["foot_r", "DEF-foot.R", "foot.r"],
-	"index_r": ["index_01_r", "DEF-f_index.01.R", "handslot.r"], "pinky_r": ["pinky_01_r", "DEF-f_pinky.01.R", "handslot.r"],
-	"index_l": ["index_01_l", "DEF-f_index.01.L", "handslot.l"], "pinky_l": ["pinky_01_l", "DEF-f_pinky.01.L", "handslot.l"],
+	"hips": ["mixamorig_Hips", "pelvis", "DEF-hips", "hips"], "torso": ["mixamorig_Spine2", "spine_03", "DEF-spine.003", "chest"], "head": ["mixamorig_Head", "Head", "DEF-head", "head"],
+	"arm_l": ["mixamorig_LeftArm", "upperarm_l", "DEF-upper_arm.L", "upperarm.l"], "forearm_l": ["mixamorig_LeftForeArm", "lowerarm_l", "DEF-forearm.L", "lowerarm.l"], "hand_l": ["mixamorig_LeftHand", "hand_l", "DEF-hand.L", "hand.l"],
+	"arm_r": ["mixamorig_RightArm", "upperarm_r", "DEF-upper_arm.R", "upperarm.r"], "forearm_r": ["mixamorig_RightForeArm", "lowerarm_r", "DEF-forearm.R", "lowerarm.r"], "hand_r": ["mixamorig_RightHand", "hand_r", "DEF-hand.R", "hand.r"],
+	"leg_l": ["mixamorig_LeftUpLeg", "thigh_l", "DEF-thigh.L", "upperleg.l"], "shin_l": ["mixamorig_LeftLeg", "calf_l", "DEF-shin.L", "lowerleg.l"], "foot_l": ["mixamorig_LeftFoot", "foot_l", "DEF-foot.L", "foot.l"],
+	"leg_r": ["mixamorig_RightUpLeg", "thigh_r", "DEF-thigh.R", "upperleg.r"], "shin_r": ["mixamorig_RightLeg", "calf_r", "DEF-shin.R", "lowerleg.r"], "foot_r": ["mixamorig_RightFoot", "foot_r", "DEF-foot.R", "foot.r"],
+	"index_r": ["mixamorig_RightHandIndex1", "index_01_r", "DEF-f_index.01.R", "handslot.r"], "pinky_r": ["mixamorig_RightHandPinky1", "pinky_01_r", "DEF-f_pinky.01.R", "handslot.r"],
+	"index_l": ["mixamorig_LeftHandIndex1", "index_01_l", "DEF-f_index.01.L", "handslot.l"], "pinky_l": ["mixamorig_LeftHandPinky1", "pinky_01_l", "DEF-f_pinky.01.L", "handslot.l"],
 }
 const NEXT := {
 	"arm_l": "forearm_l", "forearm_l": "hand_l", "arm_r": "forearm_r", "forearm_r": "hand_r",
@@ -27,23 +29,42 @@ const TURN := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1))
 ## `keep`: right arm rests as the character code poses it (e.g. axe on shoulder).
 ## `both`: left hand holds the right weapon too. `front`: that weapon is kept before the chest.
 ## `level`: how strongly the head stays upright, 0 to 1.
+## `mixamo`: blows that replace `blows` where Mixamo's file is there; an empty one leaves the older blow.
 const CAST := {
 	"windy": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Sword_Regular_A", 1.5, false, false], ["Sword_Regular_A", 1.5, true, false], ["Sword_Regular_C", 1.6, false, true]]},
-	"bulli": {"stance": "Idle_Loop", "keep": true, "both": true, "blows": [["2H_Melee_Attack_Chop", 1.0, false, false], ["TreeChopping_Loop", 1.0, false, false], ["2H_Melee_Attack_Spin", 1.0, false, true]]},
+	"bulli": {"stance": "Idle_Loop", "keep": true, "both": true, "blows": [["2H_Melee_Attack_Chop", 1.0, false, false], ["TreeChopping_Loop", 1.0, false, false], ["2H_Melee_Attack_Spin", 1.0, false, true]],
+		"mixamo": [["GS_Chop", 2.4, false, false], [], ["GS_Jump", 2.0, false, true]]},
 	"foxi": {"hook": true, "stance": "Sword_Idle", "blows": [["Sword_Regular_B", 1.3, false, false], ["Melee_Hook", 1.2, false, false], ["OverhandThrow", 1.25, false, true]]},
-	"fismo": {"stance": "Sword_Idle", "both": true, "front": true, "level": 0.85, "blows": [["2H_Melee_Attack_Slice", 1.15, false, false], ["Sword_Regular_B", 1.1, false, false], ["2H_Melee_Attack_Spinning", 1.1, false, true]]},
-	"morvi": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Punch_Cross", 1.4, false, false], ["Punch_Cross", 1.4, true, false], ["Sword_Attack", 1.4, true, true]]},
+	"fismo": {"stance": "Sword_Idle", "both": true, "front": true, "level": 0.85, "blows": [["2H_Melee_Attack_Slice", 1.15, false, false], ["Sword_Regular_B", 1.1, false, false], ["2H_Melee_Attack_Spinning", 1.1, false, true]],
+		"mixamo": [["GS_Chop", 2.4, false, false], [], ["GS_Spin", 2.0, false, true]]},
+	"morvi": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "blows": [["Dualwield_Melee_Attack_Slice", 2.4, false, false], ["Sword_Regular_B", 1.6, true, false], ["Sword_Attack", 1.4, true, true]]},
 	"drak": {"stance": "Zombie_Idle_Loop", "mix": ["Idle_Loop", 0.7], "blows": [["Melee_Hook", 1.1, false, false], ["Melee_Hook", 1.1, true, false], ["Zombie_Scratch", 1.2, false, true]]},
-	"zappi": {"stance": "Sword_Idle", "blows": [["OverhandThrow", 1.5, false, false], ["Punch_Cross", 1.3, false, false], ["Sword_Regular_C", 1.4, false, true]]},
+	"zappi": {"stance": "Sword_Idle", "blows": [["OverhandThrow", 1.5, false, false], ["Sword_Regular_A", 1.5, false, false], ["Sword_Regular_C", 1.4, false, true]]},
 	"hanz": {"stance": "Sword_Idle", "blows": [["Sword_Regular_A", 1.3, false, false], ["Sword_Regular_B", 1.3, false, false], ["Sword_Attack", 1.3, false, true]]},
 	"shad": {"stance": "Crouch_Idle_Loop", "mix": ["Sword_Idle", 0.72], "level": 0.85, "blows": [["Sword_Regular_B", 1.4, true, false], ["Sword_Regular_A", 1.4, true, false], ["Sword_Dash_RM", 1.3, false, true]]},
 }
 
 const FADE := 0.14
+## Recorded blows are slower than the game's: what follows the strike runs on after the blow is over, at this pace.
+const FOLLOW := 1.15
+## The follow through takes no longer than this, however slow the recording is.
+const MOST_FOLLOW := 0.95
+## A recording that hurries back into its own stance is slowed down until it takes this long.
+const LEAST_FOLLOW := 0.45
+const SLIDE_PACE := 3.0
+## Clip, where it starts, its pace, and where it stays.
+const PARRY_UP: Array = ["Sword_Block", 0.15, 1.5, 0.5]
+const PARRY_LOW: Array = ["Zombie_Idle_Loop", 0.3, 0.3, 1.0]
+## Seconds before the end of such a clip where it starts to give way to the stance.
+const LET_GO := 0.3
 
 static var _holder: Node3D
 static var _sources: Array[ClipPlayer] = []
 static var _loaded := false
+## For the comparison film: leaves Mixamo's blows out.
+static var plain := false
+## For choosing clips: the blow everybody makes instead of their own.
+static var trial: Array = []
 
 var player: AnimationPlayer
 var skeleton: Skeleton3D
@@ -135,17 +156,55 @@ static func sample_run(speed: float, phase_time: float) -> Dictionary:
 	return src.pose(clip, fposmod(phase_time * rate, anim.length), false)
 
 
-## The strike meets `impact_time`; what is left of the clip fills the rest of `duration`, so that no blow ends halfway.
-static func sample_attack(key: String, blow_index: int, attack_time: float, impact_time: float, duration: float) -> Dictionary:
+## Down into the slide at twice the pace of the recording, then on.
+static func sample_slide(time: float) -> Dictionary:
+	var src := source_for("Slide_Start")
+	if src == null:
+		return {}
+	var down := src.player.get_animation("Slide_Start").length
+	if time * SLIDE_PACE < down:
+		return src.pose("Slide_Start", time * SLIDE_PACE, false)
+	return src.pose("Slide_Loop", fposmod(time - down / SLIDE_PACE, src.player.get_animation("Slide_Loop").length), false)
+
+
+## A blade held up against a blow, or hanging low after it met nothing.
+static func sample_parry(low: bool, time: float) -> Dictionary:
+	var clip := PARRY_LOW if low else PARRY_UP
+	var src := source_for(clip[0])
+	if src == null:
+		return {}
+	return src.pose(clip[0], minf(clip[1] + time * clip[2], clip[3]), false)
+
+
+## The blow this character makes: Mixamo's where its file is there.
+static func _blow_of(key: String, blow_index: int) -> Array:
+	if not trial.is_empty():
+		return trial
 	var cast: Dictionary = CAST[key]
-	var blow: Array = cast.blows[clampi(blow_index, 0, cast.blows.size() - 1)]
+	var index := clampi(blow_index, 0, cast.blows.size() - 1)
+	if not plain and cast.has("mixamo") and not cast.mixamo[index].is_empty() and source_for(cast.mixamo[index][0]) != null:
+		return cast.mixamo[index]
+	return cast.blows[index]
+
+
+## Until when, in the time of the attack, a blow goes on being shown; 0 where it ends with the attack.
+static func follow_end(key: String, blow_index: int, impact_time: float) -> float:
+	var blow := _blow_of(key, blow_index)
+	var src := source_for(blow[0])
+	if src == null:
+		return 0.0
+	return impact_time + clampf((src._last(blow[0]) - src.peak(blow[0]) - LET_GO) / src._follow_pace(blow[0]), 0.2, MOST_FOLLOW)
+
+
+## The strike meets `impact_time`; what is left of the clip follows at its own pace.
+static func sample_attack(key: String, blow_index: int, attack_time: float, impact_time: float) -> Dictionary:
+	var blow := _blow_of(key, blow_index)
 	var clip: String = blow[0]
 	var src := source_for(clip)
 	if src == null:
 		return {}
 	var speed: float = blow[1]
 	var mirrored: bool = blow[2]
-	var heavy: bool = blow[3]
 	var anim := src.player.get_animation(clip)
 	var peak := src.peak(clip)
 	var lead := minf(peak / speed, impact_time)
@@ -153,17 +212,13 @@ static func sample_attack(key: String, blow_index: int, attack_time: float, impa
 	if at < peak - lead * speed:
 		at = peak - lead * speed
 	if attack_time > impact_time:
-		# Some recordings stop at the end of the strike; the way back is a clip of its own.
-		var back := clip + "_Rec"
-		var tail := src.player.get_animation(back).length if src.player.has_animation(back) else 0.0
-		var last := peak + anim.length * 0.6 if clip.ends_with("Loop") else anim.length + tail
-		var share := clampf((attack_time - impact_time) / maxf(duration - impact_time, 0.01), 0.0, 1.0)
-		# Leaves the strike at the pace it arrived with and settles towards the end.
-		var start_rate := clampf(speed * (duration - impact_time) / maxf(last - peak, 0.01), 1.0, 3.0)
-		var eased := ((start_rate - 2.0) * share * share + (3.0 - 2.0 * start_rate) * share + start_rate) * share
-		at = lerpf(peak, last, clampf(eased, 0.0, 1.0))
-		if tail > 0.0 and at > anim.length:
-			return src.pose(back, at - anim.length, mirrored)
+		# Leaves the strike fast and settles to the pace of the recording. It is not squeezed into the time of the
+		# attack: whoever stands still or runs on finishes the swing, see `follow_end`.
+		var after := attack_time - impact_time
+		var pace := src._follow_pace(clip)
+		at = minf(peak + after * pace + (speed - pace) * 0.08 * (1.0 - exp(-after / 0.08)), src._last(clip))
+		if at > anim.length and not clip.ends_with("Loop"):
+			return src.pose(clip + "_Rec", at - anim.length, mirrored)
 	at = fposmod(at, anim.length) if clip.ends_with("Loop") else clampf(at, 0.0, anim.length)
 	return src.pose(clip, at, mirrored)
 
@@ -180,6 +235,13 @@ func _init(packed: PackedScene, parent: Node) -> void:
 		return
 	player = players[0]
 	skeleton = skeletons[0]
+	# Godot takes "_Loop" off the names of these recordings when it imports them; here they keep the name of the file.
+	for library_name in player.get_animation_library_list():
+		var library := player.get_animation_library(library_name)
+		for clip in library.get_animation_list():
+			var whole := StringName(clip + "_Loop")
+			if library.get_animation(clip).loop_mode != Animation.LOOP_NONE and not library.has_animation(whole):
+				library.add_animation(whole, library.get_animation(clip))
 	for part: String in BONES:
 		for bone: String in BONES[part]:
 			for name_: String in [bone, bone.replace(".", "_"), bone.replace(".", "")]:
@@ -245,6 +307,20 @@ func pose(clip: String, time: float, mirrored := false) -> Dictionary:
 				to = part.trim_suffix("_r") + "_l"
 			other[to] = Quaternion(q.x, -q.y, -q.z, q.w)
 	return other
+
+
+## Where a blow is over, in the time of its clip. Some recordings stop at the end of the strike; the way back is a
+## clip of its own.
+func _last(clip: String) -> float:
+	var length := player.get_animation(clip).length
+	if clip.ends_with("Loop"):
+		return peak(clip) + length * 0.6
+	var back := clip + "_Rec"
+	return length + (player.get_animation(back).length if player.has_animation(back) else 0.0)
+
+
+func _follow_pace(clip: String) -> float:
+	return clampf((_last(clip) - peak(clip) - LET_GO) / LEAST_FOLLOW, 0.5, FOLLOW)
 
 
 func peak(clip: String) -> float:

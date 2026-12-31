@@ -58,6 +58,16 @@ func stop() -> void:
 	_publish()
 
 
+## A shaky Wi-Fi must not end a match: a silent peer is given much longer than ENet's default.
+static func be_patient(multiplayer_peer: MultiplayerPeer, id: int) -> void:
+	var enet := multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return
+	var link := enet.get_peer(id)
+	if link != null:
+		link.set_timeout(64, 15000, 40000)
+
+
 ## Addresses other players on the network can use, real network cards first.
 static func own_addresses() -> PackedStringArray:
 	var home := PackedStringArray()

@@ -148,6 +148,8 @@ func show_awards(awards: Array) -> void:
 
 func close() -> void:
 	if not visible:
+		# The awards are handed out before the podium opens.
+		show_awards([])
 		return
 	hide()
 	for place in _stage.get_children():

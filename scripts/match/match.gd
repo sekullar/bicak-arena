@@ -27,13 +27,13 @@ enum Contact { NONE, FIGHTER, WALL }
 ## RACE: every kill turns you into the next character; who has won with all of them wins.
 enum Mode { FREE, RACE }
 
-const PROTOCOL := 26
+const PROTOCOL := 28
 const MAX_PLAYERS := 12
 const MAX_NAME_LENGTH := 16
 ## A silent line is given up between these times; short Wi-Fi gaps must not end the game.
 const LINE_PATIENCE_MSEC := Vector2i(15000, 30000)
-const INTERMISSION_SECONDS := 12.0
-const RESPAWN_SECONDS := 3.0
+const INTERMISSION_SECONDS := 7.0
+const RESPAWN_SECONDS := 2.0
 ## Who hit you last gets the kill if you fall within this time.
 const FALL_CREDIT_SECONDS := 6.0
 const KILL_CHARGE := 100
@@ -80,6 +80,10 @@ var race_order := PackedInt32Array()
 var time_left := match_seconds
 var over := false
 ## Friends are still joining: no clock and no winner until the host begins.
+## How well new bots play.
+var bot_level := BotBrain.Level.NORMAL
+## Host: bots join until there are so many fighters, and leave for friends. 0 for none.
+var fill_to := 0
 ## Practice: bots neither move nor fight.
 var bots_frozen := false
 var warmup := false
@@ -90,6 +94,10 @@ var decoy_contact: Callable
 var decoys: Array[Decoy] = []
 var combos: Combos
 var referee := Referee.new()
+var rewards := Rewards.new()
+var parry := Parry.new()
+## Whom the last `predict_contact` found.
+var predicted: Array[Fighter] = []
 
 var _clock := 0.0
 var _view_time := 0.0
@@ -109,6 +117,12 @@ func _ready() -> void:
 	referee.name = "Referee"
 	referee.match_ = self
 	add_child(referee)
+	rewards.name = "Rewards"
+	rewards.match_ = self
+	add_child(rewards)
+	parry.name = "Parry"
+	parry.match_ = self
+	add_child(parry)
 	# Guests have nothing to say to each other.
 	(multiplayer as SceneMultiplayer).server_relay = false
 
@@ -136,9 +150,28 @@ func start_host(player_name: String, character: int, bots := 0, map := 0, wait_f
 
 func add_bots(count: int) -> void:
 	for i in count:
-		var bot := _admit(_next_bot_id, "Bot %d" % (i + 1), i % CHARACTERS.size())
+		var names := fighters.values().map(func(fighter: Fighter) -> String: return fighter.player_name)
+		var number := 1
+		while "Bot %d" % number in names:
+			number += 1
+		var bot := _admit(_next_bot_id, "Bot %d" % number, (number - 1) % CHARACTERS.size())
 		bot.brain = BotBrain.new()
+		bot.brain.level = bot_level
 		_next_bot_id -= 1
+
+
+## Host: every friend takes the place of a bot, and gives it back when leaving.
+func _fill_up() -> void:
+	if fill_to <= 0:
+		return
+	var bots: Array[Fighter] = []
+	bots.assign(fighters.values().filter(func(fighter: Fighter) -> bool: return fighter.brain != null))
+	var wanted := maxi(fill_to - people(), 0)
+	add_bots(maxi(wanted - bots.size(), 0))
+	# The last ones in the ranking go first.
+	bots.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.kills < b.kills)
+	for i in maxi(bots.size() - wanted, 0):
+		_remove_fighter.rpc(bots[i].id)
 
 
 func _draw_order() -> void:
@@ -188,6 +221,11 @@ func local_fighter() -> Fighter:
 ## True for the own fighter while it has no body of its own in the picture.
 func through_eyes(fighter: Fighter) -> bool:
 	return fighter != null and fighter == local_fighter() and fighter.visual == null
+
+
+## Everybody who is not a bot. Works on every peer: only bots have negative numbers.
+func people() -> int:
+	return fighters.keys().filter(func(id: int) -> bool: return id > 0).size()
 
 
 ## Fighters sorted by score, best first.
@@ -260,6 +298,7 @@ func _on_peer_disconnected(id: int) -> void:
 		if token != 0:
 			_lost_scores[token] = Vector2i(fighters[id].kills, fighters[id].deaths)
 		_remove_fighter.rpc(id)
+		_fill_up()
 
 
 @rpc("any_peer", "reliable")
@@ -293,6 +332,7 @@ func _register(protocol: int, player_name: String, character: int, token: int) -
 	_admit(id, player_name, character, _lost_scores.get(token, Vector2i.ZERO)).set_meta("token", token)
 	_lost_scores.erase(token)
 	referee.welcome(fighters[id])
+	_fill_up()
 
 
 @rpc("authority", "reliable")
@@ -392,12 +432,17 @@ func _send_own_state() -> void:
 	var me := local_fighter()
 	if me != null and me.alive:
 		_submit_state.rpc_id(1, me.life, me.global_position, me.velocity, me.look_yaw,
-				me.look_pitch, me.is_on_floor())
+				me.look_pitch, footing(me))
+
+
+## How somebody moves over the ground: 0 in the air, 1 on foot, 2 sliding.
+static func footing(fighter: Fighter) -> int:
+	return 2 if fighter.is_sliding() else int(fighter.is_on_floor())
 
 
 @rpc("any_peer", "unreliable_ordered")
 func _submit_state(life: int, at: Vector3, speed: Vector3, yaw: float, pitch: float,
-		on_floor: bool) -> void:
+		feet: int) -> void:
 	var fighter := sender()
 	if fighter == null or not fighter.alive or fighter.life != life:
 		return
@@ -409,7 +454,7 @@ func _submit_state(life: int, at: Vector3, speed: Vector3, yaw: float, pitch: fl
 	fighter.velocity = speed.limit_length(90.0)
 	fighter.look_yaw = yaw
 	fighter.look_pitch = pitch
-	fighter.set_meta("on_floor", on_floor)
+	fighter.set_meta("footing", clampi(feet, 0, 2))
 
 
 func _send_snapshot() -> void:
@@ -419,13 +464,12 @@ func _send_snapshot() -> void:
 		if not fighter.alive:
 			continue
 		var simulated_here := fighter.id == 1 or fighter.brain != null
-		var on_floor: bool = fighter.is_on_floor() if simulated_here \
-				else fighter.get_meta("on_floor", true)
+		var feet: int = footing(fighter) if simulated_here else fighter.get_meta("footing", 1)
 		var at := fighter.global_position
 		var speed := fighter.velocity
 		ids.append(fighter.id)
 		data.append_array([fighter.life, at.x, at.y, at.z, speed.x, speed.y, speed.z,
-				fighter.look_yaw, fighter.look_pitch, 1.0 if on_floor else 0.0])
+				fighter.look_yaw, fighter.look_pitch, feet])
 	_snapshot.rpc(_clock, ids, data)
 
 
@@ -439,7 +483,7 @@ func _snapshot(time: float, ids: PackedInt32Array, data: PackedFloat32Array) -> 
 			continue
 		fighter.record(time, Vector3(data[at + 1], data[at + 2], data[at + 3]),
 				Vector3(data[at + 4], data[at + 5], data[at + 6]),
-				data[at + 7], data[at + 8], data[at + 9] > 0.5)
+				data[at + 7], data[at + 8], data[at + 9] > 0.5, data[at + 9] > 1.5)
 
 #endregion
 
@@ -459,7 +503,10 @@ func strike(me: Fighter) -> void:
 ## still decides the damage.
 func predict_contact(me: Fighter) -> Contact:
 	var aim := Melee.aim_direction(me.look_yaw, me.look_pitch)
-	if not _find_targets(me, me.global_position, aim, _view_time, me.swing_heavy).is_empty():
+	predicted.clear()
+	for hit in _find_targets(me, me.global_position, aim, _view_time, me.swing_heavy):
+		predicted.append(hit.victim)
+	if not predicted.is_empty():
 		return Contact.FIGHTER
 	if decoy_contact.is_valid() and decoy_contact.call(me, me.global_position, aim, me.swing_heavy):
 		return Contact.FIGHTER
@@ -504,8 +551,10 @@ func _begin_attack(fighter: Fighter, heavy: bool) -> void:
 	if referee.is_held(fighter):
 		return
 	# Packets bunch up, so allow a swing to arrive slightly early.
-	if over or not fighter.alive or fighter.is_disabled() or _clock < fighter.attack_ready_at - 0.1:
+	if over or not fighter.alive or fighter.is_disabled() or _clock < fighter.attack_ready_at - 0.1 or parry.forbids_attack(fighter):
 		return
+	# Whoever strikes does not hold the weapon up any longer.
+	fighter.parry_until = -1.0
 	var weapon := fighter.stats.weapon
 	fighter.attack_ready_at = maxf(_clock, fighter.attack_ready_at) + weapon.cooldown(heavy)
 	fighter.strike_at = _clock + weapon.windup(heavy)
@@ -535,20 +584,38 @@ func _resolve_strike(attacker: Fighter, at: Vector3, yaw: float, pitch: float,
 		var push: Vector3 = hit.feet - at
 		push.y = 0.0
 		push = push.normalized() if push.length() > 0.05 else Vector3(aim.x, 0.0, aim.z).normalized()
-		var force := weapon.knockback(attacker.strike_heavy)
-		var amount := float(weapon.damage(attacker.strike_heavy))
-		if attacker.has_status(&"rage"):
-			amount *= Abilities.RAGE_DAMAGE
-		if ambush:
-			var from_behind := push.dot(Melee.aim_direction(hit.victim.look_yaw, 0.0)) > 0.3
-			amount *= FoxiKit.ambush_scale(attacker.strike_heavy, from_behind)
-		if combos != null:
-			amount *= combos.swing_scale(attacker, attacker.strike_heavy, hit.victim)
-		hurt(hit.victim, attacker, roundi(amount),
-				push * force + Vector3.UP * force * 0.4, true, "Ağır vuruş" if attacker.strike_heavy else "Hızlı vuruş")
-		swing_landed.emit(attacker)
-		if combos != null:
-			combos.swing_hit(attacker, hit.victim, attacker.strike_heavy, ambush)
+		var land := _land.bind(attacker, hit.victim, attacker.strike_heavy, ambush, push, rewards.judge(attacker, hit.victim, at, hit.feet, push))
+		match parry.takes(attacker, hit.victim, push, land):
+			Parry.Verdict.LANDS:
+				land.call()
+			Parry.Verdict.TURNED:
+				# The blade is stopped and reaches nobody behind.
+				break
+
+
+## Host: a blow that nothing turned away. It may have waited for a parry, and things may have changed since.
+func _land(attacker: Fighter, victim: Fighter, heavy: bool, ambush: bool, push: Vector3, styles: int) -> void:
+	if over or not victim.alive or victim.is_safe(_clock):
+		return
+	if victim.has_status(&"guard"):
+		swing_blocked.emit(attacker, victim)
+		return
+	var weapon := attacker.stats.weapon
+	var force := weapon.knockback(heavy)
+	var amount := float(weapon.damage(heavy))
+	if attacker.has_status(&"rage"):
+		amount *= Abilities.RAGE_DAMAGE
+	if ambush:
+		var from_behind := push.dot(Melee.aim_direction(victim.look_yaw, 0.0)) > 0.3
+		amount *= FoxiKit.ambush_scale(heavy, from_behind)
+	if combos != null:
+		amount *= combos.swing_scale(attacker, heavy, victim)
+	hurt(victim, attacker, roundi(amount),
+			push * force + Vector3.UP * force * 0.4, true, "Ağır vuruş" if heavy else "Hızlı vuruş")
+	rewards.praise(attacker, styles)
+	swing_landed.emit(attacker)
+	if combos != null:
+		combos.swing_hit(attacker, victim, heavy, ambush)
 
 
 func _find_targets(attacker: Fighter, at: Vector3, aim: Vector3, seen_at: float,
@@ -626,6 +693,7 @@ func _healed(id: int, health: int) -> void:
 func _kill(victim: Fighter, attacker: Fighter) -> void:
 	victim.respawn_at = _clock + RESPAWN_SECONDS
 	_died.rpc(victim.id, attacker.id if attacker != null else 0, victim.last_cause)
+	rewards.killed(victim, attacker)
 	if attacker == null:
 		return
 	attacker.ultimate_charge += KILL_CHARGE
@@ -672,10 +740,16 @@ func _damaged(victim_id: int, attacker_id: int, health: int, shield: int, impuls
 		return
 	victim.health = health
 	victim.shield = shield
-	if victim.model != null:
-		victim.model.play_hit(clampf(impulse.length() / 13.0, 0.35, 1.0))
+	# Whoever struck has seen the reaction already.
+	if attacker_id != multiplayer.get_unique_id() or impulse == Vector3.ZERO or not victim.has_shown_blow():
+		victim.show_blow(impulse)
+	if impulse != Vector3.ZERO:
+		victim.last_push = impulse
+		victim.last_push_at = _clock
 	if (victim_id == multiplayer.get_unique_id() or victim.brain != null) and not victim.is_unstoppable() and not victim.has_status(&"phase"):
 		victim.velocity += impulse
+		if impulse != Vector3.ZERO:
+			victim.shove()
 	fighter_damaged.emit(victim, fighters.get(attacker_id), impulse)
 
 
@@ -690,7 +764,7 @@ func _died(victim_id: int, attacker_id: int, cause: String) -> void:
 	victim.deaths += 1
 	victim.strike_at = -1.0
 	if victim.model != null:
-		victim.model.play_death()
+		victim.model.play_death(victim.last_push if Feel.on and _clock - victim.last_push_at < 0.3 else Vector3.ZERO)
 	var attacker: Fighter = fighters.get(attacker_id)
 	if attacker != null:
 		attacker.kills += 1
@@ -715,12 +789,17 @@ func _run_bots(delta: float) -> void:
 			bot.weapon_timer.advance(delta)
 			continue
 		bot.brain.decoys = decoys
+		bot.brain.clock = _clock
+		bot.brain.parry_on = parry.enabled
+		bot.can_slide = Feel.on
 		var cmd := bot.brain.think(bot, everyone, delta)
 		_keep_bot_on_floor(bot, cmd)
 		bot.look_yaw = cmd.yaw
 		bot.look_pitch = cmd.pitch
 		bot.simulate(cmd, delta)
-		if bot.brain.wants_attack and not bot.is_disabled() and not bot.hands_busy() and bot.weapon_timer.try_start(bot.stats.weapon, bot.brain.wants_heavy):
+		if bot.brain.wants_parry:
+			parry.press(bot)
+		if bot.brain.wants_attack and not bot.is_disabled() and not bot.hands_busy() and not parry.holds_back(bot) and bot.weapon_timer.try_start(bot.stats.weapon, bot.brain.wants_heavy):
 			_begin_attack(bot, bot.brain.wants_heavy)
 		if bot.weapon_timer.advance(delta):
 			_resolve_strike(bot, bot.global_position, cmd.yaw, cmd.pitch, _clock)
@@ -767,7 +846,7 @@ func _has_floor(at: Vector3) -> bool:
 func _run_rules() -> void:
 	if over:
 		time_left -= get_physics_process_delta_time()
-		if time_left <= 0.0:
+		if time_left <= 0.0 or rewards.everybody_ready():
 			_restart_match()
 		return
 	if time_left <= 0.0:
@@ -804,7 +883,11 @@ func _transformed(id: int, character: int, health: int) -> void:
 	fighter.character = character
 	fighter.stats = CHARACTERS[character]
 	fighter.health = health
+	var rush: float = fighter.statuses.get(&"rush", 0.0)
 	change_body(fighter)
+	if rush > 0.0:
+		# The reward for the kill that brought the new character.
+		fighter.statuses[&"rush"] = rush
 
 
 ## Where this peer sees the fighter.

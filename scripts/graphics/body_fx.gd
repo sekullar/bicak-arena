@@ -10,8 +10,17 @@ const DUST_COLOR := Color(0.42, 0.38, 0.33)
 const RUSH := Vector2(19.0, 75.0)
 const GHOST_GAP := 0.045
 const GHOST_SECONDS := 0.30
-const TRAIL_SECONDS := 0.20
+const TRAIL_SECONDS := 0.24
+const TRAIL_SECONDS_HEAVY := 0.34
+## Speed of a blade's point against the body, in metres per second, from which on it draws light, and at which it is full.
+const TRAIL_PACE := Vector2(2.2, 7.5)
+## How long before the hit the light may begin.
+const TRAIL_LEAD := 0.12
+const TRAIL_LEAD_HEAVY := 0.20
+const WHITE_SECONDS := 0.10
 const TRAIL_ROWS := 28
+## Beyond this distance the light is drawn coarser and nothing small flies off the blades.
+const FINE := 12.0
 ## Glowing line on the ground.
 const TRACK: Shader = preload("res://art/high/ember_track.gdshader")
 const TRACK_SECONDS := 1.0
@@ -44,13 +53,25 @@ var _burning: Array[ShaderMaterial] = []
 ## Flames and glass cannot burn; they vanish one after another.
 var _others: Array[MeshInstance3D] = []
 var _dust: GPUParticles3D
-var _trail := ImmediateMesh.new()
+var _trail := ArrayMesh.new()
 var _trail_node: MeshInstance3D
 var _trail_material := ShaderMaterial.new()
-## Per blade the latest [age, point, base] in the world.
+## Per blade the latest [age, point, base, strength] in the world.
 var _paths: Array[Array] = []
+## Paths of earlier swings, which fade on their own.
+var _left_paths: Array[Array] = []
 var _swinging := false
+## Time of the swing against its hit, and how strongly the blades draw at the moment.
+var _clock := INF
+var _power := 0.0
+## The blades have come to rest after the hit; whatever moves them now is no blow.
+var _spent := false
+var _white := 0.0
+var _rows := TRAIL_ROWS
+var _close := true
+var _theme := {}
 var _embers: Embers
+var _petals: Petals
 var _light: OmniLight3D
 var _aura := 0.0
 var _struck := 0.0
@@ -83,6 +104,12 @@ func _ready() -> void:
 	add_child(tracks)
 	_embers = Embers.create()
 	add_child(_embers)
+	_theme = BlowTheme.of_script(model)
+	_petals = Petals.create(_theme)
+	add_child(_petals)
+	_trail_material.set_shader_parameter("glow", 2.4)
+	_trail_material.set_shader_parameter("left", 1.0)
+	_trail_material.set_shader_parameter("strands", _theme.strands)
 	_light = OmniLight3D.new()
 	_light.omni_range = 5.0
 	_light.omni_attenuation = 1.4
@@ -132,6 +159,8 @@ func advance(delta: float) -> void:
 	_last_at = at
 	var camera := get_viewport().get_camera_3d()
 	var near := camera == null or camera.global_position.distance_to(at) < SIGHT
+	_close = camera == null or camera.global_position.distance_to(at) < FINE
+	_rows = TRAIL_ROWS if _close else TRAIL_ROWS / 2
 	_strike_out(clampf(1.0 - _velocity.length() / 5.0, 0.0, 1.0))
 	_sway(delta, velocity)
 	_kick_dust(at, near)
@@ -145,6 +174,7 @@ func _forget(at: Vector3) -> void:
 	_last_at = at
 	_velocity = Vector3.ZERO
 	_paths.clear()
+	_left_paths.clear()
 	_fall = 0.0
 
 
@@ -253,39 +283,94 @@ func _light_color() -> Color:
 
 #region Blades
 
+## The light follows the blades through the whole movement: it grows with their speed, thins out while they slow
+## down, and what they left behind goes out piece by piece, even when the next blow has begun.
 func _draw_blades(delta: float) -> void:
-	_trail.clear_surfaces()
-	var cutting := model.is_cutting() and not model._dead and not model._cloaked and model.is_visible_in_tree()
-	for path in _paths:
-		for row: Array in path:
-			row[0] += delta
-		while not path.is_empty() and path[0][0] > TRAIL_SECONDS:
-			path.pop_front()
-	if cutting:
-		if not _swinging:
-			_paths.clear()
-		var nodes := model.weapon_nodes()
-		while _paths.size() < nodes.size():
-			_paths.append([])
-		for i in nodes.size():
-			var blade := _blade_of(nodes[i])
-			if blade.size() == 2:
-				var point := nodes[i].global_transform * blade[0]
-				if not _paths[i].is_empty():
-					_embers.along(_paths[i][-1][1], point, delta, _light_color(), 30.0 if model._attack_heavy else 15.0)
-				_paths[i].append([0.0, point, nodes[i].global_transform * blade[1]])
+	if _trail.get_surface_count() > 0:
+		_trail.clear_surfaces()
+	_white = move_toward(_white, 0.0, delta / WHITE_SECONDS)
+	var heavy := model._attack_heavy
+	var life := delta / (TRAIL_SECONDS_HEAVY if heavy else TRAIL_SECONDS)
+	for paths: Array[Array] in [_paths, _left_paths]:
+		for path in paths:
+			for row: Array in path:
+				row[0] += life
+			while not path.is_empty() and path[0][0] >= 1.0:
+				path.pop_front()
+	_left_paths = _left_paths.filter(func(path: Array) -> bool: return not path.is_empty())
+	var shown := not model._dead and not model._cloaked and model.is_visible_in_tree()
+	var clock := model.swing_clock()
+	var gesture := model._gesture in CharacterModel.CUTTING
+	if clock < _clock - 0.02 or gesture and not _swinging:
+		_spent = false
+		_power = 0.0
+		_leave_paths()
+	_clock = clock
+	var lead := TRAIL_LEAD_HEAVY if heavy else TRAIL_LEAD
+	var cutting := shown and (gesture or clock != INF and clock >= -lead and not _spent)
+	if cutting and not model.is_stuck():
+		_follow_blades(delta, clock, gesture)
+	elif not cutting:
+		if _swinging:
+			_leave_paths()
+		_power = 0.0
 	_swinging = cutting
-	var color := _light_color()
-	var drawn := false
+	if not shown:
+		return
+	_trail_material.set_shader_parameter("tint", _theme.color)
+	_trail_material.set_shader_parameter("white", _white)
+	for paths: Array[Array] in [_left_paths, _paths]:
+		for path in paths:
+			if path.size() < 3:
+				continue
+			# Along the way: after a full turn the ends meet again.
+			var way := 0.0
+			for i in path.size() - 1:
+				way += (path[i][1] as Vector3).distance_to(path[i + 1][1])
+			if way > 0.35:
+				_draw_path(path)
+
+
+func _leave_paths() -> void:
 	for path in _paths:
-		if path.size() < 3 or (path[0][1] as Vector3).distance_to(path[-1][1]) < 0.35:
+		if path.size() > 2:
+			_left_paths.append(path)
+	_paths.clear()
+
+
+func _follow_blades(delta: float, clock: float, gesture: bool) -> void:
+	var nodes := model.weapon_nodes()
+	while _paths.size() < nodes.size():
+		_paths.append([])
+	var goal := 1.0 if gesture else 0.0
+	var places: Array[PackedVector3Array] = []
+	for i in nodes.size():
+		var blade := _blade_of(nodes[i])
+		if blade.size() != 2:
+			places.append(PackedVector3Array())
 			continue
-		if not drawn:
-			drawn = true
-			_trail_material.set_shader_parameter("tint", color)
-			_trail_material.set_shader_parameter("glow", 2.4)
-			_trail_material.set_shader_parameter("left", 1.0 if cutting else 1.0 - path[-1][0] / TRAIL_SECONDS)
-		_draw_path(path)
+		places.append(PackedVector3Array([nodes[i].global_transform * blade[0], nodes[i].global_transform * blade[1]]))
+		if not _paths[i].is_empty():
+			var pace := ((places[i][0] - (_paths[i][-1][1] as Vector3)) / delta - _velocity).length()
+			goal = maxf(goal, smoothstep(TRAIL_PACE.x, TRAIL_PACE.y, pace))
+	_power = goal if goal > _power else move_toward(_power, goal, delta * 7.0)
+	if not gesture and clock > 0.06 and _power < 0.05:
+		_spent = true
+		return
+	for i in nodes.size():
+		if places[i].is_empty():
+			continue
+		if not _paths[i].is_empty():
+			var before: Vector3 = _paths[i][-1][1]
+			_embers.along(before, places[i][0], delta, _theme.color, (30.0 if model._attack_heavy else 15.0) * _power)
+			if _close:
+				_petals.along(before, places[i][0], delta, _power)
+		_paths[i].append([0.0, places[i][0], places[i][1], _power])
+
+
+## The blade has met a body: for a blink its light is pure white.
+func whiten() -> void:
+	_white = 1.0
 
 
 ## The blade lights up what is around it, and power runs over the body.
@@ -310,14 +395,14 @@ func _glow(delta: float, velocity: Vector3) -> void:
 		ToonMaterial.set_aura(model._toon_materials, _struck_color if _struck > _aura else _light_color(), shown * shown)
 	var wanted := 0.0
 	if _swinging and not _paths.is_empty() and not _paths[0].is_empty():
-		wanted = 4.5 if model._attack_heavy else 2.6
+		wanted = (4.5 if model._attack_heavy else 2.6) * _power + 5.0 * _white
 		_light.global_position = _paths[0][-1][1]
 	elif _aura > 0.0:
 		wanted = 3.0 * _aura
 		_light.global_position = model.global_position + Vector3.UP
 	_light.light_energy = lerpf(_light.light_energy, wanted, 1.0 - exp(-22.0 * delta))
 	_light.visible = _light.light_energy > 0.05
-	_light.light_color = _light_color()
+	_light.light_color = _theme.color if _swinging else _light_color()
 
 
 func _draw_tracks(delta: float, velocity: Vector3, near: bool) -> void:
@@ -349,7 +434,7 @@ func _draw_tracks(delta: float, velocity: Vector3, near: bool) -> void:
 		if line.is_empty() or (line[-1][1] as Vector3).distance_to(place) > 0.05:
 			line.append([0.0, place, 0.07 if now == 1 else 0.13])
 	_tracking = now
-	_track_material.set_shader_parameter("tint", _light_color())
+	_track_material.set_shader_parameter("tint", _theme.color)
 	for rough in _tracks:
 		if rough.size() < 2:
 			continue
@@ -381,23 +466,53 @@ static func _rounded(track: Array) -> Array:
 
 
 func _draw_path(path: Array) -> void:
-	var rows: Array = []
-	for i in TRAIL_ROWS + 1:
-		var at := float(i) / TRAIL_ROWS * (path.size() - 1)
-		var k := mini(int(at), path.size() - 2)
-		var four: Array = [path[maxi(k - 1, 0)], path[k], path[k + 1], path[mini(k + 2, path.size() - 1)]]
-		var base := (four[1][2] as Vector3).cubic_interpolate(four[2][2], four[0][2], four[3][2], at - k)
+	# As fine as the way is long; every frame counts with twelve fighters around.
+	var last := path.size() - 1
+	var steps := mini(last * 3, _rows)
+	var places := PackedVector3Array()
+	var colors := PackedColorArray()
+	var ways := PackedVector2Array()
+	places.resize(steps * 2 + 2)
+	colors.resize(steps * 2 + 2)
+	ways.resize(steps * 2 + 2)
+	var k := -1
+	var before: Array
+	var one: Array
+	var two: Array
+	var after: Array
+	for i in steps + 1:
+		var at := float(i) / steps * last
+		var now := mini(int(at), last - 1)
+		if now != k:
+			k = now
+			before = path[maxi(k - 1, 0)]
+			one = path[k]
+			two = path[k + 1]
+			after = path[mini(k + 2, last)]
+		var x := at - k
+		var base := (one[2] as Vector3).cubic_interpolate(two[2], before[2], after[2], x)
 		# The point runs on a circle around the hand, not along the chords.
-		var from: Vector3 = four[1][1] - four[1][2]
-		var to: Vector3 = four[2][1] - four[2][2]
-		var way := from.cubic_interpolate(to, four[0][1] - four[0][2], four[3][1] - four[3][2], at - k)
-		rows.append([base + way.normalized() * lerpf(from.length(), to.length(), at - k), base])
-	_trail.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _trail_material)
-	for i in TRAIL_ROWS:
-		for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)]:
-			_trail.surface_set_uv(Vector2(float(i + corner.x) / TRAIL_ROWS, corner.y))
-			_trail.surface_add_vertex(rows[i + corner.x][corner.y])
-	_trail.surface_end()
+		var from: Vector3 = one[1] - one[2]
+		var to: Vector3 = two[1] - two[2]
+		var way := from.cubic_interpolate(to, before[1] - before[2], after[1] - after[2], x)
+		var old := lerpf(one[0], two[0], x)
+		# What the blade left behind spreads and flutters while it goes out.
+		var reach := lerpf(from.length(), to.length(), x) * (1.0 + old * (0.10 + 0.10 * sin(at * 1.9 + i * 0.7)))
+		var life := Color(clampf(lerpf(one[3], two[3], x) * (1.0 - old), 0.0, 1.0), 0.0, 0.0)
+		var along := float(i) / steps
+		places[i * 2] = base + way.normalized() * reach
+		places[i * 2 + 1] = base
+		colors[i * 2] = life
+		colors[i * 2 + 1] = life
+		ways[i * 2] = Vector2(along, 0.0)
+		ways[i * 2 + 1] = Vector2(along, 1.0)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = places
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = ways
+	_trail.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLE_STRIP, arrays)
+	_trail.surface_set_material(_trail.get_surface_count() - 1, _trail_material)
 
 
 ## The point is what lies farthest from the hand; the light reaches down to a third of the blade.
@@ -472,6 +587,11 @@ func burn(delta: float, time: float) -> bool:
 	var angle := 1.42 * fall * fall - 0.10 * absf(sin(landed * 11.0)) * exp(-landed * 7.0)
 	body.rotation = Vector3(angle, 0.0, 0.28 * smoothstep(0.0, 0.5, time) * model._recoil_side)
 	body.position = Vector3(0.0, 0.10 * sin(PI * fall) + 0.10 * fall, 0.25 * fall)
+	if model._fall_way != Vector3.ZERO:
+		# Swept off its feet: the body tips over at once.
+		angle += 1.42 * (1.0 - (1.0 - fall) * (1.0 - fall) - fall * fall)
+		body.basis = Basis(Vector3.UP.cross(model._fall_way), angle) * Basis(Vector3.UP, 0.5 * smoothstep(0.0, 0.5, time) * model._recoil_side)
+		body.position = Vector3.UP * 0.10 * fall + model.thrown(time)
 	body.scale = Vector3.ONE
 	advance(delta)
 	return _burnt < 1.0
@@ -493,6 +613,8 @@ func reset() -> void:
 	_squash = 0.0
 	_squash_speed = 0.0
 	_paths.clear()
+	_left_paths.clear()
+	_white = 0.0
 	_trail.clear_surfaces()
 
 #endregion
