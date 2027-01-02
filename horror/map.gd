@@ -63,6 +63,15 @@ const TEST_PLAN: Array[String] = [
 static var plan: Array[String] = HUNT_PLAN
 
 var seals: Array[Node3D] = []
+## The plan that this map follows.
+var drawn: Array[String] = plan
+
+const PARTS := 6
+var _in_parts := false
+var _built := 0
+var _rust: StandardMaterial3D
+## One after the other the rooms and the decay draw from it.
+var _dice := RandomNumberGenerator.new()
 
 var _lamps: Array[OmniLight3D] = []
 ## How near something must pass a lamp to make it falter, and how many claw marks stay.
@@ -137,7 +146,37 @@ static func past_gate(at: Vector3) -> bool:
 	return at.z > exit.z - CELL * 0.4 and absf(at.x - exit.x) < CELL
 
 
+## With `in_parts` nothing is built until somebody calls build_part, PARTS times.
+func _init(in_parts := false) -> void:
+	_in_parts = in_parts
+
+
 func _ready() -> void:
+	set_process(false)
+	if not _in_parts:
+		finish()
+
+
+func finish() -> void:
+	while _built < PARTS:
+		build_part()
+
+
+func build_part() -> void:
+	match _built:
+		0: _raise_walls()
+		1: _hang_lamps()
+		2: _furnish(_rust)
+		3: _fit_rooms(_rust)
+		4: _decay(_dice)
+		5:
+			_sign_ways()
+			_dress_gate(_rust)
+	_built += 1
+	set_process(_built >= PARTS)
+
+
+func _raise_walls() -> void:
 	var walls := StaticBody3D.new()
 	add_child(walls)
 	var spots: Array[Array] = []
@@ -166,10 +205,12 @@ func _ready() -> void:
 	_slab(Vector3(0, -0.5, 0), size, floor_look)
 	_slab(Vector3(0, HEIGHT + 0.5, 0), size, _surface("ceiling", Color(0.3, 0.3, 0.3), 0.3))
 
-	var rust := _surface("rust", Color(0.55, 0.45, 0.4), 0.5)
-	rust.metallic = 0.6
-	_gate = _slab(places("G")[0] + Vector3.UP * HEIGHT / 2, Vector3(CELL, HEIGHT, 0.6), rust)
+	_rust = _surface("rust", Color(0.55, 0.45, 0.4), 0.5)
+	_rust.metallic = 0.6
+	_gate = _slab(places("G")[0] + Vector3.UP * HEIGHT / 2, Vector3(CELL, HEIGHT, 0.6), _rust)
 
+
+func _hang_lamps() -> void:
 	for cell in places("L"):
 		var spot := cell + _to_middle(cell)
 		var lamp := OmniLight3D.new()
@@ -185,10 +226,6 @@ func _ready() -> void:
 		add_child(lamp)
 		_lamps.append(lamp)
 		_prop("hanging_industrial_lamp", spot + Vector3.UP * HEIGHT, 0.0, false, 0.55)
-	_furnish(rust)
-	_fit_rooms(rust)
-	_sign_ways()
-	_dress_gate(rust)
 
 
 ## Hangs a stain of the ward into its area.
@@ -333,9 +370,9 @@ static func _room_at(column: int, row: int) -> int:
 	return -1
 
 
-## Floors, furniture and door frames of the rooms, and the decay on all walls.
+## Floors, furniture and door frames of the rooms.
 func _fit_rooms(rust: Material) -> void:
-	var random := RandomNumberGenerator.new()
+	var random := _dice
 	random.seed = 4177
 	var wood := _surface("wood", Color(0.3, 0.24, 0.2), 0.4)
 	var white := _surface("tile", Color(0.34, 0.4, 0.38), 0.7)
@@ -381,7 +418,6 @@ func _fit_rooms(rust: Material) -> void:
 		if use in ["surgery", "morgue", "office"]:
 			_prop("hanging_industrial_lamp", lamp_at, 0.0, false, 0.7)
 	_frames(rust)
-	_decay(random)
 
 
 ## A rusty frame in every doorway.

@@ -29,8 +29,8 @@ func _ready() -> void:
 		print("BODY %-8s %6.0f %6.0f %6.0f %6.0f  %.0f (%d x %d)" % [stats.display_name, pose, fx, bones, whole, bones - bare, columns, body._rows])
 		if columns > 0:
 			var still := Transform3D.IDENTITY
-			print("BODY    step %.0f, bodies %.0f, frame %.0f, one pose %.1f" % [_time(func() -> void: body._swing(still, Basis.IDENTITY)),
-					_time(func() -> void: body._collect_bodies(still, still, still)), _time(func() -> void: body._cloth_frame(body._rest, 0, 0)),
+			print("BODY    step %.0f, bodies %.0f, frame %.0f, one pose %.1f" % [_time(func() -> void: body._swing(still)),
+					_time(func() -> void: body._collect_bodies(still, still)), _time(func() -> void: body._cloth_frame(body._rest, 0, 0)),
 					_time(func() -> void: body.set_bone_pose(0, still))])
 		model.queue_free()
 	print("BODY all nine %.0f" % sum)

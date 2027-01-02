@@ -231,7 +231,7 @@ hangs = ((kind == 1) & (z < getattr(C, 'CAPE_FREE', 9))) | ((kind == 2) & (along
 faces = np.array([list(f.vertices) for f in me.polygons]); spots = list(co); source = list(range(n)); weights = list(W); twin = {}; split = 0
 for f in faces:
     k = kind[f]
-    if len(set(k)) == 1 or not (hangs[f].any() or (4 in k and (1 in k or (z[f] < C.ARMPIT - 0.02).all()))): continue
+    if len(set(k)) == 1 or not (hangs[f].any() or (4 in k and (1 in k and z[f].min() < getattr(C, 'CUT_BELOW', 9) or (z[f] < C.ARMPIT - 0.02).all()))): continue
     own = next((v for v in (1, 2, 3, 0, 4) if (k == v).sum() >= 2), k.max()); mates = [v for v in f if kind[v] == own]; split += 1
     for c in range(3):
         v = f[c]
@@ -314,8 +314,8 @@ spot = nodes.new('ShaderNodeVectorMath'); spot.operation = 'ADD'; spot.inputs[1]
 mat = bpy.data.materials.new('Body'); mat.use_nodes = True; low.data.materials.clear(); low.data.materials.append(mat)
 images = {}
 kinds = [('color', False), ('normal', True), ('grm', True)]
-# What glows by its colour needs to know where it is.
-if hasattr(C, 'glows'): kinds.append(('place', True))
+# What glows by its colour, or gets another one, needs to know where it is.
+if hasattr(C, 'glows') or hasattr(C, 'repaint'): kinds.append(('place', True))
 for key, plain in kinds:
     img = bpy.data.images.new(key, C.TEXTURE, C.TEXTURE, float_buffer=key == 'place')
     if plain: img.colorspace_settings.name = 'Non-Color'
@@ -389,6 +389,9 @@ if hasattr(C, 'glows'):
     if hasattr(C, 'finish'): skin_colour[..., :3], light = C.finish(skin_colour[..., :3], light, where, there)
     for axis in (0, 1): light = (np.roll(light, 1, axis) + 2 * light + np.roll(light, -1, axis)) / 4
     grm = texels('grm').copy(); grm[..., 0] = np.maximum(grm[..., 0], light); keep('grm', grm); keep('color', skin_colour); print('GLOW', round(float(light.mean()) * 100, 2), '%')
+if hasattr(C, 'repaint') and not hasattr(C, 'glows'):
+    where = texels('place')[..., :3] - 1; there = where[..., 2] > -0.6; skin_colour = texels('color').copy()
+    skin_colour[..., :3] = np.where(there[..., None], C.repaint(skin_colour[..., :3], where), skin_colour[..., :3]); keep('color', skin_colour)
 if hasattr(C, 'GAMMA'):
     lifted = texels('color').copy(); lifted[..., :3] = np.clip(lifted[..., :3], 0, 1) ** C.GAMMA; keep('color', lifted)
 

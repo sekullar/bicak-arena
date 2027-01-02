@@ -13,7 +13,7 @@ const SETTINGS_PATH := "user://oyuncu.cfg"
 const GLIDE_SECONDS := 0.2
 enum Page { HOME, CHARACTERS, MATCH, JOIN }
 ## Where the character stands on each page, as a share of the width.
-const PLACES: Array[float] = [0.68, 0.45, 0.85, 0.85]
+const PLACES: Array[float] = [MenuSheet.HOME, 0.45, 0.85, 0.85]
 
 ## Combo rules for a game started here.
 var combos_on := true
@@ -94,8 +94,18 @@ func _ensure_built() -> void:
 	_build_message()
 	set_lan_games([])
 	_select_map(int(_saved("harita", 0)))
-	_select_character(int(_saved("karakter", 0)), false)
+	_selected_character = clampi(int(_saved("karakter", 0)), 0, Match.CHARACTERS.size() - 1)
+	_screen.show_character(_selected_character)
 	open_page(Page.HOME)
+	# The figure comes with the next picture: it takes as long as everything else here together.
+	add_to_group(Passage.BUSY)
+
+
+func _process(_delta: float) -> void:
+	set_process(false)
+	remove_from_group(Passage.BUSY)
+	if _stage.model == null:
+		_stage.show_character(_selected_character)
 
 
 #region Pages
@@ -177,7 +187,7 @@ func _build_home() -> Control:
 	_add_word(column, "Oyun kur", _open_match.bind(true))
 	_join_word = _add_word(column, "Oyuna katıl", open_page.bind(Page.JOIN))
 	_add_word(column, "Karakterler", open_page.bind(Page.CHARACTERS))
-	_add_word(column, "Karanlık Mühür (beta)", func() -> void: get_tree().change_scene_to_file("res://horror/horror.tscn"))
+	_add_word(column, "Karanlık Mühür (beta)", Passage.to.bind(Passage.HORROR))
 	_add_word(column, "Ayarlar", settings_requested.emit, 26)
 	_add_word(column, "Çıkış", quit_requested.emit, 26)
 	var page := _new_page(column)

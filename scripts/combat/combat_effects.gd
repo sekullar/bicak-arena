@@ -142,7 +142,7 @@ func _process(_delta: float) -> void:
 			continue
 		var feet := _chest(fighter) - Vector3.UP * 1.05
 		if not _slides.has(fighter.id):
-			play_at(match_, &"slide", feet)
+			play_at(match_, &"slide", feet, 3.0, 1.1)
 			_slides[fighter.id] = _dust(feet)
 		_slides[fighter.id].global_position = feet
 

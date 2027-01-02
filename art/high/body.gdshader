@@ -17,11 +17,21 @@ uniform float rim_strength = 0.10;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 aura_color : source_color = vec4(1.0);
 uniform float aura : hint_range(0.0, 1.0) = 0.0;
+// Thin cloth wins against what lies less than this under it, in metres: an elbow or a plate does not show through.
+uniform float over = 0.07;
 
 varying vec3 v_local_pos;
 
 void vertex() {
 	v_local_pos = VERTEX;
+	float cloth = textureLod(kind_map, UV, 0.0).r;
+	if (over > 0.0 && !IN_SHADOW_PASS && cloth > 0.12 && cloth < 0.40) {
+		// Only its outside. A step straight towards the eye changes the depth and not the picture.
+		float outside = smoothstep(0.0, 0.35, dot(normalize(VERTEX.xz + vec2(0.0, 0.0001)), NORMAL.xz));
+		vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+		vec3 there = normalize(eye - VERTEX);
+		VERTEX += there * over * outside * smoothstep(0.05, 0.45, dot(there, NORMAL));
+	}
 }
 
 void fragment() {

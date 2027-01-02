@@ -15,6 +15,7 @@ const PITCH_LIMIT := deg_to_rad(89.0)
 const EYE_HEIGHT := 1.6
 const BASE_FOV := 95.0
 const MAX_FOV_KICK := 12.0
+const SLIDE_FOV_KICK := 17.0
 ## Shrinking the weapon towards the eye looks identical but keeps it inside the
 ## body, so it cannot poke through walls.
 const VIEWMODEL_SCALE := 0.3
@@ -33,8 +34,8 @@ const CLICK_WAIT := Vector2(0.15, 0.3)
 ## So long a swing that met nobody goes on looking for somebody.
 const WINDOW_QUICK := 0.08
 const WINDOW_HEAVY := 0.1
-const SLIDE_DROP := 0.55
-const SLIDE_LEAN := 0.05
+const SLIDE_DROP := 0.7
+const SLIDE_LEAN := 0.085
 
 @export var match_: Match
 @export var camera: Camera3D
@@ -482,8 +483,8 @@ func _process(delta: float) -> void:
 	# Only the picture moves; the aim in _yaw and _pitch stays exact.
 	camera.rotation = Vector3(_pitch, _yaw, _roll + _lean) + motion + trembling
 	var speed := Vector2(_fighter.velocity.x, _fighter.velocity.z).length()
-	var kick := clampf((speed - _fighter.stats.run_speed) * 1.5, 0.0, MAX_FOV_KICK)
-	_speed_fov = lerpf(_speed_fov, kick, 1.0 - exp(-8.0 * delta))
+	var kick := clampf((speed - _fighter.stats.run_speed) * 1.5, 0.0, SLIDE_FOV_KICK if sliding else MAX_FOV_KICK)
+	_speed_fov = lerpf(_speed_fov, kick, 1.0 - exp(-(18.0 if sliding else 8.0) * delta))
 	_zoom = lerpf(_zoom, 0.0, 1.0 - exp(-11.0 * delta))
 	camera.fov = BASE_FOV + _speed_fov - _zoom + sin(_dizzy_time * 2.7) * 9.0 * _dizzy
 	if _viewmodel != null:

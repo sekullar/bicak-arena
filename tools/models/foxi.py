@@ -39,7 +39,7 @@ def is_tail(x, y, z, tint):
 def is_cape(x, y, z, tint):
     r, g, b = tint.T
     purple = (b > 1.15 * g) & (b > 0.9 * r)
-    return (z < 0.262) & (z > 0.018) & ((y > np.interp(z, [0.02, 0.15, 0.26], [0.074, 0.070, 0.066])) | purple & (y > 0.040) & (x > 0.13))
+    return (z < 0.262) & (z > 0.018) & ((y > np.interp(z, [0.02, 0.15, 0.26], [0.074, 0.070, 0.066])) | purple & (y > -0.035) & (x > 0.105))
 
 
 def is_apron(x, y, z, tint):

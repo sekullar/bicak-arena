@@ -15,6 +15,8 @@ Oyun her açılışta yeni sürüme bakar, varsa kendisi indirip yeniden açıl�
 
 - Çalıştırma: Godot 4.8 ile `scenes/main.tscn`.
 - Testler: `godot --headless --path . res://tests/test_combat.tscn` (`tests/` altındaki her `test_*.tscn`).
+- Açılış: `scenes/start.tscn` yükleme çubuğunu gösterir (`scripts/passage.gd`). Yeni script eklenince `python tools/load_order.py` yükleme sırasını yeniler; `release.py` bunu kendisi de yapar.
+- İkon: `python tools/make_icon.py`. Yükleme ekranı değişirse motorun ilk resmi `art/preview/start_shot.tscn` ile yeniden çekilir.
 - Yeni sürüm: `python tools/release.py 1.0.1`, sonra `build/release` içindekiler `v1.0.1` sürümüne eklenir.
 
 Seslerin kaynakları ve kullanım şartları: `audio/CREDITS.txt`.

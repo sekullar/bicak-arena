@@ -91,15 +91,23 @@ static func source() -> String:
 func _ready() -> void:
 	layer = 60
 	_build()
-	if not OS.has_feature("template") or (DisplayServer.get_name() == "headless" and source() == SOURCE):
-		return
-	if _pass_on():
+	if not _is_used() or _pass_on():
 		return
 	_clean_up()
 	_request = HTTPRequest.new()
 	_request.timeout = CHECK_SECONDS
 	add_child(_request)
 	_ask()
+
+
+## Only an exported game updates itself, and a test without a window only from its own server.
+static func _is_used() -> bool:
+	return OS.has_feature("template") and (DisplayServer.get_name() != "headless" or source() != SOURCE)
+
+
+## True when this program has handed over to a newer copy of itself and is about to close.
+static func passes_on() -> bool:
+	return _is_used() and _pass_on()
 
 
 ## The time runs on while the start makes the picture stand still, so a slow computer would never get its answer:
@@ -270,7 +278,7 @@ static func _copies() -> PackedStringArray:
 
 
 ## On the Mac the application the player knows hands over to the newest copy.
-func _pass_on() -> bool:
+static func _pass_on() -> bool:
 	if platform() != "mac" or _program().begins_with(ProjectSettings.globalize_path(COPIES)):
 		return false
 	var best := ""
@@ -298,7 +306,7 @@ func _clean_up() -> void:
 			OS.execute("/bin/rm", ["-rf", ProjectSettings.globalize_path(COPIES).path_join(version)])
 
 
-func _start(program: String) -> void:
+static func _start(program: String) -> void:
 	var arguments := OS.get_cmdline_args()
 	# A test without a window must not open one now.
 	if DisplayServer.get_name() == "headless" and "--headless" not in arguments:

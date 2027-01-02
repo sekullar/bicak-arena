@@ -7,6 +7,7 @@ var folder := ""
 
 
 func _ready() -> void:
+	Passage.hurried = true
 	folder = OS.get_cmdline_user_args()[0]
 	game = load("res://horror/horror.tscn").instantiate()
 	game.name = "Horror"

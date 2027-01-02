@@ -53,13 +53,26 @@ var level := LOW
 ## The realistic look, in medium and high quality.
 var high := false
 var display := DisplaySettings.new()
-var performance := PerformanceLog.new()
+## Made when somebody first asks: it knows the whole game, and everything this script names loads before the first picture.
+var performance: Node:
+	get:
+		if performance == null:
+			performance = load("res://scripts/graphics/performance_log.gd").new()
+			add_child(performance)
+		return performance
 ## Strength of all camera shaking, 0 to 1.5.
 var shake := 1.0
 var _low_codes: Dictionary[String, String] = {}
 var _high_codes: Dictionary[String, String] = {}
 var _shaders: Dictionary[String, Shader] = {}
 var _details: Texture2DArray
+var _wanted := LOW
+## The levels that were in use since the start of the game.
+var _seen: Dictionary[int, bool] = {}
+var _layer_files: Array = []
+var _layers: Array[Image] = []
+## The task that reads the layers, -1 for none.
+var _reading := -1
 ## Every material with a drawn outline; high quality takes the outline off, which halves the drawing.
 var _outlined: Array[WeakRef] = []
 var _tidy_at := 512
@@ -75,7 +88,6 @@ func _ready() -> void:
 	display.name = "Display"
 	add_child(display)
 	display.read(settings)
-	add_child(performance)
 	shake = clampf(float(settings.get_value("grafik", "sarsinti", 1.0)), 0.0, 1.5)
 	# Laptops without an own graphics card start with the light version.
 	var strong := RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
@@ -85,9 +97,31 @@ func _ready() -> void:
 		wanted = LOW
 	if OS.has_environment("BICAK_GRAFIK"):
 		wanted = maxi(["dusuk", "orta", "yuksek"].find(OS.get_environment("BICAK_GRAFIK")), LOW)
-	set_level(wanted)
-	display.apply()
+	_wanted = wanted
 	get_tree().auto_accept_quit = false
+	# At the start of the game the first picture comes before the work, see Passage.
+	if get_tree().current_scene is Passage:
+		display.apply()
+	else:
+		settle()
+
+
+## Takes on the quality that the settings ask for.
+func settle() -> void:
+	set_level(_wanted)
+	display.apply()
+
+
+## Reads the surfaces of the realistic look beside the game, so that `settle` does not have to.
+func prepare() -> void:
+	if _wanted == LOW or _details != null or _reading >= 0:
+		return
+	_find_layers()
+	_reading = WorkerThreadPool.add_group_task(_read_layer, _layer_files.size())
+
+
+func is_prepared() -> bool:
+	return _reading < 0 or WorkerThreadPool.is_group_task_completed(_reading)
 
 
 func _notification(what: int) -> void:
@@ -104,7 +138,7 @@ func leave_game() -> void:
 	BackgroundLoads.closed = true
 	# Nothing may start anything new.
 	get_tree().paused = true
-	while BackgroundLoads.any_loading() and Time.get_ticks_msec() < until:
+	while (BackgroundLoads.any_loading() or not is_prepared()) and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 	if not BackgroundLoads.any_loading():
 		BackgroundLoads.collect()
@@ -125,7 +159,14 @@ func set_high(on: bool) -> void:
 	set_level(HIGH if on else LOW)
 
 
+## The graphics card prepares everything anew when a level is seen for the first time since the start, and on every way
+## between the drawn look and the realistic one.
+func is_slow(wanted: int) -> bool:
+	return wanted != level and (not _seen.has(wanted) or (wanted == LOW) != (level == LOW))
+
+
 func set_level(wanted: int) -> void:
+	_seen[wanted] = true
 	if wanted == level:
 		return
 	level = wanted
@@ -224,21 +265,35 @@ func light_up(key: String, material: Material) -> void:
 		plain.albedo_color = Color(2.6, 2.6, 2.6) if high else Color.WHITE
 
 
+func _find_layers() -> void:
+	_layer_files = Array(DirAccess.get_files_at(LAYERS)).filter(func(file: String) -> bool: return file.ends_with(".layer"))
+	_layer_files.sort()
+	_layers.resize(_layer_files.size())
+
+
+func _read_layer(index: int) -> void:
+	var file: String = _layer_files[index]
+	var image := Image.new()
+	if image.load_webp_from_buffer(FileAccess.get_file_as_bytes(LAYERS + "/" + file)) != OK:
+		push_error("Kaplama okunamadı: " + file)
+		image = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
+		image.fill(Color(0.5, 0.7, 0.5, 0.5))
+	image.convert(Image.FORMAT_RGBA8)
+	image.generate_mipmaps()
+	_layers[index] = image
+
+
 func _load_details() -> void:
-	var files: Array = Array(DirAccess.get_files_at(LAYERS)).filter(func(file: String) -> bool: return file.ends_with(".layer"))
-	files.sort()
-	var layers: Array[Image] = []
-	for file: String in files:
-		var image := Image.new()
-		if image.load_webp_from_buffer(FileAccess.get_file_as_bytes(LAYERS + "/" + file)) != OK:
-			push_error("Kaplama okunamadı: " + file)
-			image = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
-			image.fill(Color(0.5, 0.7, 0.5, 0.5))
-		image.convert(Image.FORMAT_RGBA8)
-		image.generate_mipmaps()
-		layers.append(image)
+	if _reading >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_reading)
+		_reading = -1
+	else:
+		_find_layers()
+		for index in _layer_files.size():
+			_read_layer(index)
 	_details = Texture2DArray.new()
-	_details.create_from_images(layers)
+	_details.create_from_images(_layers)
+	_layers.clear()
 	RenderingServer.global_shader_parameter_set("surface_details", _details)
 
 

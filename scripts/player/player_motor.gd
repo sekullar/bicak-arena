@@ -18,15 +18,17 @@ const CARRY_BRAKE := 28.0
 ## A push by an enemy is not kept: knockback goes as far as ever.
 const SHOVE_SECONDS := 0.35
 const SLIDE_BUFFER := 0.2
-const SLIDE_PAUSE := 0.35
-const SLIDE_SHORT := 0.45
-const SLIDE_LONG := 0.75
+const SLIDE_PAUSE := 0.25
+const SLIDE_SHORT := 0.5
+const SLIDE_LONG := 0.8
 ## Speed at the start of a slide against running or sprinting, and how often there is anything to gain.
-const SLIDE_BOOST := 1.28
-const SLIDE_BOOST_PAUSE := 2.5
-const SLIDE_BRAKE := 5.0
+const SLIDE_BOOST := 1.5
+const SLIDE_BOOST_PAUSE := 2.0
+const SLIDE_BRAKE := 8.0
+## Nothing slows a body in the air: a jump out of a slide takes only this much along, else hopping would beat running by far.
+const SLIDE_JUMP := 1.3
 ## Radians per second.
-const SLIDE_TURN := 1.6
+const SLIDE_TURN := 2.0
 
 @export var stats: CharacterStats
 
@@ -68,6 +70,8 @@ var _shoved_left := 0.0
 var _slide_left := 0.0
 var _slide_wait := 0.0
 var _slide_rest := 0.0
+## Speed that a jump out of the running slide keeps at most.
+var _slide_keeps := 0.0
 var _boost_rest := 0.0
 
 
@@ -181,10 +185,12 @@ func _run_slide(cmd: PlayerCommand, grounded: bool, delta: float) -> void:
 	_slide_wait = 0.0
 	var long := speed > lerpf(stats.run_speed, stats.sprint_speed, 0.5) * speed_scale
 	_slide_left = SLIDE_LONG if long else SLIDE_SHORT
+	var own := (stats.sprint_speed if long else stats.run_speed) * speed_scale
+	# Speed out of an ability is not the slide's to take away.
+	_slide_keeps = maxf(own * SLIDE_JUMP, speed)
 	if _boost_rest <= 0.0:
 		_boost_rest = SLIDE_BOOST_PAUSE
-		var goal := (stats.sprint_speed if long else stats.run_speed) * SLIDE_BOOST * speed_scale
-		var scale_ := maxf(goal / speed, 1.0)
+		var scale_ := maxf(own * SLIDE_BOOST / speed, 1.0)
 		velocity.x *= scale_
 		velocity.z *= scale_
 
@@ -365,6 +371,10 @@ func try_wall_jump(boost: float) -> bool:
 func _try_jump() -> void:
 	if _coyote_left > 0.0:
 		velocity.y = stats.jump_velocity
+		if is_sliding():
+			var flat := Vector2(velocity.x, velocity.z).limit_length(_slide_keeps)
+			velocity.x = flat.x
+			velocity.z = flat.y
 		stop_slide()
 		_coyote_left = 0.0
 		_buffer_left = 0.0

@@ -885,6 +885,11 @@ func _skin_key() -> String:
 	return "foxi"
 
 
+## The short cape lies over both elbows.
+func _skin_look() -> Dictionary:
+	return {"over": 0.12}
+
+
 func _skin_keeps() -> Array[Node3D]:
 	return [_sickle_root, _weight_pivot]
 

@@ -3,6 +3,7 @@ extends Node
 
 
 func _ready() -> void:
+	Passage.hurried = true
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	var game: Node3D = load("res://horror/horror.tscn").instantiate()

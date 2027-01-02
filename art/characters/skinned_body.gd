@@ -10,8 +10,20 @@ const SIDES: Array[String] = ["_l", "_r"]
 ## Farthest turn of a hand against its forearm.
 const WRIST := 1.15
 const STEP := 1.0 / 60.0
-## Steepest climb of a piece of cloth away from where it hangs, as the upward share of its length.
-const MOST_RISE := 0.25
+## Weight of the cloth, more than it has in the world, so that it soon comes to rest.
+const HEAVY := 14.0
+## Push of the air by the speed of the body, and the most of it: a run lifts a cape by about 25 degrees, and nothing
+## by more than 40.
+const DRAG := 0.95
+const MOST_DRAG := 11.0
+## Share of a change of speed that the cloth feels.
+const LAG := 0.20
+## Share of a turn that the cloth stays behind.
+const LATE := 0.35
+## Share of its own speed that the cloth keeps in every step.
+const LOOSE := 0.92
+## Least fall of a piece of cloth, as the downward share of its length. On a bent back it may lie flatter.
+const LEAST_FALL := 0.64
 
 ## For measurements.
 static var enabled := true
@@ -52,8 +64,16 @@ var _wide := PackedFloat32Array()
 var _two := PackedFloat32Array()
 ## The joint that carries the cloth.
 var _held_by := "torso"
+## The cloth below this node, so that it goes along with the body by itself, now and one step ago.
 var _points := PackedVector3Array()
 var _last := PackedVector3Array()
+## Per place: how close it may come to the trunk.
+var _near := PackedFloat32Array()
+## Where the body was, its speed, and what the cloth feels of them.
+var _was := Transform3D.IDENTITY
+var _pace := Vector3.ZERO
+var _air := Vector3.ZERO
+var _down := Vector3.DOWN
 var _time_left := 0.0
 var _clock := 0.0
 var _bodies := PackedVector3Array()
@@ -325,7 +345,9 @@ func _lay_cape(at: Dictionary[String, Vector3], binds: Dictionary[String, Transf
 		var r := i % _rows
 		_long.append(_rest[i].distance_to(_rest[i - 1]) if r > 0 else 0.0)
 		_wide.append(_rest[i].distance_to(_rest[i - _rows]) if i >= _rows else 0.0)
-		_two.append(_rest[i].distance_to(_rest[i - 2]) * 0.72 if r > 1 else 0.0)
+		_two.append(_rest[i].distance_to(_rest[i - 2]) * 0.86 if r > 1 else 0.0)
+		var inside := Vector3(0.0, clampf(_rest[i].y, -0.08, 0.32), 0.0)
+		_near.append(minf(model.skin_width() * 0.95, _rest[i].distance_to(inside)))
 	for c in _columns:
 		var out := Vector3.BACK
 		if at.has("skirt"):
@@ -347,69 +369,102 @@ func _cloth_frame(points: PackedVector3Array, c: int, r: int) -> Transform3D:
 	return Transform3D(Basis(aside, -down, aside.cross(-down)), points[here])
 
 
-## Cloth from a few points in the world: it lags behind, hangs down and stays off the body.
+## Cloth from a few points: it lags behind, hangs down and stays off the body.
 func _hang(delta: float, hips: Transform3D, torso: Transform3D) -> void:
 	var here := global_transform.orthonormalized() if is_inside_tree() else Transform3D.IDENTITY
-	var chest := here * (hips if _held_by == "hips" else torso)
+	var chest := hips if _held_by == "hips" else torso
 	var count := _rest.size()
-	var fresh := _points.size() != count or (_points[0] - chest * _rest[0]).length() > 2.5
-	if fresh:
+	if _points.size() != count:
 		_points.resize(count)
 		for i in count:
 			_points[i] = chest * _rest[i]
 		_last = _points.duplicate()
-	_collect_bodies(here, hips, torso)
+		_was = here
+	_feel(delta, here)
+	_collect_bodies(hips, torso)
 	_time_left = minf(_time_left + delta, STEP * 3.0)
 	while _time_left >= STEP:
 		_time_left -= STEP
-		_clock += STEP
-		_swing(chest, here.basis)
-	if delta <= 0.0 and not fresh:
-		return
-	var back := here.affine_inverse()
+		_swing(chest)
 	var seen := PackedVector3Array()
 	# Between two steps the cloth goes on with the body.
-	var shift := chest * _rest[_rows * (_columns / 2)] - _points[_rows * (_columns / 2)]
+	var middle := _rows * (_columns / 2)
+	var shift := chest * _rest[middle] - _points[middle]
 	for i in count:
-		seen.append(back * (_points[i] + shift))
-	for c in _columns:
-		seen[c * _rows] = back * chest * _rest[c * _rows]
+		seen.append(chest * _rest[i] if i % _rows == 0 else _points[i] + shift)
 	for c in _columns:
 		for r in _rows - 1:
 			_put("cape_%d_%d" % [c, r], _cloth_frame(seen, c, r))
 
 
-func _swing(chest: Transform3D, stand: Basis) -> void:
+## What the cloth notices of the way of the body through the world.
+func _feel(delta: float, here: Transform3D) -> void:
+	_down = Vector3.DOWN * here.basis
+	if delta <= 0.0:
+		return
+	var moved := here.origin - _was.origin
+	var before := _pace
+	if moved.length() > 1.5:
+		# Put down somewhere else.
+		_pace = Vector3.ZERO
+		before = Vector3.ZERO
+	else:
+		_pace = _pace.lerp(moved / delta, 1.0 - exp(-10.0 * delta))
+	_air = (-_pace * DRAG - (_pace - before) / delta * LAG).limit_length(MOST_DRAG) * here.basis
+	var turned := wrapf(here.basis.get_euler().y - _was.basis.get_euler().y, -PI, PI)
+	_was = here
+	if absf(turned) > 0.001:
+		var late := Basis(Vector3.UP, clampf(-turned * LATE, -0.3, 0.3))
+		for i in _points.size():
+			if i % _rows > 0:
+				_points[i] = late * _points[i]
+				_last[i] = late * _last[i]
+
+
+func _swing(chest: Transform3D) -> void:
 	# Copies, as reading a field of the object again and again is slow.
 	var points := _points
 	var last := _last
 	var rows := _rows
 	var count := points.size()
-	var push := (Vector3.DOWN * 11.0 + stand * Vector3(sin(_clock * 1.7) * 0.5, 0.0, 0.6 + 0.5 * sin(_clock * 2.6))) * STEP * STEP
-	var aside := stand.x * 0.5 * STEP * STEP
-	var stiff := 0.06 if _held_by == "hips" else 0.012
+	var skirt := _held_by == "hips"
+	var near := _near
+	var wind := 0.8 + 0.25 * _air.length()
+	_clock += STEP * (0.8 + 0.12 * _air.length())
+	var push := (_down * HEAVY + _air + Vector3(sin(_clock * 1.7) * 0.4, 0.0, 0.3 + 0.4 * sin(_clock * 2.6)) * wind) * STEP * STEP
+	var aside := Vector3.RIGHT * 0.5 * wind * STEP * STEP
+	# The shape that it was sewn in, below the shoulders but upright.
+	var sewn := chest.basis if skirt else _upright(chest.basis)
+	var stiff := 0.06 if skirt else 0.03
 	for i in count:
-		var at := points[i]
 		if i % rows == 0:
-			last[i] = at
 			points[i] = chest * _rest[i]
+			last[i] = points[i]
 			continue
-		var pace := ((at - last[i]) * 0.955).limit_length(0.14)
+		var at := points[i]
+		var pace := ((at - last[i]) * LOOSE).limit_length(0.08)
 		last[i] = at
-		# A little of its sewn shape; a stiff skirt keeps more of it.
-		points[i] = (at + pace + push + aside * sin(_clock * 3.1 + i * 1.7)).lerp(chest * _rest[i], stiff)
-	var escape := PackedVector3Array()
-	for c in _columns:
-		escape.append(stand.z if _escape[c] == Vector3.BACK else (chest.basis * _escape[c]).normalized())
+		var top := i - i % rows
+		points[i] = (at + pace + push + aside * sin(_clock * 3.1 + i * 1.7)).lerp(points[top] + sewn * (_rest[i] - _rest[top]), stiff)
 	var capsules := _thick.size()
 	var from := PackedVector3Array()
 	var line := PackedVector3Array()
 	for b in capsules:
-		var way := _bodies[b * 2 + 1] - _bodies[b * 2]
+		var along := _bodies[b * 2 + 1] - _bodies[b * 2]
 		from.append(_bodies[b * 2])
 		# Divided by the square of its length, so that the product is the share of the way.
-		line.append(way)
-		line.append(way / way.length_squared())
+		line.append(along)
+		line.append(along / along.length_squared())
+	# Per column and part of the body: the way out, backwards or outwards from a skirt, straight off that part.
+	var ways := PackedVector3Array()
+	for c in _columns:
+		for b in capsules:
+			var way := chest.basis * _escape[c]
+			if not skirt:
+				way = sewn.z if b == 0 else (sewn.z + Vector3.BACK).normalized()
+			var axis := line[b * 2].normalized()
+			var off := way - axis * way.dot(axis)
+			ways.append(off.normalized() if off.length() > 0.15 else way)
 	for round in 3:
 		for i in count:
 			var r := i % rows
@@ -422,12 +477,19 @@ func _swing(chest: Transform3D, stand: Basis) -> void:
 				var gap := at - points[other]
 				var wanted := _wide[i]
 				var length := maxf(gap.length(), 0.001)
-				# Cloth folds together easily, but does not stretch.
-				var fix := gap * ((length - wanted) / length * (0.5 if length > wanted else 0.12))
-				if length < wanted * 0.55:
-					fix -= gap * ((wanted * 0.55 - length) * 0.4 / length)
+				# Cloth does not stretch, and folds together only a little.
+				var fix := gap * ((length - wanted) / length * (0.5 if length > wanted else 0.25))
 				at -= fix
 				points[other] += fix
+				if not skirt and i >= rows * 2:
+					# Nor does one half swing over the other.
+					var flat := sewn * (_rest[i] - _rest[i - rows * 2])
+					var wide := flat.length()
+					var near_by := (at - points[i - rows * 2]).dot(flat) / wide
+					if near_by < wide * 0.8:
+						var apart := flat * ((wide * 0.8 - near_by) * 0.35 / wide)
+						at += apart
+						points[i - rows * 2] -= apart
 			# Heavy cloth does not fold back onto itself.
 			if r > 1:
 				var bow := at - points[i - 2]
@@ -439,49 +501,73 @@ func _swing(chest: Transform3D, stand: Basis) -> void:
 			if i % rows == 0:
 				continue
 			var at := points[i]
-			var way := escape[i / rows]
+			var first := i / rows * capsules
 			for b in capsules:
 				var on := from[b] + line[b * 2] * clampf((at - from[b]).dot(line[b * 2 + 1]), 0.0, 1.0)
 				var out := at - on
-				var thick := _thick[b]
+				var thick := near[i] if b == 0 else _thick[b]
 				var far := out.length_squared()
-				# It always escapes backwards, or outwards from a skirt.
-				if far >= thick * thick * 2.56:
+				if far >= thick * thick * 6.0:
 					continue
+				var way := ways[first + b]
 				var side := out.dot(way)
-				if far < thick * thick or side < 0.0:
-					at = on + (out + way * (0.05 - minf(side, 0.0))).normalized() * thick
+				var beside := far - side * side
+				if beside >= thick * thick:
+					continue
+				var depth := sqrt(thick * thick - beside)
+				if side < depth:
+					at += way * (depth - side)
+			# The body moves the cloth out of its way, but does not throw it.
+			last[i] += at - points[i]
 			points[i] = at
-	# The way around the body must not pull the cloth apart, and a lunge or a turn must not throw it up over the
-	# head. From the top down, so that each piece follows the one above where that one ended up.
+	# The way around the body must not pull the cloth apart, and nothing may throw it up. From the top down, so that
+	# each piece follows the one above where that one ended up.
+	var bent := LEAST_FALL if skirt else clampf(-chest.basis.y.normalized().dot(_down) - 0.12, 0.0, LEAST_FALL)
 	for i in count:
-		if i % rows == 0:
+		var r := i % rows
+		if r == 0:
 			continue
-		var fall := (points[i] - points[i - 1]).limit_length(_long[i] * 1.2)
-		var length := fall.length()
-		var held := points[i - 1] + fall
-		if fall.y > length * MOST_RISE:
-			var flat := Vector3(fall.x, 0.0, fall.z)
-			flat = flat.normalized() if flat.length() > 0.01 else escape[i / rows]
-			held = points[i - 1] + (flat * sqrt(1.0 - MOST_RISE * MOST_RISE) + Vector3.UP * MOST_RISE) * length
-			# Without speed of its own, or it would swing right back.
-			last[i] += held - points[i]
+		var piece := (points[i] - points[i - 1]).limit_length(_long[i] * 1.1)
+		var length := piece.length()
+		var held := points[i - 1] + piece
+		var least := lerpf(bent, LEAST_FALL, float(r - 1) / maxi(rows - 2, 1))
+		if not skirt and piece.dot(_down) < length * least:
+			var flat := piece - _down * piece.dot(_down)
+			flat = flat.normalized() if flat.length() > 0.01 else sewn.z
+			held = points[i - 1] + (flat * sqrt(1.0 - least * least) + _down * least) * length
+		# Without speed of its own, or it would swing right back.
+		last[i] += held - points[i]
 		points[i] = held
 	_points = points
 	_last = last
 
 
-## Trunk and legs as capsules in the world.
-func _collect_bodies(here: Transform3D, hips: Transform3D, torso: Transform3D) -> void:
+## Turned like the shoulders, but standing almost upright.
+func _upright(shoulders: Basis) -> Basis:
+	var side := shoulders.x - _down * shoulders.x.dot(_down)
+	if side.length() < 0.2:
+		return shoulders.orthonormalized()
+	side = side.normalized()
+	return Basis(side, -_down, side.cross(-_down)).slerp(shoulders.orthonormalized(), 0.3)
+
+
+## Trunk, legs and upper arms as capsules below this node.
+func _collect_bodies(hips: Transform3D, torso: Transform3D) -> void:
 	_bodies.clear()
 	_thick.clear()
-	_bodies.append_array([here * hips.origin, here * (torso * Vector3(0.0, 0.32, 0.0))])
+	_bodies.append_array([hips.origin, torso * Vector3(0.0, 0.32, 0.0)])
 	_thick.append(model.skin_width() * 0.95)
 	for s in SIDES:
 		var leg := get_bone_pose(_bones["leg" + s])
 		var shin := get_bone_pose(_bones["shin" + s])
 		var foot := get_bone_pose(_bones["foot" + s])
-		_bodies.append_array([here * leg.origin, here * shin.origin, here * shin.origin, here * foot.origin])
+		_bodies.append_array([leg.origin, shin.origin, shin.origin, foot.origin])
 		_thick.append_array([model.skin_width() * 0.80, model.skin_width() * 0.55])
+	if _held_by == "torso":
+		for s in SIDES:
+			var arm := get_bone_pose(_bones["arm" + s])
+			var elbow := get_bone_pose(_bones["forearm" + s])
+			_bodies.append_array([arm.origin, elbow.origin])
+			_thick.append(model.skin_width() * 0.55)
 
 #endregion

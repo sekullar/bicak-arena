@@ -122,15 +122,7 @@ func _shift() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.055, 0.06, 0.078))
-	var tilt := size.y * UiStyle.LEAN * 1.1
-	var middle := size.x * place
-	var cut := func(from: float, to: float, colour: Color) -> void:
-		draw_colored_polygon(PackedVector2Array([Vector2(middle + from + tilt, 0.0), Vector2(middle + to + tilt, 0.0),
-				Vector2(middle + to - tilt, size.y), Vector2(middle + from - tilt, size.y)]), colour)
-	cut.call(-250.0, 250.0, _colour.darkened(0.72))
-	cut.call(-262.0, -250.0, Color(_colour, 0.9))
-	cut.call(-276.0, -271.0, Color(_colour, 0.45))
+	MenuSheet.draw(self, size.x * place, _colour)
 
 
 ## One figure under its own light: {root, model, turntable, camera}.

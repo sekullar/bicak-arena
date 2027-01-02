@@ -105,6 +105,7 @@ def main() -> None:
     # An override of this computer must not travel along.
     override = ROOT / "override.cfg"
     assert not override.exists() or "override.cfg" in (ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+    subprocess.run([sys.executable, str(ROOT / "tools/load_order.py")], check=True)
     godot("--import")
     godot("--export-release", "Windows")
     godot("--export-release", "Mac")

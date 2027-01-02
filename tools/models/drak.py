@@ -22,6 +22,8 @@ CAPE = {
     'depth': [(0.26, 0.052), (0.10, 0.062), (-0.34, 0.095)],
 }
 CAPE_FREE = 0.150
+# Sleeve and cape stay one surface over the armpit, or a gap opens under the raised arm.
+CUT_BELOW = 0.170
 
 
 def head_shift(x, y, z):
@@ -39,10 +41,12 @@ def is_cape(x, y, z, tint):
     back = y > np.interp(z, [-0.34, -0.20, 0.0, 0.08, 0.14, 0.17, 0.25], [0.056, 0.050, 0.046, 0.042, 0.043, 0.0475, 0.050])
     # Its front edges curl around the sides below the elbows.
     side = (x > np.interp(z, [-0.38, -0.20, -0.05, 0.05, 0.12], [0.150, 0.148, 0.146, 0.142, 0.138])) & (z < 0.125) & (y > np.interp(z, [-0.10, 0.0, 0.05, 0.10, 0.12], [-0.060, 0.005, 0.021, 0.0295, 0.036]))
-    lining = red & (z < 0.10) & (y > -0.060) & (x > 0.028) & (x < 0.150)
+    lining = red & (z < 0.10) & (y > -0.060) & (x > 0.028) & (x < 0.150) | red & (z < 0.19) & (y > 0.0) & (x > 0.050) & (x < 0.160)
+    # Between the shoulder blades and the sides the cape tucks in under itself.
+    tuck = (z > 0.060) & (z < 0.175) & (x > 0.045) & (x < 0.145) & (y > 0.022)
     arm = (x > np.interp(z, [-0.10, -0.05, 0.0, 0.05, 0.10, 0.14, 0.17, 0.20, 0.25], [0.205, 0.195, 0.186, 0.176, 0.168, 0.160, 0.147, 0.130, 0.122])) & (z > -0.105) & (y < 0.075)
     boot = (np.hypot(x - 0.098, y - 0.018) < 0.052) & (z < -0.300)
-    return (z < 0.262) & (z > -0.390) & (back | side | lining) & ~arm & ~boot
+    return (z < 0.262) & (z > -0.390) & (back | side | lining | tuck) & ~arm & ~boot
 
 
 def repaint(c, p):

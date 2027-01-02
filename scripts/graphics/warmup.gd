@@ -1,38 +1,33 @@
 class_name Warmup
 extends Node3D
-## Gets everything ready while the menu is open that would otherwise make the picture stand still in a match: the
-## hands and weapons of all characters are built once, after that they come from the cache.
-
-const PAUSE := 0.15
+## Gets everything ready before the first match that would otherwise make its picture stand still: the hands and weapons
+## of all characters are built once, one per picture, after that they come from the cache.
 
 var _left: Array[String] = []
-var _wait := 0.6
+## Without them their scripts would be thrown away again, and compiled in the middle of a match.
+var _scenes: Array[PackedScene] = []
 
 
 func _ready() -> void:
 	name = "Warmup"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	hide()
-	if DisplayServer.get_name() == "headless":
+	if Passage.hurried:
 		set_process(false)
 		return
+	add_to_group(Passage.BUSY)
 	for stats: CharacterStats in Match.CHARACTERS:
 		_left.append(stats.viewmodel_path)
-		BackgroundLoads.request(stats.viewmodel_path)
 
 
-func _process(delta: float) -> void:
-	_wait -= delta
-	if _wait > 0.0 or BackgroundLoads.closed:
-		return
-	_wait = PAUSE
+func _process(_delta: float) -> void:
 	for child in get_children():
 		child.queue_free()
-	if _left.is_empty():
+	if _left.is_empty() or BackgroundLoads.closed:
+		remove_from_group(Passage.BUSY)
 		set_process(false)
 		return
-	if BackgroundLoads.is_loading(_left[0]):
-		return
-	var hands: Node3D = (load(_left.pop_front()) as PackedScene).instantiate()
+	_scenes.append(load(_left.pop_front()))
+	var hands: Node3D = _scenes.back().instantiate()
 	hands.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(hands)

@@ -156,12 +156,13 @@ func _test_slide() -> void:
 		var who := stats.display_name
 		var motor := await _floor_and_motor(stats, true)
 		var short: Array = await _slide(motor, false)
-		_check(absf(short[0] - 0.45) < 0.04 and absf(short[2] - stats.run_speed * 1.28) < 0.3, who + " slides out of a run", short)
+		_check(absf(short[0] - PlayerMotor.SLIDE_SHORT) < 0.04 and absf(short[2] - stats.run_speed * PlayerMotor.SLIDE_BOOST) < 0.3, who + " slides out of a run", short)
 		motor.free()
 		motor = await _floor_and_motor(stats, true)
 		var long: Array = await _slide(motor, true)
-		_check(absf(long[0] - 0.75) < 0.04 and absf(long[2] - stats.sprint_speed * 1.28) < 0.3 and long[3] > stats.sprint_speed * 0.95, who + " slides far out of a sprint", long)
+		_check(absf(long[0] - PlayerMotor.SLIDE_LONG) < 0.04 and absf(long[2] - stats.sprint_speed * PlayerMotor.SLIDE_BOOST) < 0.3 and long[3] > stats.sprint_speed * 0.95, who + " slides far out of a sprint", long)
 		var again: Array = await _slide(motor, true)
+		_check(long[1] > stats.sprint_speed * long[0] + 2.0, who + " gets well ahead of a sprint", [long[1], stats.sprint_speed * long[0]])
 		_check(again[2] < stats.sprint_speed + 0.2, who + " gains nothing by sliding again at once", again)
 		motor.free()
 
@@ -182,7 +183,17 @@ func _test_slide() -> void:
 	await _tick(motor, Vector2(0, 1), true, false, true)
 	for i in 6:
 		await _tick(motor, Vector2(0, 1), true)
-	_check(not motor.is_sliding() and not motor.is_on_floor() and _pace(motor) > 16.5, "a jump takes the speed along", _pace(motor))
+	_check(not motor.is_sliding() and not motor.is_on_floor() and _pace(motor) > 16.5 and _pace(motor) < WINDY.sprint_speed * PlayerMotor.SLIDE_JUMP + 0.1,
+			"a jump takes the speed along, within limits", _pace(motor))
+	motor.free()
+
+	motor = await _floor_and_motor(WINDY, true)
+	for i in 50:
+		await _tick(motor, Vector2(0, 1), true)
+	motor.velocity = Vector3(0, 0, -26)
+	await _tick(motor, Vector2(0, 1), true, true)
+	await _tick(motor, Vector2(0, 1), true, false, true)
+	_check(not motor.is_sliding() and _pace(motor) > 24.0, "the speed of an ability is not cut", _pace(motor))
 	motor.free()
 
 	motor = await _floor_and_motor(WINDY, true)
@@ -208,16 +219,18 @@ func _test_slide() -> void:
 
 	# The best anybody can do: slide, jump out of it, land in the next slide.
 	var ways: Array[float] = []
-	for clever: bool in [false, true]:
+	for clever: int in [0, 1, 2, 3]:
 		motor = await _floor_and_motor(WINDY, true)
 		for i in 50:
 			await _tick(motor, Vector2(0, 1), true)
 		var from := motor.global_position
 		for i in 600:
-			await _tick(motor, Vector2(0, 1), true, clever, clever and motor.is_sliding())
+			# Straight away, in the middle of the slide, or never.
+			var hop := motor.is_sliding() and (clever == 1 or clever == 2 and motor._slide_left < 0.5)
+			await _tick(motor, Vector2(0, 1), true, clever > 0, hop)
 		ways.append(motor.global_position.distance_to(from) / 10.0)
 		motor.free()
-	_check(ways[1] < ways[0] * 1.3, "slide jumps stay within 30 % of a sprint", "%.1f against %.1f m/s" % [ways[1], ways[0]])
+	_check(ways.max() < ways[0] * 1.3, "slides and slide jumps stay within 30 % of a sprint", ways)
 
 #endregion
 

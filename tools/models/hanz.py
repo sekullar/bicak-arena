@@ -39,7 +39,20 @@ def is_cape(x, y, z, tint):
     low = (z < -0.10) & cloth & ((y > 0.0) | (x > 0.165))
     beside = (z >= -0.10) & (z < 0.08) & cloth & (y > 0.012) & (x > np.interp(z, [-0.10, 0.0, 0.08], [0.150, 0.128, 0.122])) & (x < np.interp(z, [-0.12, 0.0, 0.05], [0.235, 0.205, 0.160]))
     dark = (z < -0.10) & ~cloth & (y < line + 0.03)
-    return (z < 0.262) & (z > -0.415) & ((behind & ~dark) | low | beside)
+    # Its lining lies on the back and on the sleeves and would go along with them. Cords on the plates are greyer.
+    lining = (z >= 0.030) & (z < 0.250) & (y > 0.012) & (x < 0.172) & (b > 3.0 * r) & (b > 0.14)
+    return (z < 0.262) & (z > -0.415) & ((behind & ~dark) | low | beside | lining | stained(x, y, z))
+
+
+def stained(x, y, z):
+    """Where the raw sleeves bulge through the edges of the cape."""
+    return (z > 0.040) & (z < 0.215) & (x > 0.080) & (x < np.interp(z, [0.040, 0.215], [0.140, 0.126])) & (y > 0.044)
+
+
+def repaint(c, p):
+    x, y, z = np.moveaxis(p, -1, 0); x = np.abs(x)
+    blue = np.median(c[(z > 0.08) & (z < 0.20) & (x < 0.07) & (y > 0.070)], 0)
+    return np.where((stained(x, y, z) & (c[..., 2] < 0.55 * blue[2]))[..., None], blue, c)
 
 
 def close_hand(p):

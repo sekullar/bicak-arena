@@ -66,6 +66,8 @@ const BOT := 2
 
 var ui := HorrorUI.new()
 var map: HorrorMap
+## The map of the next hunt, while it is being built.
+var _ground: HorrorMap
 var rules: HorrorRules
 
 var _names: Dictionary = {}
@@ -162,6 +164,11 @@ var _retry_in := 0.0
 
 ## The test room and its dev panel.
 var _test := false
+## Everything that a hunt is built from, for as long as this mode is open: read anew for every hunt it would hold up the
+## picture for seconds.
+var _stock := Stock.new()
+## Builds the hunt that the host has begun, until the loading picture stands.
+var _due := Callable()
 var _dev: HorrorDev
 var _cling := Vector3.ZERO
 ## The wolf's eyes on a surface: the look, the surface it was on a step ago, and the eased tilt of the view.
@@ -198,10 +205,9 @@ func _ready() -> void:
 	ui.hud.camera = _camera
 	Graphics.changed.connect(_follow_quality)
 	_follow_quality()
-	HorrorSounds.warm_up()
+	for part in preparations():
+		part.call()
 	HorrorSounds.guard(true)
-	HorrorLongArm.new().free()
-	HorrorBlood.warm_up()
 	_heart = _voice(&"heart", -2.0)
 	add_child(_music)
 	_haunt.game = self
@@ -211,10 +217,12 @@ func _ready() -> void:
 	ui.host_pressed.connect(_host.bind(false))
 	ui.solo_pressed.connect(_host.bind(true))
 	ui.join_pressed.connect(_join)
-	ui.start_pressed.connect(start_hunt)
+	ui.start_pressed.connect(func(wolves: int) -> void: _cover(start_hunt.bind(wolves)))
 	ui.back_pressed.connect(_back)
 	ui.lobby_pressed.connect(_return_to_lobby)
-	ui.test_pressed.connect(_open_test_room)
+	ui.test_pressed.connect(func() -> void:
+		HorrorMap.plan = HorrorMap.TEST_PLAN
+		_cover(_open_test_room))
 	ui.resume_pressed.connect(_pause.bind(false))
 	ui.leave_pressed.connect(_drop.bind(""))
 	multiplayer.connected_to_server.connect(_on_connected)
@@ -225,10 +233,48 @@ func _ready() -> void:
 		LanDiscovery.be_patient(multiplayer.multiplayer_peer, id))
 	multiplayer.peer_disconnected.connect(_on_gone)
 	_search()
+	# Without a screen nobody waits for a picture.
+	if not Passage.hurried:
+		_stock.request_all(Passage.WAYS[Passage.HORROR].data)
+
+
+## Builds a hunt behind the loading picture: its map in parts, so that the bar keeps moving, then all the rest.
+func _cover(build: Callable) -> void:
+	var works: Array[Callable] = [_lay_ground]
+	for i in HorrorMap.PARTS:
+		works.append(_build_on)
+	works.append(func() -> void:
+		build.call()
+		# Not used after all.
+		_clear_ground())
+	Passage.over(Passage.WAYS[Passage.HORROR].title, true, works, _stock)
+
+
+func _lay_ground() -> void:
+	_clear_ground()
+	_ground = HorrorMap.new(true)
+	add_child(_ground)
+
+
+func _build_on() -> void:
+	if _ground != null:
+		_ground.build_part()
+
+
+func _clear_ground() -> void:
+	if _ground != null:
+		_ground.queue_free()
+		_ground = null
+
+
+## What would hold up the picture later, in parts. Passage runs them beforehand, and then they have nothing left to do.
+static func preparations() -> Array[Callable]:
+	return [HorrorSounds.warm_up, func() -> void: HorrorLongArm.new().free(), HorrorBlood.warm_up]
 
 
 func _exit_tree() -> void:
 	_close()
+	_stock.clear()
 	HorrorSounds.guard(false)
 	get_tree().root.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	Graphics.display.apply()
@@ -390,7 +436,11 @@ func _renamed(old: int, id: int) -> void:
 @rpc("authority", "reliable")
 func _resume(role: int, chosen: PackedInt32Array, spot: Vector3, chains: PackedInt32Array, phase: int, kind: int) -> void:
 	_rejoin_left = 0.0
-	_begin(role, chosen, spot, kind)
+	_arrive(_build_running_hunt.bind(role, chosen, spot, chains, phase, kind))
+
+
+func _build_running_hunt(role: int, chosen: PackedInt32Array, spot: Vector3, chains: PackedInt32Array, phase: int, kind: int) -> void:
+	_build_hunt(role, chosen, spot, kind)
 	_locked = 0.0
 	ui.hud.skip_wheel()
 	for i in chains.size():
@@ -473,7 +523,7 @@ func _back() -> void:
 		_drop("")
 		return
 	_close()
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	Passage.to(Passage.ARENA)
 
 
 func _close() -> void:
@@ -504,7 +554,7 @@ func _restart_test_later() -> void:
 	var wolves := 0 if _role == HorrorRules.Role.SURVIVOR else 1
 	get_tree().create_timer(9.0 if died else 0.05).timeout.connect(func() -> void:
 		if _test and rules == hunt:
-			_restart_test(wolves))
+			_cover(_restart_test.bind(wolves)))
 
 
 func _restart_test(wolves: int) -> void:
@@ -521,13 +571,13 @@ func _on_dev(what: String) -> void:
 	var me := 1
 	match what:
 		"survivor":
-			_restart_test.call_deferred(0)
+			_cover.call_deferred(_restart_test.bind(0))
 		"wolf", "witch", "mimic":
 			forced_kind = ["wolf", "witch", "mimic"].find(what)
-			_restart_test.call_deferred(1)
+			_cover.call_deferred(_restart_test.bind(1))
 		"bot_wolf", "bot_witch", "bot_mimic":
 			forced_kind = ["bot_wolf", "bot_witch", "bot_mimic"].find(what)
-			_restart_test.call_deferred(0)
+			_cover.call_deferred(_restart_test.bind(0))
 		"bot_reach", "bot_sink":
 			if rules.is_wolf(BOT) and rules.kind_of(BOT) == HorrorRules.Kind.WITCH:
 				powers._ready_at.clear()
@@ -594,7 +644,7 @@ func _on_dev(what: String) -> void:
 						powers.act(BOT, "embrace")
 		"bigmap":
 			HorrorMap.plan = HorrorMap.HUNT_PLAN if _dev.is_on("bigmap") else HorrorMap.TEST_PLAN
-			_restart_test.call_deferred(0 if _role == HorrorRules.Role.SURVIVOR else 1)
+			_cover.call_deferred(_restart_test.bind(0 if _role == HorrorRules.Role.SURVIVOR else 1))
 		"bot_climb":
 			_bot.climb()
 
@@ -747,7 +797,7 @@ func start_hunt(wolves: int) -> void:
 		spot += Vector3((given[role] % 3 - 1) * 0.8, 0.05, (given[role] / 3) * 0.8)
 		given[role] += 1
 		if id == 1:
-			_begin(role, chosen, spot, kinds.get(id, 0))
+			_build_hunt(role, chosen, spot, kinds.get(id, 0))
 		elif not _solo:
 			_begin.rpc_id(id, role, chosen, spot, kinds.get(id, 0))
 	for id: int in roles:
@@ -760,6 +810,24 @@ func start_hunt(wolves: int) -> void:
 
 @rpc("authority", "reliable")
 func _begin(role: int, chosen: PackedInt32Array, spot: Vector3, kind := 0) -> void:
+	_arrive(_build_hunt.bind(role, chosen, spot, kind))
+
+
+## The host has begun a hunt: it is built behind the loading picture, unless the host calls it off before that.
+func _arrive(build: Callable) -> void:
+	_end_hunt()
+	_due = build
+	_cover(_build_due)
+
+
+func _build_due() -> void:
+	var build := _due
+	_due = Callable()
+	if build.is_valid():
+		build.call()
+
+
+func _build_hunt(role: int, chosen: PackedInt32Array, spot: Vector3, kind := 0) -> void:
 	_end_hunt()
 	_in_hunt = true
 	_role = role
@@ -781,8 +849,13 @@ func _begin(role: int, chosen: PackedInt32Array, spot: Vector3, kind := 0) -> vo
 	_cling = Vector3.ZERO
 	_surface = Vector3.UP
 	_tipped = Quaternion.IDENTITY
-	map = HorrorMap.new()
-	add_child(map)
+	if _ground != null and _ground.drawn == HorrorMap.plan:
+		map = _ground
+		map.finish()
+		_ground = null
+	else:
+		map = HorrorMap.new()
+		add_child(map)
 	map.place_seals(chosen)
 	if role == HorrorRules.Role.SURVIVOR:
 		map.hum()
@@ -875,6 +948,7 @@ func _begin(role: int, chosen: PackedInt32Array, spot: Vector3, kind := 0) -> vo
 ## The haze in the beam of a torch, for those who carry one.
 func _end_hunt() -> void:
 	_in_hunt = false
+	_due = Callable()
 	get_tree().paused = false
 	powers.clear()
 	takedown.clear()
@@ -1635,6 +1709,8 @@ func _snapshot(clock: float, phase: int, seals_left: int, ids: PackedInt32Array,
 
 @rpc("authority", "call_local", "reliable")
 func _event(what: String, args: Array) -> void:
+	# What happens in a hunt must find it standing.
+	_build_due()
 	if not _in_hunt or map == null:
 		return
 	var me := multiplayer.get_unique_id()

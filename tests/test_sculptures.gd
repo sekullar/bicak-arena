@@ -63,6 +63,7 @@ func _test(key: String) -> void:
 	_check(sound, "every bone of %s has a sound pose" % key)
 	_check(worst < 0.001, "the head of %s follows its joint" % key, worst)
 	_check(stretch < 1.45, "the cape of %s does not stretch" % key, stretch)
+	_test_calm_cape(model, body, key)
 	model.set_cloaked(true)
 	_run(model, 5)
 	_check(body.mesh.material_override != body.material, "%s can vanish" % key)
@@ -106,3 +107,29 @@ func _check(passed: bool, what: String, value: Variant = null) -> void:
 	print("%s  %s  %s" % ["PASS" if passed else "FAIL", what, "" if value == null else value])
 	if not passed:
 		_failures += 1
+
+
+## A cape comes to rest on someone who stands, and neither a run nor a blow throws it up.
+func _test_calm_cape(model: CharacterModel, body: SkinnedBody, key: String) -> void:
+	if body._columns == 0 or body._held_by != "torso":
+		return
+	model.set_motion(0.0, true)
+	_run(model, 150)
+	var way := 0.0
+	for i in 60:
+		var before := body._points.duplicate()
+		model._process(STEP)
+		for at in before.size():
+			way = maxf(way, before[at].distance_to(body._points[at]) / STEP)
+	_check(way < 0.35, "the cape of %s comes to rest, metres per second" % key, way)
+	var most := 0.0
+	for blow in [false, false, true]:
+		model.set_motion(7.0, true)
+		model.play_attack(blow)
+		for i in 60:
+			model.position.z -= 7.0 * STEP
+			model._process(STEP)
+			for c in body._columns:
+				var hang := body._points[(c + 1) * body._rows - 1] - body._points[c * body._rows]
+				most = maxf(most, rad_to_deg(hang.angle_to(body._down)))
+	_check(most < 60.0, "the cape of %s stays down, degrees" % key, most)

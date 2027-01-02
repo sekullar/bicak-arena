@@ -43,9 +43,11 @@ var _styles := StyleFeed.new()
 
 func _ready() -> void:
 	add_child(Warmup.new())
-	_menu.host_requested.connect(_on_host_requested)
+	_menu.host_requested.connect(func(player_name: String, character: int, map: int) -> void:
+		_cover(map, _on_host_requested.bind(player_name, character, map)))
 	_menu.join_requested.connect(_on_join_requested)
-	_menu.practice_requested.connect(_on_practice_requested)
+	_menu.practice_requested.connect(func(player_name: String, character: int, map: int) -> void:
+		_cover(map, _on_practice_requested.bind(player_name, character, map)))
 	_menu.quit_requested.connect(Graphics.leave_game)
 	_pause.resumed.connect(_close_pause)
 	_menu.settings_requested.connect(func() -> void:
@@ -226,6 +228,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 #region Session
 
+## A match is built behind a loading picture with the name of its map.
+func _cover(map: int, build: Callable) -> void:
+	var title: String = MapList.MAPS[map].name
+	Passage.over(title.replace(" ", "\n").replace("i", "İ").to_upper(), false, [build])
+
+
 func _on_host_requested(player_name: String, character: int, map := 0) -> void:
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_server(PORT, Match.MAX_PLAYERS - 1) != OK:
@@ -291,8 +299,12 @@ func _on_join_requested(player_name: String, character: int, address: String) ->
 	_menu.show_message("Bağlantı koptu, geri giriliyor..." if _retry_left > 0.0 else "Bağlanılıyor...", false)
 
 
+## The map and everybody on it come at once. The picture leaves when they are there, or when nobody answers.
 func _on_connected() -> void:
-	_match.join(_player_name, _character)
+	var join := func() -> void:
+		if _connecting_left > 0.0:
+			_match.join(_player_name, _character)
+	Passage.over(Passage.WAYS[Passage.ARENA].title, false, [join], null, func() -> bool: return _connecting_left <= 0.0)
 
 
 func _on_no_connection() -> void:

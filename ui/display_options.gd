@@ -12,7 +12,8 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 14)
 	_add("Kalite", "Orta: aynı görünüm, daha hafif. Düşük: çizgi film modelleri, en hızlısı.", ["Düşük", "Orta", "Yüksek"],
 			[Graphics.LOW, Graphics.MEDIUM, Graphics.HIGH], func() -> float: return Graphics.level,
-			func(value: float) -> void: Graphics.set_level(int(value)))
+			func(value: float) -> void: Graphics.set_level(int(value)),
+			func(value: float) -> bool: return Graphics.is_slow(int(value)))
 	var names: Array[String] = []
 	for share in DisplaySettings.SCALES:
 		names.append("Oto" if share <= 0.0 else "%%%d" % roundi(share * 100.0))
@@ -29,7 +30,8 @@ func _ready() -> void:
 	refresh()
 
 
-func _add(title: String, hint: String, names: Array, values: Array, read: Callable, write: Callable) -> void:
+## `is_slow` tells whether a choice would hold up the picture: then it is made behind the loading picture.
+func _add(title: String, hint: String, names: Array, values: Array, read: Callable, write: Callable, is_slow := Callable()) -> void:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 2)
 	add_child(block)
@@ -48,11 +50,16 @@ func _add(title: String, hint: String, names: Array, values: Array, read: Callab
 		button.toggle_mode = true
 		button.custom_minimum_size = Vector2(50.0, 32.0)
 		UiStyle.apply_choice_theme(button)
-		button.pressed.connect(func() -> void:
+		var choose := func() -> void:
 			write.call(float(values[i]))
 			Graphics.display.apply()
 			Graphics.save()
-			refresh())
+			refresh()
+		button.pressed.connect(func() -> void:
+			if is_slow.is_valid() and is_slow.call(float(values[i])):
+				Passage.over("GRAFİK\nAYARI", false, [choose])
+			else:
+				choose.call())
 		line.add_child(button)
 		buttons.append(button)
 	var note := Label.new()
@@ -73,7 +80,7 @@ func _add_report() -> void:
 	UiStyle.style_label(hint, 13, UiStyle.TEXT_MUTED, 2)
 	add_child(hint)
 	button.pressed.connect(func() -> void:
-		var text := Graphics.performance.report()
+		var text: String = Graphics.performance.report()
 		DisplayServer.clipboard_set(text)
 		# Some systems end their lines differently.
 		var arrived := DisplayServer.clipboard_get().replace("\r", "") == text
