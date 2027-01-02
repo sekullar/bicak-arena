@@ -32,14 +32,21 @@ jobs:
         run: |
           APP=$(ls -d "$PWD"/app/*.app)
           open -n "$APP"
-          for i in 1 2 3 4 5; do
+          busy() { ps -o time= -p "$P" | awk -F: '{print $1 * 60 + $2}'; }
+          sleep 5
+          P=$(pgrep -f "$APP" | head -1)
+          for i in 1 2 3 4 5 6 7 8; do
             sleep 18
             screencapture -x "picture$i.png" || true
-            ps -o %cpu,rss,time -p "$(pgrep -f "$APP" | head -1)" | tail -1
+            ps -o %cpu,rss,time -p "$P" | tail -1
           done
-          pgrep -lf "$APP" || echo "NOT RUNNING"
+          # The menu moves all the time. A game that has locked up does nothing at all.
+          A=$(busy); sleep 15; B=$(busy)
+          echo "busy for $A s, 15 s later $B s"
+          sample "$P" 2 -file sample.txt > /dev/null 2>&1 || true
           pkill -f "$APP" || true
           cat "$HOME/Library/Application Support/Godot/app_userdata/Bicak Arena/logs/godot.log"
+          awk "BEGIN { exit !($B - $A > 0.5) }" || { echo "THE GAME STANDS STILL"; cat sample.txt; exit 1; }
       - name: Update
         run: |
           python3 -m http.server 8931 --bind 127.0.0.1 -d server > server.txt 2>&1 &
@@ -64,4 +71,6 @@ jobs:
         if: always()
         with:
           name: picture
-          path: picture*.png
+          path: |
+            picture*.png
+            sample.txt

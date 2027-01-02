@@ -61,6 +61,7 @@ func _test_data() -> void:
 			OS.delay_msec(5)
 		_check(not stock._kept.has(null) and stock.share() == 1.0, "all of them can be loaded")
 	_check(not BackgroundLoads.any_loading(), "nothing is left loading")
+	_test_line()
 	# Somebody leaves before everything has arrived.
 	var left := Stock.new()
 	left.request("res://horror/blood")
@@ -70,6 +71,35 @@ func _test_data() -> void:
 		OS.delay_msec(5)
 	BackgroundLoads._throw_away()
 	_check(BackgroundLoads._unwanted.is_empty() and BackgroundLoads._open.is_empty(), "and the engine lets go of its files")
+
+
+## With a file on every worker thread the game stood still for good, see BackgroundLoads.
+func _test_line() -> void:
+	const THREADS := "threading/worker_pool/max_threads"
+	var before: int = ProjectSettings.get_setting(THREADS, -1)
+	for threads in range(2, 33):
+		ProjectSettings.set_setting(THREADS, threads)
+		if BackgroundLoads.most_at_once() < 1 or BackgroundLoads.most_at_once() >= threads:
+			_check(false, "%d threads: room for other work" % threads, BackgroundLoads.most_at_once())
+	ProjectSettings.set_setting(THREADS, 3)
+	var stock := Stock.new()
+	stock.request("res://horror/blood")
+	stock.request("res://horror/audio")
+	var twice: String = stock._waiting[-1]
+	stock.request(twice)
+	var most := 0
+	while not stock.collect():
+		var files := Array(ResourceLoader.list_directory("res://horror/audio")).map(func(file: String) -> String: return "res://horror/audio/" + file)
+		most = maxi(most, files.filter(BackgroundLoads._is_in_progress).size())
+		OS.delay_msec(1)
+	_check(most <= 2 and stock._kept.size() > 20 and not stock._kept.has(null), "two at a time, and all of them arrive", [most, stock._kept.size()])
+	_check(BackgroundLoads._line.is_empty() and BackgroundLoads._open.is_empty(), "nobody is left in line")
+	var gone := Stock.new()
+	gone.request("res://horror/blood")
+	gone.request("res://horror/audio")
+	gone.clear()
+	_check(BackgroundLoads._line.is_empty(), "a stock that is given up leaves the line")
+	ProjectSettings.set_setting(THREADS, before)
 
 
 func _test_settings() -> void:
